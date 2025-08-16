@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from decimal import Decimal
 from app.models.service import ServiceCategory
+from app.models.common import TaxType
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
@@ -15,6 +16,7 @@ class ServiceBase(BaseModel):
     apply_iva: bool = True
     apply_ice: bool = False
     apply_irbpnr: bool = False
+    tax_type: TaxType = TaxType.FIFTEEN
     is_active: bool = True
     requires_approval: bool = False
 
@@ -33,6 +35,7 @@ class ServiceUpdate(BaseModel):
     apply_iva: Optional[bool] = None
     apply_ice: Optional[bool] = None
     apply_irbpnr: Optional[bool] = None
+    tax_type: Optional[TaxType] = None
     is_active: Optional[bool] = None
     requires_approval: Optional[bool] = None
 

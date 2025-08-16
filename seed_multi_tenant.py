@@ -5,8 +5,8 @@ Script para crear datos iniciales de prueba con soporte multi-tenant
 
 import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.database import async_session_maker
-from app.models import Company, User, UserRole, Client, ClientType, ProductCategory, Product, Service, ServiceCategory
+from app.core.database import AsyncSessionLocal
+from app.models import Company, User, UserRole, Client, ClientType, ProductCategory, Product, Service, ServiceCategory, TaxType
 from app.core.security import get_password_hash
 from datetime import datetime
 
@@ -14,7 +14,7 @@ from datetime import datetime
 async def create_sample_data():
     """Crear datos de muestra para múltiples empresas"""
     
-    async with async_session_maker() as session:
+    async with AsyncSessionLocal() as session:
         # Crear empresas de ejemplo
         companies = [
             Company(
@@ -260,6 +260,7 @@ async def create_sample_data():
                         apply_iva=True,
                         apply_ice=False,
                         apply_irbpnr=False,
+                        tax_type=TaxType.ZERO,  # Software con 0% de IVA
                         stock_quantity=50,
                         min_stock=10,
                         unit_measure="LIC",
@@ -278,6 +279,7 @@ async def create_sample_data():
                         apply_iva=True,
                         apply_ice=False,
                         apply_irbpnr=False,
+                        tax_type=TaxType.EXEMPT,  # Hardware exento de IVA
                         stock_quantity=10,
                         min_stock=3,
                         unit_measure="UN",
@@ -296,6 +298,7 @@ async def create_sample_data():
                         apply_iva=True,
                         apply_ice=False,
                         apply_irbpnr=False,
+                        tax_type=TaxType.FIVE,  # Accesorios con 5% de IVA
                         stock_quantity=100,
                         min_stock=20,
                         unit_measure="UN",
@@ -324,6 +327,7 @@ async def create_sample_data():
                     apply_iva=True,
                     apply_ice=False,
                     apply_irbpnr=False,
+                    tax_type=TaxType.NO_OBJECT,  # Consultoría no objeto de IVA
                     is_active=True,
                     requires_approval=False
                 ),
@@ -338,6 +342,7 @@ async def create_sample_data():
                     apply_iva=True,
                     apply_ice=False,
                     apply_irbpnr=False,
+                    tax_type=TaxType.ZERO,  # Desarrollo web con 0% de IVA
                     is_active=True,
                     requires_approval=True
                 ),
@@ -352,6 +357,7 @@ async def create_sample_data():
                     apply_iva=True,
                     apply_ice=False,
                     apply_irbpnr=False,
+                    tax_type=TaxType.EXEMPT,  # Mantenimiento exento de IVA
                     is_active=True,
                     requires_approval=False
                 )

@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from decimal import Decimal
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+from app.models.common import TaxType
 
 
 class ProductCategoryBase(BaseModel):
@@ -36,6 +37,7 @@ class ProductBase(BaseModel):
     apply_iva: bool = True
     apply_ice: bool = False
     apply_irbpnr: bool = False
+    tax_type: TaxType = TaxType.FIFTEEN
     stock_quantity: int = Field(0, ge=0)
     min_stock: int = Field(0, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)
@@ -60,6 +62,7 @@ class ProductUpdate(BaseModel):
     apply_iva: Optional[bool] = None
     apply_ice: Optional[bool] = None
     apply_irbpnr: Optional[bool] = None
+    tax_type: Optional[TaxType] = None
     stock_quantity: Optional[int] = Field(None, ge=0)
     min_stock: Optional[int] = Field(None, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)

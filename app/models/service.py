@@ -3,6 +3,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
 from app.core.database import Base
+from app.models.common import TaxType
 
 
 class ServiceCategory(str, enum.Enum):
@@ -32,6 +33,7 @@ class Service(Base):
     apply_iva = Column(Boolean, default=True, nullable=False)
     apply_ice = Column(Boolean, default=False, nullable=False)
     apply_irbpnr = Column(Boolean, default=False, nullable=False)
+    tax_type = Column(Enum(TaxType), default=TaxType.FIFTEEN, nullable=False)  # Tipo de impuesto
     
     # Configuración de facturación
     is_active = Column(Boolean, default=True, nullable=False)

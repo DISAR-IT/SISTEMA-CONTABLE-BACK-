@@ -1,0 +1,10 @@
+import enum
+
+
+class TaxType(str, enum.Enum):
+    """Tipos de impuestos disponibles"""
+    ZERO = "0"                    # 0%
+    FIVE = "5"                    # 5%
+    NO_OBJECT = "no_objeto"       # No objeto
+    EXEMPT = "exento_iva"         # Exento IVA
+    FIFTEEN = "15"                # 15%
