@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -17,8 +17,9 @@ class User(Base):
     __tablename__ = "users"
     
     id = Column(Integer, primary_key=True, index=True)
-    email = Column(String, unique=True, index=True, nullable=False)
-    username = Column(String, unique=True, index=True, nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    email = Column(String, index=True, nullable=False)  # Ya no es único globalmente
+    username = Column(String, index=True, nullable=False)  # Ya no es único globalmente
     full_name = Column(String, nullable=False)
     hashed_password = Column(String, nullable=False)
     role = Column(ENUM(UserRole, name="userrole"), default=UserRole.USUARIO, nullable=False)
@@ -29,6 +30,7 @@ class User(Base):
     last_login = Column(DateTime(timezone=True))
     
     # Relaciones
+    company = relationship("Company", back_populates="users")
     invoices_created = relationship("Invoice", back_populates="created_by_user")
     
     def __repr__(self):

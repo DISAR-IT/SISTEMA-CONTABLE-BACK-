@@ -1,4 +1,5 @@
 # Modelos de base de datos
+from .company import Company
 from .user import User, UserRole
 from .company_config import CompanyConfig
 from .client import Client, ClientType
@@ -7,6 +8,7 @@ from .product import Product, ProductCategory
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
 
 __all__ = [
+    "Company",
     "User",
     "UserRole",
     "CompanyConfig", 

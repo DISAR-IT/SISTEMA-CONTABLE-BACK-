@@ -21,23 +21,26 @@ class UserService:
         )
         return result.scalar_one_or_none()
     
-    async def get_user_by_email(self, email: str) -> Optional[User]:
+    async def get_user_by_email(self, email: str, company_id: Optional[int] = None) -> Optional[User]:
         """Obtener usuario por email"""
-        result = await self.db.execute(
-            select(User).where(User.email == email)
-        )
+        query = select(User).where(User.email == email)
+        if company_id is not None:
+            query = query.where(User.company_id == company_id)
+        result = await self.db.execute(query)
         return result.scalar_one_or_none()
     
-    async def get_user_by_username(self, username: str) -> Optional[User]:
+    async def get_user_by_username(self, username: str, company_id: Optional[int] = None) -> Optional[User]:
         """Obtener usuario por username"""
-        result = await self.db.execute(
-            select(User).where(User.username == username)
-        )
+        query = select(User).where(User.username == username)
+        if company_id is not None:
+            query = query.where(User.company_id == company_id)
+        result = await self.db.execute(query)
         return result.scalar_one_or_none()
     
     async def get_users(
         self, 
         pagination: PaginationParams,
+        company_id: Optional[int] = None,
         role: Optional[UserRole] = None,
         is_active: Optional[bool] = None
     ) -> tuple[List[User], int]:
@@ -45,6 +48,8 @@ class UserService:
         query = select(User)
         
         # Aplicar filtros
+        if company_id is not None:
+            query = query.where(User.company_id == company_id)
         if role:
             query = query.where(User.role == role)
         if is_active is not None:
@@ -85,6 +90,7 @@ class UserService:
         # Crear usuario
         hashed_password = get_password_hash(user_data.password)
         user = User(
+            company_id=user_data.company_id,
             email=user_data.email,
             username=user_data.username,
             full_name=user_data.full_name,

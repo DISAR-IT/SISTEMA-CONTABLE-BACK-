@@ -26,7 +26,8 @@ class Invoice(Base):
     __tablename__ = "invoices"
     
     id = Column(Integer, primary_key=True, index=True)
-    invoice_number = Column(String(20), unique=True, index=True, nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    invoice_number = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     
@@ -56,6 +57,7 @@ class Invoice(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relaciones
+    company = relationship("Company", back_populates="invoices")
     client = relationship("Client", back_populates="invoices")
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum, ForeignKey
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -18,7 +18,8 @@ class Service(Base):
     __tablename__ = "services"
     
     id = Column(Integer, primary_key=True, index=True)
-    code = Column(String(20), unique=True, index=True, nullable=False)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    code = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     name = Column(String(255), nullable=False)
     description = Column(Text)
     category = Column(Enum(ServiceCategory), nullable=False)
@@ -41,6 +42,7 @@ class Service(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relaciones
+    company = relationship("Company", back_populates="services")
     invoice_items = relationship("InvoiceItem", back_populates="service")
     
     def __repr__(self):

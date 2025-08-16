@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -14,7 +14,8 @@ class Client(Base):
     __tablename__ = "clients"
     
     id = Column(Integer, primary_key=True, index=True)
-    identification = Column(String(13), unique=True, index=True, nullable=False)  # Cédula o RUC
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (ya no es único globalmente)
     client_type = Column(Enum(ClientType), nullable=False)
     full_name = Column(String(255), nullable=False)
     business_name = Column(String(255))  # Para personas jurídicas
@@ -38,6 +39,7 @@ class Client(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relaciones
+    company = relationship("Company", back_populates="clients")
     invoices = relationship("Invoice", back_populates="client")
     
     def __repr__(self):

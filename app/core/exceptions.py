@@ -73,3 +73,25 @@ class BusinessLogicException(ContBillException):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=detail
         )
+
+
+# Excepciones específicas para Company
+class CompanyNotFoundException(NotFoundException):
+    """Excepción para empresa no encontrada"""
+    
+    def __init__(self, detail: str = "Empresa no encontrada"):
+        super().__init__(detail=detail)
+
+
+class CompanyAlreadyExistsException(ConflictException):
+    """Excepción para empresa que ya existe"""
+    
+    def __init__(self, detail: str = "La empresa ya existe"):
+        super().__init__(detail=detail)
+
+
+class InvalidCompanyDataException(ValidationException):
+    """Excepción para datos de empresa inválidos"""
+    
+    def __init__(self, detail: str = "Datos de empresa inválidos"):
+        super().__init__(detail=detail)

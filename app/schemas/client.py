@@ -7,6 +7,7 @@ from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
 
 
 class ClientBase(BaseModel):
+    company_id: int
     identification: str = Field(..., min_length=10, max_length=13)
     client_type: ClientType
     full_name: str = Field(..., min_length=2, max_length=255)
@@ -51,6 +52,7 @@ class ClientCreate(ClientBase):
 
 
 class ClientUpdate(BaseModel):
+    company_id: Optional[int] = None
     identification: Optional[str] = Field(None, min_length=10, max_length=13)
     client_type: Optional[ClientType] = None
     full_name: Optional[str] = Field(None, min_length=2, max_length=255)

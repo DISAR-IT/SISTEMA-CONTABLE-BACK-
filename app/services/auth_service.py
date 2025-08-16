@@ -23,9 +23,9 @@ class AuthService:
         self.db = db
         self.user_service = UserService(db)
     
-    async def authenticate_user(self, email: str, password: str) -> Optional[User]:
+    async def authenticate_user(self, email: str, password: str, company_id: Optional[int] = None) -> Optional[User]:
         """Autenticar usuario con email y contraseña"""
-        user = await self.user_service.get_user_by_email(email)
+        user = await self.user_service.get_user_by_email(email, company_id)
         if not user:
             return None
         if not verify_password(password, user.hashed_password):
@@ -47,10 +47,10 @@ class AuthService:
         
         # Generar tokens
         access_token = create_access_token(
-            data={"sub": str(user.id), "email": user.email, "role": user.role.value}
+            data={"sub": str(user.id), "email": user.email, "role": user.role.value, "company_id": user.company_id}
         )
         refresh_token = create_refresh_token(
-            data={"sub": str(user.id), "email": user.email, "role": user.role.value}
+            data={"sub": str(user.id), "email": user.email, "role": user.role.value, "company_id": user.company_id}
         )
         
         return UserToken(
@@ -75,10 +75,10 @@ class AuthService:
         
         # Generar nuevos tokens
         access_token = create_access_token(
-            data={"sub": str(user.id), "email": user.email, "role": user.role.value}
+            data={"sub": str(user.id), "email": user.email, "role": user.role.value, "company_id": user.company_id}
         )
         new_refresh_token = create_refresh_token(
-            data={"sub": str(user.id), "email": user.email, "role": user.role.value}
+            data={"sub": str(user.id), "email": user.email, "role": user.role.value, "company_id": user.company_id}
         )
         
         return UserToken(
@@ -121,6 +121,7 @@ class AuthService:
         # Crear usuario
         hashed_password = get_password_hash(user_data.password)
         user = User(
+            company_id=user_data.company_id,
             email=user_data.email,
             username=user_data.username,
             full_name=user_data.full_name,

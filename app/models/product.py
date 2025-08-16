@@ -9,6 +9,7 @@ class ProductCategory(Base):
     __tablename__ = "product_categories"
     
     id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     name = Column(String(100), nullable=False)
     description = Column(Text)
     is_active = Column(Boolean, default=True, nullable=False)
@@ -16,6 +17,7 @@ class ProductCategory(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relaciones
+    company = relationship("Company", back_populates="product_categories")
     products = relationship("Product", back_populates="category")
     
     def __repr__(self):
@@ -26,8 +28,9 @@ class Product(Base):
     __tablename__ = "products"
     
     id = Column(Integer, primary_key=True, index=True)
-    code = Column(String(50), unique=True, index=True, nullable=False)
-    barcode = Column(String(50), unique=True, index=True)  # Código de barras
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    code = Column(String(50), index=True, nullable=False)  # Ya no es único globalmente
+    barcode = Column(String(50), index=True)  # Código de barras (ya no es único globalmente)
     name = Column(String(255), nullable=False)
     description = Column(Text)
     category_id = Column(Integer, ForeignKey("product_categories.id"), nullable=False)
@@ -57,6 +60,7 @@ class Product(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     # Relaciones
+    company = relationship("Company", back_populates="products")
     category = relationship("ProductCategory", back_populates="products")
     invoice_items = relationship("InvoiceItem", back_populates="product")
     
