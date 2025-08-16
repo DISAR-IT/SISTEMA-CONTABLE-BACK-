@@ -1,0 +1,183 @@
+from typing import List, Optional
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update, delete
+from sqlalchemy.orm import selectinload
+
+from app.core.exceptions import NotFoundException, ConflictException
+from app.core.security import get_password_hash, verify_password
+from app.models.user import User, UserRole
+from app.schemas.user import UserCreate, UserUpdate, UserPasswordUpdate
+from app.schemas.common import PaginationParams
+
+
+class UserService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+    
+    async def get_user_by_id(self, user_id: int) -> Optional[User]:
+        """Obtener usuario por ID"""
+        result = await self.db.execute(
+            select(User).where(User.id == user_id)
+        )
+        return result.scalar_one_or_none()
+    
+    async def get_user_by_email(self, email: str) -> Optional[User]:
+        """Obtener usuario por email"""
+        result = await self.db.execute(
+            select(User).where(User.email == email)
+        )
+        return result.scalar_one_or_none()
+    
+    async def get_user_by_username(self, username: str) -> Optional[User]:
+        """Obtener usuario por username"""
+        result = await self.db.execute(
+            select(User).where(User.username == username)
+        )
+        return result.scalar_one_or_none()
+    
+    async def get_users(
+        self, 
+        pagination: PaginationParams,
+        role: Optional[UserRole] = None,
+        is_active: Optional[bool] = None
+    ) -> tuple[List[User], int]:
+        """Obtener lista de usuarios con paginación"""
+        query = select(User)
+        
+        # Aplicar filtros
+        if role:
+            query = query.where(User.role == role)
+        if is_active is not None:
+            query = query.where(User.is_active == is_active)
+        if pagination.search:
+            search_term = f"%{pagination.search}%"
+            query = query.where(
+                (User.email.ilike(search_term)) |
+                (User.username.ilike(search_term)) |
+                (User.full_name.ilike(search_term))
+            )
+        
+        # Contar total
+        count_query = select(User.id).select_from(query.subquery())
+        total_result = await self.db.execute(count_query)
+        total = len(total_result.fetchall())
+        
+        # Aplicar paginación
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        
+        result = await self.db.execute(query)
+        users = result.scalars().all()
+        
+        return users, total
+    
+    async def create_user(self, user_data: UserCreate) -> User:
+        """Crear nuevo usuario"""
+        # Verificar email único
+        existing_email = await self.get_user_by_email(user_data.email)
+        if existing_email:
+            raise ConflictException("El email ya está registrado")
+        
+        # Verificar username único
+        existing_username = await self.get_user_by_username(user_data.username)
+        if existing_username:
+            raise ConflictException("El nombre de usuario ya está en uso")
+        
+        # Crear usuario
+        hashed_password = get_password_hash(user_data.password)
+        user = User(
+            email=user_data.email,
+            username=user_data.username,
+            full_name=user_data.full_name,
+            hashed_password=hashed_password,
+            role=user_data.role
+        )
+        
+        self.db.add(user)
+        await self.db.commit()
+        await self.db.refresh(user)
+        
+        return user
+    
+    async def update_user(self, user_id: int, user_data: UserUpdate) -> User:
+        """Actualizar usuario"""
+        user = await self.get_user_by_id(user_id)
+        if not user:
+            raise NotFoundException("Usuario no encontrado")
+        
+        # Verificar email único si se está actualizando
+        if user_data.email and user_data.email != user.email:
+            existing_email = await self.get_user_by_email(user_data.email)
+            if existing_email:
+                raise ConflictException("El email ya está registrado")
+        
+        # Verificar username único si se está actualizando
+        if user_data.username and user_data.username != user.username:
+            existing_username = await self.get_user_by_username(user_data.username)
+            if existing_username:
+                raise ConflictException("El nombre de usuario ya está en uso")
+        
+        # Actualizar campos
+        update_data = user_data.dict(exclude_unset=True)
+        if update_data:
+            await self.db.execute(
+                update(User)
+                .where(User.id == user_id)
+                .values(**update_data)
+            )
+            await self.db.commit()
+            await self.db.refresh(user)
+        
+        return user
+    
+    async def update_password(self, user_id: int, password_data: UserPasswordUpdate) -> bool:
+        """Actualizar contraseña de usuario"""
+        user = await self.get_user_by_id(user_id)
+        if not user:
+            raise NotFoundException("Usuario no encontrado")
+        
+        # Verificar contraseña actual
+        if not verify_password(password_data.current_password, user.hashed_password):
+            raise ConflictException("Contraseña actual incorrecta")
+        
+        # Actualizar contraseña
+        new_hashed_password = get_password_hash(password_data.new_password)
+        await self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(hashed_password=new_hashed_password)
+        )
+        await self.db.commit()
+        
+        return True
+    
+    async def delete_user(self, user_id: int) -> bool:
+        """Eliminar usuario (desactivar)"""
+        user = await self.get_user_by_id(user_id)
+        if not user:
+            raise NotFoundException("Usuario no encontrado")
+        
+        # Desactivar usuario en lugar de eliminarlo
+        await self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        
+        return True
+    
+    async def activate_user(self, user_id: int) -> User:
+        """Activar usuario"""
+        user = await self.get_user_by_id(user_id)
+        if not user:
+            raise NotFoundException("Usuario no encontrado")
+        
+        await self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(is_active=True)
+        )
+        await self.db.commit()
+        await self.db.refresh(user)
+        
+        return user

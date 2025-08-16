@@ -1,0 +1,52 @@
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+import enum
+from app.core.database import Base
+
+
+class ServiceCategory(str, enum.Enum):
+    CONSULTORIA = "consultoria"
+    DESARROLLO = "desarrollo"
+    MANTENIMIENTO = "mantenimiento"
+    SOPORTE = "soporte"
+    CAPACITACION = "capacitacion"
+    OTROS = "otros"
+
+
+class Service(Base):
+    __tablename__ = "services"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), unique=True, index=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text)
+    category = Column(Enum(ServiceCategory), nullable=False)
+    
+    # Precios e impuestos
+    unit_price = Column(Numeric(10, 2), nullable=False)
+    currency = Column(String(3), default="USD", nullable=False)
+    
+    # Configuración de impuestos
+    apply_iva = Column(Boolean, default=True, nullable=False)
+    apply_ice = Column(Boolean, default=False, nullable=False)
+    apply_irbpnr = Column(Boolean, default=False, nullable=False)
+    
+    # Configuración de facturación
+    is_active = Column(Boolean, default=True, nullable=False)
+    requires_approval = Column(Boolean, default=False, nullable=False)
+    
+    # Metadatos
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    invoice_items = relationship("InvoiceItem", back_populates="service")
+    
+    def __repr__(self):
+        return f"<Service(id={self.id}, code='{self.code}', name='{self.name}')>"
+    
+    @property
+    def full_name(self) -> str:
+        """Nombre completo del servicio con código"""
+        return f"{self.code} - {self.name}"

@@ -1,0 +1,14 @@
+from fastapi import APIRouter
+
+from app.api.v1.endpoints import auth, users, clients, services, products, invoices, company_config
+
+api_router = APIRouter()
+
+# Incluir todos los routers de endpoints
+api_router.include_router(auth.router, prefix="/auth", tags=["autenticación"])
+api_router.include_router(users.router, prefix="/users", tags=["usuarios"])
+api_router.include_router(clients.router, prefix="/clients", tags=["clientes"])
+api_router.include_router(services.router, prefix="/services", tags=["servicios"])
+api_router.include_router(products.router, prefix="/products", tags=["productos"])
+api_router.include_router(invoices.router, prefix="/invoices", tags=["facturas"])
+api_router.include_router(company_config.router, prefix="/company-config", tags=["configuración"])

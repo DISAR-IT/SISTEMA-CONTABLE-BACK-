@@ -1,0 +1,84 @@
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+import enum
+from app.core.database import Base
+
+
+class ProductCategory(Base):
+    __tablename__ = "product_categories"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    products = relationship("Product", back_populates="category")
+    
+    def __repr__(self):
+        return f"<ProductCategory(id={self.id}, name='{self.name}')>"
+
+
+class Product(Base):
+    __tablename__ = "products"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(50), unique=True, index=True, nullable=False)
+    barcode = Column(String(50), unique=True, index=True)  # Código de barras
+    name = Column(String(255), nullable=False)
+    description = Column(Text)
+    category_id = Column(Integer, ForeignKey("product_categories.id"), nullable=False)
+    
+    # Precios e impuestos
+    unit_price = Column(Numeric(10, 2), nullable=False)
+    cost_price = Column(Numeric(10, 2))  # Precio de costo
+    currency = Column(String(3), default="USD", nullable=False)
+    
+    # Configuración de impuestos
+    apply_iva = Column(Boolean, default=True, nullable=False)
+    apply_ice = Column(Boolean, default=False, nullable=False)
+    apply_irbpnr = Column(Boolean, default=False, nullable=False)
+    
+    # Manejo de stock
+    stock_quantity = Column(Integer, default=0, nullable=False)
+    min_stock = Column(Integer, default=0, nullable=False)  # Stock mínimo
+    max_stock = Column(Integer)  # Stock máximo
+    unit_measure = Column(String(20), default="UN", nullable=False)  # Unidad de medida
+    
+    # Configuración
+    is_active = Column(Boolean, default=True, nullable=False)
+    is_service = Column(Boolean, default=False, nullable=False)  # Si es un servicio intangible
+    
+    # Metadatos
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    category = relationship("ProductCategory", back_populates="products")
+    invoice_items = relationship("InvoiceItem", back_populates="product")
+    
+    def __repr__(self):
+        return f"<Product(id={self.id}, code='{self.code}', name='{self.name}')>"
+    
+    @property
+    def full_name(self) -> str:
+        """Nombre completo del producto con código"""
+        return f"{self.code} - {self.name}"
+    
+    @property
+    def stock_status(self) -> str:
+        """Estado del stock"""
+        if self.stock_quantity <= 0:
+            return "sin_stock"
+        elif self.stock_quantity <= self.min_stock:
+            return "stock_bajo"
+        else:
+            return "stock_ok"
+    
+    @property
+    def needs_restock(self) -> bool:
+        """Verificar si necesita reabastecimiento"""
+        return self.stock_quantity <= self.min_stock

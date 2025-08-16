@@ -1,0 +1,61 @@
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+import enum
+from app.core.database import Base
+
+
+class ClientType(str, enum.Enum):
+    PERSONA_NATURAL = "persona_natural"
+    PERSONA_JURIDICA = "persona_juridica"
+
+
+class Client(Base):
+    __tablename__ = "clients"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    identification = Column(String(13), unique=True, index=True, nullable=False)  # Cédula o RUC
+    client_type = Column(Enum(ClientType), nullable=False)
+    full_name = Column(String(255), nullable=False)
+    business_name = Column(String(255))  # Para personas jurídicas
+    address = Column(Text, nullable=False)
+    phone = Column(String(20))
+    email = Column(String(255))
+    
+    # Información fiscal
+    tax_address = Column(Text)
+    tax_phone = Column(String(20))
+    tax_email = Column(String(255))
+    
+    # Configuración de facturación
+    is_taxpayer = Column(Boolean, default=True, nullable=False)  # Contribuyente especial
+    retention_percentage = Column(Integer, default=0, nullable=False)  # Porcentaje de retención
+    
+    # Metadatos
+    is_active = Column(Boolean, default=True, nullable=False)
+    notes = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    invoices = relationship("Invoice", back_populates="client")
+    
+    def __repr__(self):
+        return f"<Client(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"
+    
+    @property
+    def display_name(self) -> str:
+        """Nombre para mostrar en facturas"""
+        if self.client_type == ClientType.PERSONA_JURIDICA and self.business_name:
+            return self.business_name
+        return self.full_name
+    
+    @property
+    def is_ruc(self) -> bool:
+        """Verificar si es RUC (13 dígitos)"""
+        return len(self.identification) == 13
+    
+    @property
+    def is_cedula(self) -> bool:
+        """Verificar si es cédula (10 dígitos)"""
+        return len(self.identification) == 10

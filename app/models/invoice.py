@@ -1,0 +1,119 @@
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum, ForeignKey, Date
+from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
+import enum
+from app.core.database import Base
+
+
+class InvoiceStatus(str, enum.Enum):
+    DRAFT = "draft"           # Borrador
+    ISSUED = "issued"         # Emitida
+    PAID = "paid"            # Pagada
+    CANCELLED = "cancelled"   # Anulada
+    OVERDUE = "overdue"      # Vencida
+
+
+class PaymentMethod(str, enum.Enum):
+    CASH = "cash"
+    TRANSFER = "transfer"
+    CHECK = "check"
+    CREDIT_CARD = "credit_card"
+    DEBIT_CARD = "debit_card"
+    OTHER = "other"
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    invoice_number = Column(String(20), unique=True, index=True, nullable=False)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    # Fechas
+    issue_date = Column(Date, nullable=False)
+    due_date = Column(Date, nullable=False)
+    payment_date = Column(Date)
+    
+    # Totales
+    subtotal = Column(Numeric(12, 2), default=0, nullable=False)
+    iva_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    ice_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    irbpnr_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    discount_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    total_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    
+    # Estado y método de pago
+    status = Column(Enum(InvoiceStatus), default=InvoiceStatus.DRAFT, nullable=False)
+    payment_method = Column(Enum(PaymentMethod))
+    
+    # Información adicional
+    notes = Column(Text)
+    terms_conditions = Column(Text)
+    
+    # Metadatos
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    client = relationship("Client", back_populates="invoices")
+    created_by_user = relationship("User", back_populates="invoices_created")
+    items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
+    
+    def __repr__(self):
+        return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"
+    
+    @property
+    def is_paid(self) -> bool:
+        return self.status == InvoiceStatus.PAID
+    
+    @property
+    def is_cancelled(self) -> bool:
+        return self.status == InvoiceStatus.CANCELLED
+    
+    @property
+    def is_overdue(self) -> bool:
+        from datetime import date
+        return self.status not in [InvoiceStatus.PAID, InvoiceStatus.CANCELLED] and self.due_date < date.today()
+
+
+class InvoiceItem(Base):
+    __tablename__ = "invoice_items"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"))
+    service_id = Column(Integer, ForeignKey("services.id"))
+    
+    # Detalles del item
+    description = Column(String(500), nullable=False)
+    quantity = Column(Numeric(10, 2), nullable=False)
+    unit_price = Column(Numeric(10, 2), nullable=False)
+    discount_percentage = Column(Numeric(5, 2), default=0, nullable=False)
+    
+    # Totales
+    subtotal = Column(Numeric(12, 2), nullable=False)
+    iva_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    ice_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    irbpnr_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    total_amount = Column(Numeric(12, 2), nullable=False)
+    
+    # Metadatos
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    
+    # Relaciones
+    invoice = relationship("Invoice", back_populates="items")
+    product = relationship("Product", back_populates="invoice_items")
+    service = relationship("Service", back_populates="invoice_items")
+    
+    def __repr__(self):
+        return f"<InvoiceItem(id={self.id}, description='{self.description}', quantity={self.quantity})>"
+    
+    @property
+    def item_type(self) -> str:
+        """Tipo de item (producto o servicio)"""
+        if self.product_id:
+            return "product"
+        elif self.service_id:
+            return "service"
+        return "other"

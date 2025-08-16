@@ -1,0 +1,110 @@
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from typing import Optional
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
+from app.core.database import get_db
+from app.schemas.client import ClientCreate, ClientUpdate, ClientResponse, ClientSearch
+from app.schemas.common import DataResponse, ListResponse, PaginationParams
+from app.models.user import User
+from app.services.client_service import ClientService
+
+router = APIRouter()
+
+
+@router.get("/", response_model=ListResponse[ClientResponse])
+async def get_clients(
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    search: Optional[str] = Query(None, description="Término de búsqueda"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener lista de clientes"""
+    pagination = PaginationParams(page=page, size=size, search=search)
+    search_params = ClientSearch(search=search) if search else None
+    
+    client_service = ClientService(db)
+    clients, total = await client_service.get_clients(pagination, search_params)
+    
+    pages = (total + size - 1) // size
+    
+    return ListResponse(
+        data=[ClientResponse.model_validate(client) for client in clients],
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Lista de clientes obtenida"
+    )
+
+
+@router.get("/{client_id}", response_model=DataResponse[ClientResponse])
+async def get_client(
+    client_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener cliente por ID"""
+    client_service = ClientService(db)
+    client = await client_service.get_client_by_id(client_id)
+    
+    if not client:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Cliente no encontrado"
+        )
+    
+    return DataResponse(
+        data=ClientResponse.model_validate(client),
+        message="Cliente obtenido"
+    )
+
+
+@router.post("/", response_model=DataResponse[ClientResponse])
+async def create_client(
+    client_data: ClientCreate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Crear nuevo cliente"""
+    client_service = ClientService(db)
+    client = await client_service.create_client(client_data)
+    
+    return DataResponse(
+        data=ClientResponse.model_validate(client),
+        message="Cliente creado exitosamente"
+    )
+
+
+@router.put("/{client_id}", response_model=DataResponse[ClientResponse])
+async def update_client(
+    client_id: int,
+    client_data: ClientUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Actualizar cliente"""
+    client_service = ClientService(db)
+    client = await client_service.update_client(client_id, client_data)
+    
+    return DataResponse(
+        data=ClientResponse.model_validate(client),
+        message="Cliente actualizado exitosamente"
+    )
+
+
+@router.delete("/{client_id}")
+async def delete_client(
+    client_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Eliminar cliente"""
+    client_service = ClientService(db)
+    await client_service.delete_client(client_id)
+    
+    return DataResponse(
+        data=None,
+        message="Cliente eliminado exitosamente"
+    )

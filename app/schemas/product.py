@@ -1,0 +1,79 @@
+from pydantic import BaseModel, Field
+from typing import Optional
+from decimal import Decimal
+from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+
+
+class ProductCategoryBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+    is_active: bool = True
+
+
+class ProductCategoryCreate(ProductCategoryBase):
+    pass
+
+
+class ProductCategoryUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class ProductCategoryResponse(ProductCategoryBase, IDMixin, TimestampMixin, BaseSchema):
+    pass
+
+
+class ProductBase(BaseModel):
+    code: str = Field(..., min_length=1, max_length=50)
+    barcode: Optional[str] = Field(None, max_length=50)
+    name: str = Field(..., min_length=2, max_length=255)
+    description: Optional[str] = None
+    category_id: int
+    unit_price: Decimal = Field(..., ge=0)
+    cost_price: Optional[Decimal] = Field(None, ge=0)
+    currency: str = Field("USD", max_length=3)
+    apply_iva: bool = True
+    apply_ice: bool = False
+    apply_irbpnr: bool = False
+    stock_quantity: int = Field(0, ge=0)
+    min_stock: int = Field(0, ge=0)
+    max_stock: Optional[int] = Field(None, ge=0)
+    unit_measure: str = Field("UN", max_length=20)
+    is_active: bool = True
+    is_service: bool = False
+
+
+class ProductCreate(ProductBase):
+    pass
+
+
+class ProductUpdate(BaseModel):
+    code: Optional[str] = Field(None, min_length=1, max_length=50)
+    barcode: Optional[str] = Field(None, max_length=50)
+    name: Optional[str] = Field(None, min_length=2, max_length=255)
+    description: Optional[str] = None
+    category_id: Optional[int] = None
+    unit_price: Optional[Decimal] = Field(None, ge=0)
+    cost_price: Optional[Decimal] = Field(None, ge=0)
+    currency: Optional[str] = Field(None, max_length=3)
+    apply_iva: Optional[bool] = None
+    apply_ice: Optional[bool] = None
+    apply_irbpnr: Optional[bool] = None
+    stock_quantity: Optional[int] = Field(None, ge=0)
+    min_stock: Optional[int] = Field(None, ge=0)
+    max_stock: Optional[int] = Field(None, ge=0)
+    unit_measure: Optional[str] = Field(None, max_length=20)
+    is_active: Optional[bool] = None
+    is_service: Optional[bool] = None
+
+
+class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
+    category: Optional[ProductCategoryResponse] = None
+
+
+class ProductSearch(BaseModel):
+    search: Optional[str] = None
+    category_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    needs_restock: Optional[bool] = None

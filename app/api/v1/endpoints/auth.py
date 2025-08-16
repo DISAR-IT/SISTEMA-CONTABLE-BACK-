@@ -1,0 +1,67 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_db, get_auth_service
+from app.core.database import get_db
+from app.schemas.user import UserLogin, UserToken, UserCreate, UserResponse
+from app.schemas.common import DataResponse
+from app.services.auth_service import AuthService
+
+router = APIRouter()
+
+
+@router.post("/login", response_model=DataResponse[UserToken])
+async def login(
+    user_credentials: UserLogin,
+    auth_service: AuthService = Depends(get_auth_service)
+):
+    """Iniciar sesión"""
+    try:
+        token_data = await auth_service.login(user_credentials)
+        return DataResponse(
+            data=token_data,
+            message="Inicio de sesión exitoso"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e)
+        )
+
+
+@router.post("/refresh", response_model=DataResponse[UserToken])
+async def refresh_token(
+    refresh_token: str,
+    auth_service: AuthService = Depends(get_auth_service)
+):
+    """Renovar token de acceso"""
+    try:
+        token_data = await auth_service.refresh_token(refresh_token)
+        return DataResponse(
+            data=token_data,
+            message="Token renovado exitosamente"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e)
+        )
+
+
+@router.post("/register", response_model=DataResponse[UserResponse])
+async def register(
+    user_data: UserCreate,
+    auth_service: AuthService = Depends(get_auth_service)
+):
+    """Registrar nuevo usuario"""
+    try:
+        user = await auth_service.register_user(user_data)
+        return DataResponse(
+            data=UserResponse.model_validate(user),
+            message="Usuario registrado exitosamente"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
