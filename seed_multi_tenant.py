@@ -4,7 +4,6 @@ Script para crear datos iniciales de prueba con soporte multi-tenant
 """
 
 import asyncio
-from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import AsyncSessionLocal
 from app.models import Company, User, UserRole, Client, ClientType, ProductCategory, Product, Service, ServiceCategory, TaxType
 from app.core.security import get_password_hash
