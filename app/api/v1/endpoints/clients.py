@@ -20,12 +20,12 @@ async def get_clients(
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Obtener lista de clientes"""
+    """Obtener lista de clientes de la empresa del usuario"""
     pagination = PaginationParams(page=page, size=size, search=search)
     search_params = ClientSearch(search=search) if search else None
     
     client_service = ClientService(db)
-    clients, total = await client_service.get_clients(pagination, search_params)
+    clients, total = await client_service.get_clients(current_user.company_id, pagination, search_params)
     
     pages = (total + size - 1) // size
     
@@ -45,9 +45,9 @@ async def get_client(
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Obtener cliente por ID"""
+    """Obtener cliente por ID de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.get_client_by_id(client_id)
+    client = await client_service.get_client_by_id(client_id, current_user.company_id)
     
     if not client:
         raise HTTPException(
@@ -67,9 +67,9 @@ async def create_client(
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Crear nuevo cliente"""
+    """Crear nuevo cliente en la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.create_client(client_data)
+    client = await client_service.create_client(client_data, current_user.company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),
@@ -84,9 +84,9 @@ async def update_client(
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Actualizar cliente"""
+    """Actualizar cliente de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.update_client(client_id, client_data)
+    client = await client_service.update_client(client_id, client_data, current_user.company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),
@@ -100,11 +100,43 @@ async def delete_client(
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
-    """Eliminar cliente"""
+    """Eliminar cliente permanentemente de la empresa del usuario"""
     client_service = ClientService(db)
-    await client_service.delete_client(client_id)
+    await client_service.delete_client(client_id, current_user.company_id)
     
     return DataResponse(
         data=None,
         message="Cliente eliminado exitosamente"
+    )
+
+
+@router.patch("/{client_id}/deactivate", response_model=DataResponse[ClientResponse])
+async def deactivate_client(
+    client_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Desactivar cliente de la empresa del usuario"""
+    client_service = ClientService(db)
+    client = await client_service.deactivate_client(client_id, current_user.company_id)
+    
+    return DataResponse(
+        data=ClientResponse.model_validate(client),
+        message="Cliente desactivado exitosamente"
+    )
+
+
+@router.patch("/{client_id}/activate", response_model=DataResponse[ClientResponse])
+async def activate_client(
+    client_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Activar cliente de la empresa del usuario"""
+    client_service = ClientService(db)
+    client = await client_service.activate_client(client_id, current_user.company_id)
+    
+    return DataResponse(
+        data=ClientResponse.model_validate(client),
+        message="Cliente activado exitosamente"
     )

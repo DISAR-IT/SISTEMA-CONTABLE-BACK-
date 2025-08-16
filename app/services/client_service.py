@@ -13,27 +13,28 @@ class ClientService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_client_by_id(self, client_id: int) -> Optional[Client]:
-        """Obtener cliente por ID"""
+    async def get_client_by_id(self, client_id: int, company_id: int) -> Optional[Client]:
+        """Obtener cliente por ID y empresa"""
         result = await self.db.execute(
-            select(Client).where(Client.id == client_id)
+            select(Client).where(Client.id == client_id, Client.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_client_by_identification(self, identification: str) -> Optional[Client]:
-        """Obtener cliente por identificación"""
+    async def get_client_by_identification(self, identification: str, company_id: int) -> Optional[Client]:
+        """Obtener cliente por identificación y empresa"""
         result = await self.db.execute(
-            select(Client).where(Client.identification == identification)
+            select(Client).where(Client.identification == identification, Client.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
     async def get_clients(
         self, 
+        company_id: int,
         pagination: PaginationParams,
         search_params: Optional[ClientSearch] = None
     ) -> tuple[List[Client], int]:
-        """Obtener lista de clientes con paginación"""
-        query = select(Client)
+        """Obtener lista de clientes con paginación filtrados por empresa"""
+        query = select(Client).where(Client.company_id == company_id)
         
         # Aplicar filtros
         if search_params:
@@ -65,15 +66,17 @@ class ClientService:
         
         return clients, total
     
-    async def create_client(self, client_data: ClientCreate) -> Client:
+    async def create_client(self, client_data: ClientCreate, company_id: int) -> Client:
         """Crear nuevo cliente"""
-        # Verificar identificación única
-        existing_client = await self.get_client_by_identification(client_data.identification)
+        # Verificar identificación única en la empresa
+        existing_client = await self.get_client_by_identification(client_data.identification, company_id)
         if existing_client:
-            raise ConflictException("La identificación ya está registrada")
+            raise ConflictException("La identificación ya está registrada en esta empresa")
         
         # Crear cliente
-        client = Client(**client_data.dict())
+        client_data_dict = client_data.dict()
+        client_data_dict['company_id'] = company_id
+        client = Client(**client_data_dict)
         
         self.db.add(client)
         await self.db.commit()
@@ -81,24 +84,24 @@ class ClientService:
         
         return client
     
-    async def update_client(self, client_id: int, client_data: ClientUpdate) -> Client:
+    async def update_client(self, client_id: int, client_data: ClientUpdate, company_id: int) -> Client:
         """Actualizar cliente"""
-        client = await self.get_client_by_id(client_id)
+        client = await self.get_client_by_id(client_id, company_id)
         if not client:
             raise NotFoundException("Cliente no encontrado")
         
         # Verificar identificación única si se está actualizando
         if client_data.identification and client_data.identification != client.identification:
-            existing_client = await self.get_client_by_identification(client_data.identification)
+            existing_client = await self.get_client_by_identification(client_data.identification, company_id)
             if existing_client:
-                raise ConflictException("La identificación ya está registrada")
+                raise ConflictException("La identificación ya está registrada en esta empresa")
         
         # Actualizar campos
         update_data = client_data.dict(exclude_unset=True)
         if update_data:
             await self.db.execute(
                 update(Client)
-                .where(Client.id == client_id)
+                .where(Client.id == client_id, Client.company_id == company_id)
                 .values(**update_data)
             )
             await self.db.commit()
@@ -106,31 +109,46 @@ class ClientService:
         
         return client
     
-    async def delete_client(self, client_id: int) -> bool:
-        """Eliminar cliente (desactivar)"""
-        client = await self.get_client_by_id(client_id)
+    async def delete_client(self, client_id: int, company_id: int) -> bool:
+        """Eliminar cliente permanentemente"""
+        client = await self.get_client_by_id(client_id, company_id)
         if not client:
             raise NotFoundException("Cliente no encontrado")
         
-        # Desactivar cliente en lugar de eliminarlo
+        # Eliminar cliente permanentemente
         await self.db.execute(
-            update(Client)
-            .where(Client.id == client_id)
-            .values(is_active=False)
+            delete(Client)
+            .where(Client.id == client_id, Client.company_id == company_id)
         )
         await self.db.commit()
         
         return True
     
-    async def activate_client(self, client_id: int) -> Client:
-        """Activar cliente"""
-        client = await self.get_client_by_id(client_id)
+    async def deactivate_client(self, client_id: int, company_id: int) -> Client:
+        """Desactivar cliente"""
+        client = await self.get_client_by_id(client_id, company_id)
         if not client:
             raise NotFoundException("Cliente no encontrado")
         
         await self.db.execute(
             update(Client)
-            .where(Client.id == client_id)
+            .where(Client.id == client_id, Client.company_id == company_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        await self.db.refresh(client)
+        
+        return client
+    
+    async def activate_client(self, client_id: int, company_id: int) -> Client:
+        """Activar cliente"""
+        client = await self.get_client_by_id(client_id, company_id)
+        if not client:
+            raise NotFoundException("Cliente no encontrado")
+        
+        await self.db.execute(
+            update(Client)
+            .where(Client.id == client_id, Client.company_id == company_id)
             .values(is_active=True)
         )
         await self.db.commit()
