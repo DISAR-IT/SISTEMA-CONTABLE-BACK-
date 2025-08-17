@@ -44,6 +44,7 @@ class Product(Base):
     # Configuración de impuestos
     apply_iva = Column(Boolean, default=True, nullable=False)
     apply_ice = Column(Boolean, default=False, nullable=False)
+    description_ice = Column(Text)
     apply_irbpnr = Column(Boolean, default=False, nullable=False)
     tax_type = Column(Enum(TaxType), default=TaxType.FIFTEEN, nullable=False)  # Tipo de impuesto
     
@@ -55,7 +56,6 @@ class Product(Base):
     
     # Configuración
     is_active = Column(Boolean, default=True, nullable=False)
-    is_service = Column(Boolean, default=False, nullable=False)  # Si es un servicio intangible
     
     # Metadatos
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -36,6 +36,7 @@ class ProductBase(BaseModel):
     currency: str = Field("USD", max_length=3)
     apply_iva: bool = True
     apply_ice: bool = False
+    description_ice: Optional[str] = None
     apply_irbpnr: bool = False
     tax_type: TaxType = TaxType.FIFTEEN
     stock_quantity: int = Field(0, ge=0)
@@ -43,7 +44,6 @@ class ProductBase(BaseModel):
     max_stock: Optional[int] = Field(None, ge=0)
     unit_measure: str = Field("UN", max_length=20)
     is_active: bool = True
-    is_service: bool = False
 
 
 class ProductCreate(ProductBase):
@@ -62,6 +62,7 @@ class ProductUpdate(BaseModel):
     currency: Optional[str] = Field(None, max_length=3)
     apply_iva: Optional[bool] = None
     apply_ice: Optional[bool] = None
+    description_ice: Optional[str] = None
     apply_irbpnr: Optional[bool] = None
     tax_type: Optional[TaxType] = None
     stock_quantity: Optional[int] = Field(None, ge=0)
@@ -69,7 +70,6 @@ class ProductUpdate(BaseModel):
     max_stock: Optional[int] = Field(None, ge=0)
     unit_measure: Optional[str] = Field(None, max_length=20)
     is_active: Optional[bool] = None
-    is_service: Optional[bool] = None
 
 
 class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
