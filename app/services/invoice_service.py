@@ -2,11 +2,15 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete
 from sqlalchemy.orm import selectinload
+from decimal import Decimal
 from datetime import date
 
-from app.core.exceptions import NotFoundException, ConflictException, BusinessLogicException
-from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
-from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch
+from app.core.exceptions import NotFoundException, ConflictException
+from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
+from app.models.client import Client
+from app.models.product import Product
+from app.models.service import Service
+from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate
 from app.schemas.common import PaginationParams
 
 
@@ -14,36 +18,38 @@ class InvoiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_invoice_by_id(self, invoice_id: int) -> Optional[Invoice]:
-        """Obtener factura por ID"""
+    async def get_invoice_by_id(self, invoice_id: int, company_id: int) -> Optional[Invoice]:
+        """Obtener factura por ID y empresa"""
         result = await self.db.execute(
             select(Invoice)
             .options(
                 selectinload(Invoice.client),
                 selectinload(Invoice.created_by_user),
-                selectinload(Invoice.items)
+                selectinload(Invoice.items).selectinload(InvoiceItem.product),
+                selectinload(Invoice.items).selectinload(InvoiceItem.service)
             )
-            .where(Invoice.id == invoice_id)
+            .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_invoice_by_number(self, invoice_number: str) -> Optional[Invoice]:
-        """Obtener factura por número"""
+    async def get_invoice_by_number(self, invoice_number: str, company_id: int) -> Optional[Invoice]:
+        """Obtener factura por número y empresa"""
         result = await self.db.execute(
-            select(Invoice).where(Invoice.invoice_number == invoice_number)
+            select(Invoice).where(Invoice.invoice_number == invoice_number, Invoice.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
     async def get_invoices(
         self, 
+        company_id: int,
         pagination: PaginationParams,
         search_params: Optional[InvoiceSearch] = None
     ) -> tuple[List[Invoice], int]:
-        """Obtener lista de facturas con paginación"""
+        """Obtener lista de facturas con paginación filtradas por empresa"""
         query = select(Invoice).options(
             selectinload(Invoice.client),
             selectinload(Invoice.created_by_user)
-        )
+        ).where(Invoice.company_id == company_id)
         
         # Aplicar filtros
         if search_params:
@@ -57,12 +63,30 @@ class InvoiceService:
                 query = query.where(Invoice.client_id == search_params.client_id)
             if search_params.status:
                 query = query.where(Invoice.status == search_params.status)
-            if search_params.payment_method:
-                query = query.where(Invoice.payment_method == search_params.payment_method)
-            if search_params.date_from:
-                query = query.where(Invoice.issue_date >= search_params.date_from)
-            if search_params.date_to:
-                query = query.where(Invoice.issue_date <= search_params.date_to)
+            if search_params.issue_date_from:
+                query = query.where(Invoice.issue_date >= search_params.issue_date_from)
+            if search_params.issue_date_to:
+                query = query.where(Invoice.issue_date <= search_params.issue_date_to)
+            if search_params.due_date_from:
+                query = query.where(Invoice.due_date >= search_params.due_date_from)
+            if search_params.due_date_to:
+                query = query.where(Invoice.due_date <= search_params.due_date_to)
+            if search_params.is_paid is not None:
+                if search_params.is_paid:
+                    query = query.where(Invoice.status == InvoiceStatus.PAID)
+                else:
+                    query = query.where(Invoice.status != InvoiceStatus.PAID)
+            if search_params.is_overdue is not None:
+                if search_params.is_overdue:
+                    query = query.where(
+                        Invoice.status.notin_([InvoiceStatus.PAID, InvoiceStatus.CANCELLED]),
+                        Invoice.due_date < date.today()
+                    )
+                else:
+                    query = query.where(
+                        (Invoice.status.in_([InvoiceStatus.PAID, InvoiceStatus.CANCELLED])) |
+                        (Invoice.due_date >= date.today())
+                    )
         
         # Contar total
         count_query = select(Invoice.id).select_from(query.subquery())
@@ -77,51 +101,136 @@ class InvoiceService:
         
         return invoices, total
     
-    async def create_invoice(self, invoice_data: InvoiceCreate, user_id: int) -> Invoice:
+    async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int) -> Invoice:
         """Crear nueva factura"""
-        # Generar número de factura único
-        invoice_number = await self._generate_invoice_number()
+        # Verificar número de factura único en la empresa
+        existing_invoice = await self.get_invoice_by_number(invoice_data.invoice_number, company_id)
+        if existing_invoice:
+            raise ConflictException("El número de factura ya está registrado en esta empresa")
+        
+        # Verificar que el cliente pertenezca a la empresa
+        client_result = await self.db.execute(
+            select(Client).where(Client.id == invoice_data.client_id, Client.company_id == company_id)
+        )
+        client = client_result.scalar_one_or_none()
+        if not client:
+            raise NotFoundException("Cliente no encontrado")
         
         # Crear factura
-        invoice_dict = invoice_data.dict(exclude={'items'})
-        invoice = Invoice(
-            **invoice_dict,
-            invoice_number=invoice_number,
-            created_by_user_id=user_id
-        )
+        invoice_dict = invoice_data.model_dump(exclude={'items'})
+        invoice_dict['company_id'] = company_id
+        invoice_dict['created_by_user_id'] = user_id
         
+        # Calcular totales
+        # subtotal = Decimal('0')
+        # iva_amount = Decimal('0')
+        # ice_amount = Decimal('0')
+        # irbpnr_amount = Decimal('0')
+        # discount_amount = Decimal('0')
+        
+        # Crear la factura
+        invoice = Invoice(**invoice_dict)
         self.db.add(invoice)
-        await self.db.flush()  # Para obtener el ID de la factura
+        await self.db.flush()
         
-        # Crear items de la factura
+        # Crear items y calcular totales
         for item_data in invoice_data.items:
+            # Verificar producto o servicio si se especifica
+            if item_data.product_id:
+                product_result = await self.db.execute(
+                    select(Product).where(Product.id == item_data.product_id, Product.company_id == company_id)
+                )
+                product = product_result.scalar_one_or_none()
+                if not product:
+                    raise NotFoundException(f"Producto con ID {item_data.product_id} no encontrado")
+            
+            if item_data.service_id:
+                service_result = await self.db.execute(
+                    select(Service).where(Service.id == item_data.service_id, Service.company_id == company_id)
+                )
+                service = service_result.scalar_one_or_none()
+                if not service:
+                    raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
+            
+            # Calcular totales del item
+            item_subtotal = item_data.quantity * item_data.unit_price
+            item_discount = item_subtotal * (item_data.discount_percentage / Decimal('100'))
+            item_net = item_subtotal - item_discount
+            
+            # Calcular impuestos (simplificado - se puede mejorar)
+            item_iva = item_net * Decimal('0.12')  # 12% IVA
+            item_ice = Decimal('0')  # ICE se calcula según el producto
+            item_irbpnr = Decimal('0')  # IRBPNR se calcula según el producto
+            
+            item_total = item_net + item_iva + item_ice + item_irbpnr
+            
+            # Crear item
             item = InvoiceItem(
-                **item_data.dict(),
-                invoice_id=invoice.id
+                invoice_id=invoice.id,
+                product_id=item_data.product_id,
+                service_id=item_data.service_id,
+                description=item_data.description,
+                quantity=item_data.quantity,
+                unit_price=item_data.unit_price,
+                discount_percentage=item_data.discount_percentage,
+                subtotal=item_subtotal,
+                iva_amount=item_iva,
+                ice_amount=item_ice,
+                irbpnr_amount=item_irbpnr,
+                total_amount=item_total
             )
             self.db.add(item)
+            
+            # Acumular totales
+            # subtotal += item_subtotal
+            # iva_amount += item_iva
+            # ice_amount += item_ice
+            # irbpnr_amount += item_irbpnr
+            # discount_amount += item_discount
+        
+        # Actualizar totales de la factura
+        # total_amount = subtotal - discount_amount + iva_amount + ice_amount + irbpnr_amount
+        
+        # invoice.subtotal = subtotal
+        # invoice.iva_amount = iva_amount
+        # invoice.ice_amount = ice_amount
+        # invoice.irbpnr_amount = irbpnr_amount
+        # invoice.discount_amount = discount_amount
+        # invoice.total_amount = total_amount
         
         await self.db.commit()
-        await self.db.refresh(invoice)
         
-        return invoice
+        # Obtener la factura creada con sus relaciones
+        created_invoice = await self.get_invoice_by_id(invoice.id, company_id)
+        return created_invoice
     
-    async def update_invoice(self, invoice_id: int, invoice_data: InvoiceUpdate) -> Invoice:
+    async def update_invoice(self, invoice_id: int, invoice_data: InvoiceUpdate, company_id: int) -> Invoice:
         """Actualizar factura"""
-        invoice = await self.get_invoice_by_id(invoice_id)
+        invoice = await self.get_invoice_by_id(invoice_id, company_id)
         if not invoice:
             raise NotFoundException("Factura no encontrada")
         
-        # Verificar que la factura no esté emitida o pagada
-        if invoice.status in [InvoiceStatus.ISSUED, InvoiceStatus.PAID]:
-            raise BusinessLogicException("No se puede modificar una factura emitida o pagada")
+        # Verificar número de factura único si se está actualizando
+        if invoice_data.invoice_number and invoice_data.invoice_number != invoice.invoice_number:
+            existing_invoice = await self.get_invoice_by_number(invoice_data.invoice_number, company_id)
+            if existing_invoice:
+                raise ConflictException("El número de factura ya está registrado en esta empresa")
+        
+        # Verificar que el cliente pertenezca a la empresa si se está actualizando
+        if invoice_data.client_id and invoice_data.client_id != invoice.client_id:
+            client_result = await self.db.execute(
+                select(Client).where(Client.id == invoice_data.client_id, Client.company_id == company_id)
+            )
+            client = client_result.scalar_one_or_none()
+            if not client:
+                raise NotFoundException("Cliente no encontrado")
         
         # Actualizar campos
-        update_data = invoice_data.dict(exclude_unset=True)
+        update_data = invoice_data.model_dump(exclude_unset=True)
         if update_data:
             await self.db.execute(
                 update(Invoice)
-                .where(Invoice.id == invoice_id)
+                .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
                 .values(**update_data)
             )
             await self.db.commit()
@@ -129,97 +238,69 @@ class InvoiceService:
         
         return invoice
     
-    async def delete_invoice(self, invoice_id: int) -> bool:
-        """Eliminar factura"""
-        invoice = await self.get_invoice_by_id(invoice_id)
+    async def update_invoice_status(self, invoice_id: int, status_data: InvoiceStatusUpdate, company_id: int) -> Invoice:
+        """Actualizar estado de la factura"""
+        invoice = await self.get_invoice_by_id(invoice_id, company_id)
         if not invoice:
             raise NotFoundException("Factura no encontrada")
         
-        # Verificar que la factura no esté emitida o pagada
-        if invoice.status in [InvoiceStatus.ISSUED, InvoiceStatus.PAID]:
-            raise BusinessLogicException("No se puede eliminar una factura emitida o pagada")
+        # Validar transiciones de estado
+        if invoice.status == InvoiceStatus.PAID and status_data.status != InvoiceStatus.PAID:
+            raise ConflictException("No se puede cambiar el estado de una factura pagada")
         
-        # Eliminar items primero
-        await self.db.execute(
-            delete(InvoiceItem).where(InvoiceItem.invoice_id == invoice_id)
-        )
+        if invoice.status == InvoiceStatus.CANCELLED and status_data.status != InvoiceStatus.CANCELLED:
+            raise ConflictException("No se puede cambiar el estado de una factura cancelada")
         
-        # Eliminar factura
+        # Actualizar estado
+        update_data = status_data.model_dump(exclude_unset=True)
+        if update_data:
+            await self.db.execute(
+                update(Invoice)
+                .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
+                .values(**update_data)
+            )
+            await self.db.commit()
+            await self.db.refresh(invoice)
+        
+        return invoice
+    
+    async def delete_invoice(self, invoice_id: int, company_id: int) -> bool:
+        """Eliminar factura permanentemente"""
+        invoice = await self.get_invoice_by_id(invoice_id, company_id)
+        if not invoice:
+            raise NotFoundException("Factura no encontrada")
+        
+        # Solo permitir eliminar facturas en borrador
+        if invoice.status != InvoiceStatus.DRAFT:
+            raise ConflictException("Solo se pueden eliminar facturas en estado borrador")
+        
+        # Eliminar factura permanentemente
         await self.db.execute(
-            delete(Invoice).where(Invoice.id == invoice_id)
+            delete(Invoice)
+            .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
         )
         await self.db.commit()
         
         return True
     
-    async def issue_invoice(self, invoice_id: int) -> Invoice:
-        """Emitir factura"""
-        invoice = await self.get_invoice_by_id(invoice_id)
-        if not invoice:
-            raise NotFoundException("Factura no encontrada")
-        
-        if invoice.status != InvoiceStatus.DRAFT:
-            raise BusinessLogicException("Solo se pueden emitir facturas en borrador")
-        
-        # Cambiar estado a emitida
-        await self.db.execute(
-            update(Invoice)
-            .where(Invoice.id == invoice_id)
-            .values(status=InvoiceStatus.ISSUED)
-        )
-        await self.db.commit()
-        await self.db.refresh(invoice)
-        
-        return invoice
-    
-    async def cancel_invoice(self, invoice_id: int) -> Invoice:
-        """Anular factura"""
-        invoice = await self.get_invoice_by_id(invoice_id)
+    async def cancel_invoice(self, invoice_id: int, company_id: int) -> Invoice:
+        """Cancelar factura"""
+        invoice = await self.get_invoice_by_id(invoice_id, company_id)
         if not invoice:
             raise NotFoundException("Factura no encontrada")
         
         if invoice.status == InvoiceStatus.PAID:
-            raise BusinessLogicException("No se puede anular una factura pagada")
+            raise ConflictException("No se puede cancelar una factura pagada")
         
-        # Cambiar estado a anulada
+        if invoice.status == InvoiceStatus.CANCELLED:
+            raise ConflictException("La factura ya está cancelada")
+        
         await self.db.execute(
             update(Invoice)
-            .where(Invoice.id == invoice_id)
+            .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
             .values(status=InvoiceStatus.CANCELLED)
         )
         await self.db.commit()
         await self.db.refresh(invoice)
         
         return invoice
-    
-    async def pay_invoice(self, invoice_id: int, payment_method: PaymentMethod) -> Invoice:
-        """Marcar factura como pagada"""
-        invoice = await self.get_invoice_by_id(invoice_id)
-        if not invoice:
-            raise NotFoundException("Factura no encontrada")
-        
-        if invoice.status != InvoiceStatus.ISSUED:
-            raise BusinessLogicException("Solo se pueden pagar facturas emitidas")
-        
-        # Cambiar estado a pagada
-        await self.db.execute(
-            update(Invoice)
-            .where(Invoice.id == invoice_id)
-            .values(
-                status=InvoiceStatus.PAID,
-                payment_method=payment_method,
-                payment_date=date.today()
-            )
-        )
-        await self.db.commit()
-        await self.db.refresh(invoice)
-        
-        return invoice
-    
-    async def _generate_invoice_number(self) -> str:
-        """Generar número de factura único"""
-        # TODO: Implementar lógica para generar números secuenciales
-        # Por ahora usar timestamp
-        from datetime import datetime
-        timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-        return f"FAC-{timestamp}"

@@ -4,11 +4,83 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
 from app.core.database import get_db
-from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceResponse, InvoiceSearch
+from app.core.exceptions import ConflictException, NotFoundException
+from app.schemas.invoice import (
+    InvoiceCreate, InvoiceUpdate, InvoiceResponse, InvoiceSearch, 
+    InvoiceStatusUpdate
+)
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
+from app.services.invoice_service import InvoiceService
 
 router = APIRouter()
+
+
+def invoice_to_dict(invoice):
+    """Convertir factura a diccionario para la respuesta"""
+    return {
+        "id": invoice.id,
+        "company_id": invoice.company_id,
+        "invoice_number": invoice.invoice_number,
+        "client_id": invoice.client_id,
+        "created_by_user_id": invoice.created_by_user_id,
+        "issue_date": invoice.issue_date,
+        "due_date": invoice.due_date,
+        "payment_date": invoice.payment_date,
+        "subtotal": invoice.subtotal,
+        "iva_amount": invoice.iva_amount,
+        "ice_amount": invoice.ice_amount,
+        "irbpnr_amount": invoice.irbpnr_amount,
+        "discount_amount": invoice.discount_amount,
+        "total_amount": invoice.total_amount,
+        "status": invoice.status,
+        "payment_method": invoice.payment_method,
+        "notes": invoice.notes,
+        "terms_conditions": invoice.terms_conditions,
+        "created_at": invoice.created_at,
+        "updated_at": invoice.updated_at,
+        "client": {
+            "id": invoice.client.id,
+            "full_name": invoice.client.full_name,
+            "business_name": invoice.client.business_name,
+            "identification": invoice.client.identification,
+            "email": invoice.client.email,
+            "phone": invoice.client.phone,
+        } if invoice.client else None,
+        "created_by_user": {
+            "id": invoice.created_by_user.id,
+            "full_name": invoice.created_by_user.full_name,
+            "email": invoice.created_by_user.email,
+        } if invoice.created_by_user else None,
+        "items": [
+            {
+                "id": item.id,
+                "product_id": item.product_id,
+                "service_id": item.service_id,
+                "description": item.description,
+                "quantity": item.quantity,
+                "unit_price": item.unit_price,
+                "discount_percentage": item.discount_percentage,
+                "subtotal": item.subtotal,
+                "iva_amount": item.iva_amount,
+                "ice_amount": item.ice_amount,
+                "irbpnr_amount": item.irbpnr_amount,
+                "total_amount": item.total_amount,
+                "created_at": item.created_at,
+                "product": {
+                    "id": item.product.id,
+                    "name": item.product.name,
+                    "code": item.product.code,
+                } if item.product else None,
+                "service": {
+                    "id": item.service.id,
+                    "name": item.service.name,
+                    "code": item.service.code,
+                } if item.service else None,
+            }
+            for item in invoice.items
+        ] if invoice.items else []
+    }
 
 
 @router.get("/", response_model=ListResponse[InvoiceResponse])
@@ -16,16 +88,39 @@ async def get_invoices(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
-    current_user: User = Depends(require_admin_or_vendedor)
+    client_id: Optional[int] = Query(None, description="ID del cliente"),
+    status: Optional[str] = Query(None, description="Estado de la factura"),
+    is_paid: Optional[bool] = Query(None, description="Si está pagada"),
+    is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Obtener lista de facturas"""
-    # TODO: Implementar servicio de facturas
+    """Obtener lista de facturas de la empresa del usuario"""
+    pagination = PaginationParams(page=page, size=size, search=search)
+    
+    # Crear parámetros de búsqueda
+    search_params = InvoiceSearch(
+        search=search,
+        client_id=client_id,
+        status=status,
+        is_paid=is_paid,
+        is_overdue=is_overdue
+    )
+    
+    invoice_service = InvoiceService(db)
+    invoices, total = await invoice_service.get_invoices(current_user.company_id, pagination, search_params)
+    
+    pages = (total + size - 1) // size
+    
+    # Convertir facturas a respuesta usando la función helper
+    invoice_responses = [InvoiceResponse.model_validate(invoice_to_dict(invoice)) for invoice in invoices]
+    
     return ListResponse(
-        data=[],
-        total=0,
+        data=invoice_responses,
+        total=total,
         page=page,
         size=size,
-        pages=0,
+        pages=pages,
         message="Lista de facturas obtenida"
     )
 
@@ -33,12 +128,21 @@ async def get_invoices(
 @router.get("/{invoice_id}", response_model=DataResponse[InvoiceResponse])
 async def get_invoice(
     invoice_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Obtener factura por ID"""
-    # TODO: Implementar servicio de facturas
+    """Obtener factura por ID de la empresa del usuario"""
+    invoice_service = InvoiceService(db)
+    invoice = await invoice_service.get_invoice_by_id(invoice_id, current_user.company_id)
+    
+    if not invoice:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Factura no encontrada"
+        )
+    
     return DataResponse(
-        data=None,
+        data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
         message="Factura obtenida"
     )
 
@@ -46,77 +150,142 @@ async def get_invoice(
 @router.post("/", response_model=DataResponse[InvoiceResponse])
 async def create_invoice(
     invoice_data: InvoiceCreate,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Crear nueva factura"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura creada exitosamente"
-    )
+    """Crear nueva factura en la empresa del usuario"""
+    try:
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.create_invoice(invoice_data, current_user.company_id, current_user.id)
+        
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="Factura creada exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        # Log del error para debugging
+        print(f"Error al crear factura: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error interno del servidor al crear la factura"
+        )
 
 
 @router.put("/{invoice_id}", response_model=DataResponse[InvoiceResponse])
 async def update_invoice(
     invoice_id: int,
     invoice_data: InvoiceUpdate,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Actualizar factura"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura actualizada exitosamente"
-    )
+    """Actualizar factura de la empresa del usuario"""
+    try:
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.update_invoice(invoice_id, invoice_data, current_user.company_id)
+        
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="Factura actualizada exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
+
+@router.patch("/{invoice_id}/status", response_model=DataResponse[InvoiceResponse])
+async def update_invoice_status(
+    invoice_id: int,
+    status_data: InvoiceStatusUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Actualizar estado de la factura"""
+    try:
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.update_invoice_status(invoice_id, status_data, current_user.company_id)
+        
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="Estado de factura actualizado exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
 
 @router.delete("/{invoice_id}")
 async def delete_invoice(
     invoice_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Eliminar factura"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura eliminada exitosamente"
-    )
+    """Eliminar factura permanentemente de la empresa del usuario"""
+    try:
+        invoice_service = InvoiceService(db)
+        await invoice_service.delete_invoice(invoice_id, current_user.company_id)
+        
+        return DataResponse(
+            data=None,
+            message="Factura eliminada exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
 
-@router.post("/{invoice_id}/issue")
-async def issue_invoice(
-    invoice_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
-):
-    """Emitir factura"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura emitida exitosamente"
-    )
-
-
-@router.post("/{invoice_id}/cancel")
+@router.patch("/{invoice_id}/cancel", response_model=DataResponse[InvoiceResponse])
 async def cancel_invoice(
     invoice_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Anular factura"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura anulada exitosamente"
-    )
-
-
-@router.post("/{invoice_id}/pay")
-async def pay_invoice(
-    invoice_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
-):
-    """Marcar factura como pagada"""
-    # TODO: Implementar servicio de facturas
-    return DataResponse(
-        data=None,
-        message="Factura marcada como pagada"
-    )
+    """Cancelar factura de la empresa del usuario"""
+    try:
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.cancel_invoice(invoice_id, current_user.company_id)
+        
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="Factura cancelada exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
