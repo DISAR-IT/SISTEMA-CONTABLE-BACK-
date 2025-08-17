@@ -92,8 +92,34 @@ class ProductService:
                 raise ConflictException("El código de barras ya está registrado en esta empresa")
         
         # Crear producto
-        product_data_dict = product_data.dict()
+        product_data_dict = product_data.dict(exclude_none=True)
         product_data_dict['company_id'] = company_id
+        
+        # Si no se proporciona category_id, crear una categoría por defecto o usar una existente
+        if not product_data_dict.get('category_id'):
+            # Buscar una categoría por defecto o crear una
+            from app.models.product import ProductCategory
+            default_category = await self.db.execute(
+                select(ProductCategory).where(
+                    ProductCategory.company_id == company_id,
+                    ProductCategory.name == "General"
+                )
+            )
+            default_category = default_category.scalar_one_or_none()
+            
+            if not default_category:
+                # Crear categoría por defecto
+                default_category = ProductCategory(
+                    company_id=company_id,
+                    name="General",
+                    description="Categoría por defecto"
+                )
+                self.db.add(default_category)
+                await self.db.commit()
+                await self.db.refresh(default_category)
+            
+            product_data_dict['category_id'] = default_category.id
+        
         product = Product(**product_data_dict)
         
         self.db.add(product)

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
 from app.core.database import get_db
@@ -10,6 +11,41 @@ from app.models.user import User
 from app.services.product_service import ProductService
 
 router = APIRouter()
+
+
+def product_to_dict(product):
+    """Convertir producto a diccionario para la respuesta"""
+    return {
+        "id": product.id,
+        "code": product.code,
+        "barcode": product.barcode,
+        "name": product.name,
+        "description": product.description,
+        "category_id": product.category_id,
+        "unit_price": product.unit_price,
+        "cost_price": product.cost_price,
+        "currency": product.currency,
+        "apply_iva": product.apply_iva,
+        "apply_ice": product.apply_ice,
+        "apply_irbpnr": product.apply_irbpnr,
+        "tax_type": product.tax_type,
+        "stock_quantity": product.stock_quantity,
+        "min_stock": product.min_stock,
+        "max_stock": product.max_stock,
+        "unit_measure": product.unit_measure,
+        "is_active": product.is_active,
+        "is_service": product.is_service,
+        "created_at": product.created_at,
+        "updated_at": product.updated_at,
+        "category": {
+            "id": product.category.id,
+            "name": product.category.name,
+            "description": product.category.description,
+            "is_active": product.category.is_active,
+            "created_at": product.category.created_at,
+            "updated_at": product.category.updated_at
+        } if product.category else None
+    }
 
 
 @router.get("/", response_model=ListResponse[ProductResponse])
@@ -29,8 +65,11 @@ async def get_products(
     
     pages = (total + size - 1) // size
     
+    # Convertir productos a respuesta usando la función helper
+    product_responses = [ProductResponse.model_validate(product_to_dict(product)) for product in products]
+    
     return ListResponse(
-        data=[ProductResponse.model_validate(product) for product in products],
+        data=product_responses,
         total=total,
         page=page,
         size=size,
@@ -56,7 +95,7 @@ async def get_product(
         )
     
     return DataResponse(
-        data=ProductResponse.model_validate(product),
+        data=ProductResponse.model_validate(product_to_dict(product)),
         message="Producto obtenido"
     )
 
@@ -68,13 +107,21 @@ async def create_product(
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo producto en la empresa del usuario"""
-    product_service = ProductService(db)
-    product = await product_service.create_product(product_data, current_user.company_id)
-    
-    return DataResponse(
-        data=ProductResponse.model_validate(product),
-        message="Producto creado exitosamente"
-    )
+    try:
+        product_service = ProductService(db)
+        product = await product_service.create_product(product_data, current_user.company_id)
+        
+        return DataResponse(
+            data=ProductResponse.model_validate(product_to_dict(product)),
+            message="Producto creado exitosamente"
+        )
+    except Exception as e:
+        # Log del error para debugging
+        print(f"Error al crear producto: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error interno del servidor: {str(e)}"
+        )
 
 
 @router.put("/{product_id}", response_model=DataResponse[ProductResponse])
@@ -89,7 +136,7 @@ async def update_product(
     product = await product_service.update_product(product_id, product_data, current_user.company_id)
     
     return DataResponse(
-        data=ProductResponse.model_validate(product),
+        data=ProductResponse.model_validate(product_to_dict(product)),
         message="Producto actualizado exitosamente"
     )
 
@@ -121,7 +168,7 @@ async def deactivate_product(
     product = await product_service.deactivate_product(product_id, current_user.company_id)
     
     return DataResponse(
-        data=ProductResponse.model_validate(product),
+        data=ProductResponse.model_validate(product_to_dict(product)),
         message="Producto desactivado exitosamente"
     )
 
@@ -137,24 +184,29 @@ async def activate_product(
     product = await product_service.activate_product(product_id, current_user.company_id)
     
     return DataResponse(
-        data=ProductResponse.model_validate(product),
+        data=ProductResponse.model_validate(product_to_dict(product)),
         message="Producto activado exitosamente"
     )
 
 
+from pydantic import BaseModel
+
+class StockUpdateRequest(BaseModel):
+    quantity: int = Field(..., description="Cantidad a agregar o restar del stock")
+
 @router.patch("/{product_id}/stock", response_model=DataResponse[ProductResponse])
 async def update_product_stock(
     product_id: int,
-    quantity: int,
+    stock_data: StockUpdateRequest,
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar stock de producto"""
     product_service = ProductService(db)
-    product = await product_service.update_stock(product_id, quantity, current_user.company_id)
+    product = await product_service.update_stock(product_id, stock_data.quantity, current_user.company_id)
     
     return DataResponse(
-        data=ProductResponse.model_validate(product),
+        data=ProductResponse.model_validate(product_to_dict(product)),
         message="Stock actualizado exitosamente"
     )
 

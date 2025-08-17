@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, ForwardRef
 from decimal import Decimal
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.common import TaxType
@@ -47,7 +47,8 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
-    pass
+    # category_id es requerido para crear productos
+    category_id: int = Field(..., description="ID de la categoría del producto")
 
 
 class ProductUpdate(BaseModel):
@@ -72,7 +73,10 @@ class ProductUpdate(BaseModel):
 
 
 class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
-    category: Optional[ProductCategoryResponse] = None
+    category: Optional[dict] = None
+    
+    class Config:
+        from_attributes = True
 
 
 class ProductSearch(BaseModel):
@@ -80,3 +84,7 @@ class ProductSearch(BaseModel):
     category_id: Optional[int] = None
     is_active: Optional[bool] = None
     needs_restock: Optional[bool] = None
+
+
+# Actualizar las referencias circulares
+ProductResponse.model_rebuild()
