@@ -13,27 +13,28 @@ class ServiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_service_by_id(self, service_id: int) -> Optional[Service]:
-        """Obtener servicio por ID"""
+    async def get_service_by_id(self, service_id: int, company_id: int) -> Optional[Service]:
+        """Obtener servicio por ID y empresa"""
         result = await self.db.execute(
-            select(Service).where(Service.id == service_id)
+            select(Service).where(Service.id == service_id, Service.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_service_by_code(self, code: str) -> Optional[Service]:
-        """Obtener servicio por código"""
+    async def get_service_by_code(self, code: str, company_id: int) -> Optional[Service]:
+        """Obtener servicio por código y empresa"""
         result = await self.db.execute(
-            select(Service).where(Service.code == code)
+            select(Service).where(Service.code == code, Service.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
     async def get_services(
         self, 
+        company_id: int,
         pagination: PaginationParams,
         search_params: Optional[ServiceSearch] = None
     ) -> tuple[List[Service], int]:
-        """Obtener lista de servicios con paginación"""
-        query = select(Service)
+        """Obtener lista de servicios con paginación filtrados por empresa"""
+        query = select(Service).where(Service.company_id == company_id)
         
         # Aplicar filtros
         if search_params:
@@ -62,15 +63,17 @@ class ServiceService:
         
         return services, total
     
-    async def create_service(self, service_data: ServiceCreate) -> Service:
+    async def create_service(self, service_data: ServiceCreate, company_id: int) -> Service:
         """Crear nuevo servicio"""
-        # Verificar código único
-        existing_service = await self.get_service_by_code(service_data.code)
+        # Verificar código único en la empresa
+        existing_service = await self.get_service_by_code(service_data.code, company_id)
         if existing_service:
-            raise ConflictException("El código ya está registrado")
+            raise ConflictException("El código ya está registrado en esta empresa")
         
         # Crear servicio
-        service = Service(**service_data.dict())
+        service_data_dict = service_data.dict()
+        service_data_dict['company_id'] = company_id
+        service = Service(**service_data_dict)
         
         self.db.add(service)
         await self.db.commit()
@@ -78,24 +81,24 @@ class ServiceService:
         
         return service
     
-    async def update_service(self, service_id: int, service_data: ServiceUpdate) -> Service:
+    async def update_service(self, service_id: int, service_data: ServiceUpdate, company_id: int) -> Service:
         """Actualizar servicio"""
-        service = await self.get_service_by_id(service_id)
+        service = await self.get_service_by_id(service_id, company_id)
         if not service:
             raise NotFoundException("Servicio no encontrado")
         
         # Verificar código único si se está actualizando
         if service_data.code and service_data.code != service.code:
-            existing_service = await self.get_service_by_code(service_data.code)
+            existing_service = await self.get_service_by_code(service_data.code, company_id)
             if existing_service:
-                raise ConflictException("El código ya está registrado")
+                raise ConflictException("El código ya está registrado en esta empresa")
         
         # Actualizar campos
         update_data = service_data.dict(exclude_unset=True)
         if update_data:
             await self.db.execute(
                 update(Service)
-                .where(Service.id == service_id)
+                .where(Service.id == service_id, Service.company_id == company_id)
                 .values(**update_data)
             )
             await self.db.commit()
@@ -103,31 +106,46 @@ class ServiceService:
         
         return service
     
-    async def delete_service(self, service_id: int) -> bool:
-        """Eliminar servicio (desactivar)"""
-        service = await self.get_service_by_id(service_id)
+    async def delete_service(self, service_id: int, company_id: int) -> bool:
+        """Eliminar servicio permanentemente"""
+        service = await self.get_service_by_id(service_id, company_id)
         if not service:
             raise NotFoundException("Servicio no encontrado")
         
-        # Desactivar servicio en lugar de eliminarlo
+        # Eliminar servicio permanentemente
         await self.db.execute(
-            update(Service)
-            .where(Service.id == service_id)
-            .values(is_active=False)
+            delete(Service)
+            .where(Service.id == service_id, Service.company_id == company_id)
         )
         await self.db.commit()
         
         return True
     
-    async def activate_service(self, service_id: int) -> Service:
-        """Activar servicio"""
-        service = await self.get_service_by_id(service_id)
+    async def deactivate_service(self, service_id: int, company_id: int) -> Service:
+        """Desactivar servicio"""
+        service = await self.get_service_by_id(service_id, company_id)
         if not service:
             raise NotFoundException("Servicio no encontrado")
         
         await self.db.execute(
             update(Service)
-            .where(Service.id == service_id)
+            .where(Service.id == service_id, Service.company_id == company_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        await self.db.refresh(service)
+        
+        return service
+    
+    async def activate_service(self, service_id: int, company_id: int) -> Service:
+        """Activar servicio"""
+        service = await self.get_service_by_id(service_id, company_id)
+        if not service:
+            raise NotFoundException("Servicio no encontrado")
+        
+        await self.db.execute(
+            update(Service)
+            .where(Service.id == service_id, Service.company_id == company_id)
             .values(is_active=True)
         )
         await self.db.commit()

@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceResponse, ServiceSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
+from app.services.service_service import ServiceService
 
 router = APIRouter()
 
@@ -16,16 +17,24 @@ async def get_services(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Obtener lista de servicios"""
-    # TODO: Implementar servicio de servicios
+    """Obtener lista de servicios de la empresa del usuario"""
+    pagination = PaginationParams(page=page, size=size, search=search)
+    search_params = ServiceSearch(search=search) if search else None
+    
+    service_service = ServiceService(db)
+    services, total = await service_service.get_services(current_user.company_id, pagination, search_params)
+    
+    pages = (total + size - 1) // size
+    
     return ListResponse(
-        data=[],
-        total=0,
+        data=[ServiceResponse.model_validate(service) for service in services],
+        total=total,
         page=page,
         size=size,
-        pages=0,
+        pages=pages,
         message="Lista de servicios obtenida"
     )
 
@@ -33,12 +42,21 @@ async def get_services(
 @router.get("/{service_id}", response_model=DataResponse[ServiceResponse])
 async def get_service(
     service_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Obtener servicio por ID"""
-    # TODO: Implementar servicio de servicios
+    """Obtener servicio por ID de la empresa del usuario"""
+    service_service = ServiceService(db)
+    service = await service_service.get_service_by_id(service_id, current_user.company_id)
+    
+    if not service:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Servicio no encontrado"
+        )
+    
     return DataResponse(
-        data=None,
+        data=ServiceResponse.model_validate(service),
         message="Servicio obtenido"
     )
 
@@ -46,12 +64,15 @@ async def get_service(
 @router.post("/", response_model=DataResponse[ServiceResponse])
 async def create_service(
     service_data: ServiceCreate,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Crear nuevo servicio"""
-    # TODO: Implementar servicio de servicios
+    """Crear nuevo servicio en la empresa del usuario"""
+    service_service = ServiceService(db)
+    service = await service_service.create_service(service_data, current_user.company_id)
+    
     return DataResponse(
-        data=None,
+        data=ServiceResponse.model_validate(service),
         message="Servicio creado exitosamente"
     )
 
@@ -60,12 +81,15 @@ async def create_service(
 async def update_service(
     service_id: int,
     service_data: ServiceUpdate,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Actualizar servicio"""
-    # TODO: Implementar servicio de servicios
+    """Actualizar servicio de la empresa del usuario"""
+    service_service = ServiceService(db)
+    service = await service_service.update_service(service_id, service_data, current_user.company_id)
+    
     return DataResponse(
-        data=None,
+        data=ServiceResponse.model_validate(service),
         message="Servicio actualizado exitosamente"
     )
 
@@ -73,11 +97,46 @@ async def update_service(
 @router.delete("/{service_id}")
 async def delete_service(
     service_id: int,
-    current_user: User = Depends(require_admin_or_vendedor)
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
 ):
-    """Eliminar servicio"""
-    # TODO: Implementar servicio de servicios
+    """Eliminar servicio permanentemente de la empresa del usuario"""
+    service_service = ServiceService(db)
+    await service_service.delete_service(service_id, current_user.company_id)
+    
     return DataResponse(
         data=None,
         message="Servicio eliminado exitosamente"
+    )
+
+
+@router.patch("/{service_id}/deactivate", response_model=DataResponse[ServiceResponse])
+async def deactivate_service(
+    service_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Desactivar servicio de la empresa del usuario"""
+    service_service = ServiceService(db)
+    service = await service_service.deactivate_service(service_id, current_user.company_id)
+    
+    return DataResponse(
+        data=ServiceResponse.model_validate(service),
+        message="Servicio desactivado exitosamente"
+    )
+
+
+@router.patch("/{service_id}/activate", response_model=DataResponse[ServiceResponse])
+async def activate_service(
+    service_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Activar servicio de la empresa del usuario"""
+    service_service = ServiceService(db)
+    service = await service_service.activate_service(service_id, current_user.company_id)
+    
+    return DataResponse(
+        data=ServiceResponse.model_validate(service),
+        message="Servicio activado exitosamente"
     )
