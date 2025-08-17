@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, validator
-from typing import Optional, List
+from typing import Optional, List, Union
 from datetime import datetime, date
 from decimal import Decimal
 from app.models.invoice import InvoiceStatus, PaymentMethod
@@ -64,11 +64,20 @@ class InvoiceBase(BaseModel):
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
     
-    # Totales calculados desde el frontend
-    subtotal: Decimal = Field(0, ge=0, description="Subtotal de la factura")
-    iva_amount: Decimal = Field(0, ge=0, description="Monto de IVA")
-    ice_amount: Decimal = Field(0, ge=0, description="Monto de ICE")
+    # Subtotales por tipo de impuesto
+    subtotal_15: Decimal = Field(0, ge=0, description="Subtotal con IVA 15%")
+    subtotal_5: Decimal = Field(0, ge=0, description="Subtotal con IVA 5%")
+    subtotal_0: Decimal = Field(0, ge=0, description="Subtotal con IVA 0%")
+    subtotal_objeto: Decimal = Field(0, ge=0, description="Subtotal objeto de IVA")
+    subtotal_exento: Decimal = Field(0, ge=0, description="Subtotal exento de IVA")
+    
+    # Montos de impuestos
+    iva_amount_15: Decimal = Field(0, ge=0, description="Monto de IVA 15%")
+    iva_amount_5: Decimal = Field(0, ge=0, description="Monto de IVA 5%")
+    ice_amount: Union[Decimal, str] = Field(0, description="Monto de ICE")
     irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR")
+    
+    # Totales
     discount_amount: Decimal = Field(0, ge=0, description="Monto de descuento")
     total_amount: Decimal = Field(0, ge=0, description="Total de la factura")
     
@@ -100,11 +109,20 @@ class InvoiceUpdate(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     
-    # Totales calculados desde el frontend
-    subtotal: Optional[Decimal] = Field(None, ge=0, description="Subtotal de la factura")
-    iva_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA")
-    ice_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de ICE")
+    # Subtotales por tipo de impuesto
+    subtotal_15: Optional[Decimal] = Field(None, ge=0, description="Subtotal con IVA 15%")
+    subtotal_5: Optional[Decimal] = Field(None, ge=0, description="Subtotal con IVA 5%")
+    subtotal_0: Optional[Decimal] = Field(None, ge=0, description="Subtotal con IVA 0%")
+    subtotal_objeto: Optional[Decimal] = Field(None, ge=0, description="Subtotal objeto de IVA")
+    subtotal_exento: Optional[Decimal] = Field(None, ge=0, description="Subtotal exento de IVA")
+    
+    # Montos de impuestos
+    iva_amount_15: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA 15%")
+    iva_amount_5: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA 5%")
+    ice_amount: Optional[Union[Decimal, str]] = Field(None, description="Monto de ICE")
     irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR")
+    
+    # Totales
     discount_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de descuento")
     total_amount: Optional[Decimal] = Field(None, ge=0, description="Total de la factura")
 
@@ -112,12 +130,6 @@ class InvoiceUpdate(BaseModel):
 class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     created_by_user_id: int
-    subtotal: Decimal
-    iva_amount: Decimal
-    ice_amount: Decimal
-    irbpnr_amount: Decimal
-    discount_amount: Decimal
-    total_amount: Decimal
     status: InvoiceStatus
     items: List[InvoiceItemResponse] = []
     

@@ -27,10 +27,21 @@ def invoice_to_dict(invoice):
         "issue_date": invoice.issue_date,
         "due_date": invoice.due_date,
         "payment_date": invoice.payment_date,
-        "subtotal": invoice.subtotal,
-        "iva_amount": invoice.iva_amount,
+        
+        # Subtotales por tipo de impuesto
+        "subtotal_15": invoice.subtotal_15,
+        "subtotal_5": invoice.subtotal_5,
+        "subtotal_0": invoice.subtotal_0,
+        "subtotal_objeto": invoice.subtotal_objeto,
+        "subtotal_exento": invoice.subtotal_exento,
+        
+        # Montos de impuestos
+        "iva_amount_15": invoice.iva_amount_15,
+        "iva_amount_5": invoice.iva_amount_5,
         "ice_amount": invoice.ice_amount,
         "irbpnr_amount": invoice.irbpnr_amount,
+        
+        # Totales
         "discount_amount": invoice.discount_amount,
         "total_amount": invoice.total_amount,
         "status": invoice.status,

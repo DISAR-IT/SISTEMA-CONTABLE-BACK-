@@ -7,19 +7,17 @@ from app.core.database import Base
 
 class InvoiceStatus(str, enum.Enum):
     DRAFT = "draft"           # Borrador
-    ISSUED = "issued"         # Emitida
+    SENT = "sent"            # Enviada
     PAID = "paid"            # Pagada
-    CANCELLED = "cancelled"   # Anulada
     OVERDUE = "overdue"      # Vencida
+    CANCELLED = "cancelled"   # Cancelada
 
 
 class PaymentMethod(str, enum.Enum):
     CASH = "cash"
     TRANSFER = "transfer"
+    CARD = "card"
     CHECK = "check"
-    CREDIT_CARD = "credit_card"
-    DEBIT_CARD = "debit_card"
-    OTHER = "other"
 
 
 class Invoice(Base):
@@ -36,11 +34,20 @@ class Invoice(Base):
     due_date = Column(Date, nullable=False)
     payment_date = Column(Date)
     
-    # Totales
-    subtotal = Column(Numeric(12, 2), default=0, nullable=False)
-    iva_amount = Column(Numeric(12, 2), default=0, nullable=False)
-    ice_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    # Subtotales por tipo de impuesto
+    subtotal_15 = Column(Numeric(12, 2), default=0, nullable=False)
+    subtotal_5 = Column(Numeric(12, 2), default=0, nullable=False)
+    subtotal_0 = Column(Numeric(12, 2), default=0, nullable=False)
+    subtotal_objeto = Column(Numeric(12, 2), default=0, nullable=False)
+    subtotal_exento = Column(Numeric(12, 2), default=0, nullable=False)
+    
+    # Montos de impuestos
+    iva_amount_15 = Column(Numeric(12, 2), default=0, nullable=False)
+    iva_amount_5 = Column(Numeric(12, 2), default=0, nullable=False)
+    ice_amount = Column(String(50), default="0", nullable=False)  # Puede ser string o número
     irbpnr_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    
+    # Totales
     discount_amount = Column(Numeric(12, 2), default=0, nullable=False)
     total_amount = Column(Numeric(12, 2), default=0, nullable=False)
     

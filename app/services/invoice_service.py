@@ -156,7 +156,7 @@ class InvoiceService:
                 discount_percentage=item_data.discount_percentage,
                 subtotal=item_data.subtotal,
                 iva_amount=item_data.iva_amount,
-                ice_amount=item_data.ice_amount,
+                ice_amount=str(item_data.ice_amount),  # Convertir a string si es necesario
                 irbpnr_amount=item_data.irbpnr_amount,
                 total_amount=item_data.total_amount
             )
