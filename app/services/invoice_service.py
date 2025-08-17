@@ -136,6 +136,12 @@ class InvoiceService:
                 product = product_result.scalar_one_or_none()
                 if not product:
                     raise NotFoundException(f"Producto con ID {item_data.product_id} no encontrado")
+                
+                quantity_needed = int(item_data.quantity)
+                if product.stock_quantity < quantity_needed:
+                    raise ConflictException(f"Stock insuficiente para el producto '{product.name}'. Disponible: {product.stock_quantity}, Requerido: {quantity_needed}")
+                    
+                product.stock_quantity -= quantity_needed
             
             if item_data.service_id:
                 service_result = await self.db.execute(
@@ -144,6 +150,8 @@ class InvoiceService:
                 service = service_result.scalar_one_or_none()
                 if not service:
                     raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
+
+                
             
             # Crear item con los totales enviados desde el frontend
             item = InvoiceItem(
@@ -238,6 +246,19 @@ class InvoiceService:
         if invoice.status != InvoiceStatus.DRAFT:
             raise ConflictException("Solo se pueden eliminar facturas en estado borrador")
         
+        # Restaurar stock de productos antes de eliminar la factura
+        for item in invoice.items:
+            if item.product_id:
+                # Obtener el producto
+                product_result = await self.db.execute(
+                    select(Product).where(Product.id == item.product_id, Product.company_id == company_id)
+                )
+                product = product_result.scalar_one_or_none()
+                
+                if product and not product.is_service:  # Solo restaurar stock para productos físicos
+                    # Restaurar el stock que se restó al crear la factura
+                    product.stock_quantity += int(item.quantity)
+        
         # Eliminar factura permanentemente
         await self.db.execute(
             delete(Invoice)
@@ -259,6 +280,21 @@ class InvoiceService:
         if invoice.status == InvoiceStatus.CANCELLED:
             raise ConflictException("La factura ya está cancelada")
         
+        # Restaurar stock de productos si la factura no está pagada
+        if invoice.status != InvoiceStatus.PAID:
+            for item in invoice.items:
+                if item.product_id:
+                    # Obtener el producto
+                    product_result = await self.db.execute(
+                        select(Product).where(Product.id == item.product_id, Product.company_id == company_id)
+                    )
+                    product = product_result.scalar_one_or_none()
+                    
+                    if product and not product.is_service:  # Solo restaurar stock para productos físicos
+                        # Restaurar el stock que se restó al crear la factura
+                        product.stock_quantity += int(item.quantity)
+        
+        # Cambiar estado a cancelada
         await self.db.execute(
             update(Invoice)
             .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
