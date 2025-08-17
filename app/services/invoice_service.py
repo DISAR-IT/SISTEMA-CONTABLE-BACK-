@@ -206,6 +206,12 @@ class InvoiceService:
         # Actualizar campos
         update_data = invoice_data.model_dump(exclude_unset=True)
         
+        # Asegurar que el enum de estado se persista como su valor (minúsculas)
+        if 'status' in update_data and isinstance(update_data['status'], InvoiceStatus):
+            update_data['status'] = update_data['status'].value
+        elif 'status' in update_data and isinstance(update_data['status'], str):
+            update_data['status'] = update_data['status'].lower()
+
         # Convertir ice_amount a string si es necesario
         if 'ice_amount' in update_data and update_data['ice_amount'] is not None:
             update_data['ice_amount'] = str(update_data['ice_amount'])
@@ -236,6 +242,10 @@ class InvoiceService:
         
         # Actualizar estado
         update_data = status_data.model_dump(exclude_unset=True)
+        if 'status' in update_data and isinstance(update_data['status'], InvoiceStatus):
+            update_data['status'] = update_data['status'].value
+        elif 'status' in update_data and isinstance(update_data['status'], str):
+            update_data['status'] = update_data['status'].lower()
         if update_data:
             await self.db.execute(
                 update(Invoice)
@@ -266,8 +276,7 @@ class InvoiceService:
                 )
                 product = product_result.scalar_one_or_none()
                 
-                if product and not product.is_service:  # Solo restaurar stock para productos físicos
-                    # Restaurar el stock que se restó al crear la factura
+                if product:
                     product.stock_quantity += int(item.quantity)
         
         # Eliminar factura permanentemente
@@ -305,11 +314,11 @@ class InvoiceService:
                         # Restaurar el stock que se restó al crear la factura
                         product.stock_quantity += int(item.quantity)
         
-        # Cambiar estado a cancelada
+        # Cambiar estado a cancelada (persistiendo el valor en minúsculas)
         await self.db.execute(
             update(Invoice)
             .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
-            .values(status=InvoiceStatus.CANCELLED)
+            .values(status=InvoiceStatus.CANCELLED.value)
         )
         await self.db.commit()
         await self.db.refresh(invoice)

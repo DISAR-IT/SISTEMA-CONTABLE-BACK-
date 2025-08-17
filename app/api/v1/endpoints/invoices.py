@@ -9,6 +9,7 @@ from app.schemas.invoice import (
     InvoiceCreate, InvoiceUpdate, InvoiceResponse, InvoiceSearch, 
     InvoiceStatusUpdate, InvoiceItemUpdateRequest
 )
+from app.models.invoice import InvoiceStatus
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.services.invoice_service import InvoiceService
@@ -100,7 +101,7 @@ async def get_invoices(
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     client_id: Optional[int] = Query(None, description="ID del cliente"),
-    status: Optional[str] = Query(None, description="Estado de la factura"),
+    status: Optional[InvoiceStatus] = Query(None, description="Estado de la factura"),
     is_paid: Optional[bool] = Query(None, description="Si está pagada"),
     is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
     current_user: User = Depends(require_admin_or_vendedor),
