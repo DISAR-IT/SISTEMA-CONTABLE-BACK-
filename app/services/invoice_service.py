@@ -1,6 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.orm import selectinload
 from decimal import Decimal
 from datetime import date
@@ -48,7 +48,9 @@ class InvoiceService:
         """Obtener lista de facturas con paginación filtradas por empresa"""
         query = select(Invoice).options(
             selectinload(Invoice.client),
-            selectinload(Invoice.created_by_user)
+            selectinload(Invoice.created_by_user),
+            selectinload(Invoice.items).selectinload(InvoiceItem.product),
+            selectinload(Invoice.items).selectinload(InvoiceItem.service)
         ).where(Invoice.company_id == company_id)
         
         # Aplicar filtros
@@ -88,10 +90,10 @@ class InvoiceService:
                         (Invoice.due_date >= date.today())
                     )
         
-        # Contar total
-        count_query = select(Invoice.id).select_from(query.subquery())
+        # Contar total evitando cartesian product
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = total_result.scalar_one()
         
         # Aplicar paginación
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
