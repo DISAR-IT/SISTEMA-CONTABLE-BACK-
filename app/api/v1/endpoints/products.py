@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
 from app.core.database import get_db
+from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
@@ -115,12 +117,22 @@ async def create_product(
             data=ProductResponse.model_validate(product_to_dict(product)),
             message="Producto creado exitosamente"
         )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
     except Exception as e:
         # Log del error para debugging
         print(f"Error al crear producto: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error interno del servidor: {str(e)}"
+            detail="Error interno del servidor al crear el producto"
         )
 
 
@@ -217,12 +229,63 @@ async def get_product_categories(
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener categorías de productos de la empresa del usuario"""
-    # TODO: Implementar servicio de categorías de productos
+    from app.models.product import ProductCategory
+    
+    result = await db.execute(
+        select(ProductCategory).where(ProductCategory.company_id == current_user.company_id)
+    )
+    categories = result.scalars().all()
+    
+    category_data = [
+        {
+            "id": cat.id,
+            "name": cat.name,
+            "description": cat.description,
+            "is_active": cat.is_active,
+            "created_at": cat.created_at,
+            "updated_at": cat.updated_at
+        }
+        for cat in categories
+    ]
+    
     return ListResponse(
-        data=[],
-        total=0,
+        data=category_data,
+        total=len(category_data),
         page=1,
-        size=10,
-        pages=0,
+        size=len(category_data),
+        pages=1,
         message="Categorías de productos obtenidas"
+    )
+
+
+@router.post("/categories/", response_model=DataResponse)
+async def create_product_category(
+    category_data: dict,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Crear nueva categoría de productos"""
+    from app.models.product import ProductCategory
+    
+    category = ProductCategory(
+        company_id=current_user.company_id,
+        name=category_data.get("name", "Nueva Categoría"),
+        description=category_data.get("description"),
+        is_active=True
+    )
+    
+    db.add(category)
+    await db.commit()
+    await db.refresh(category)
+    
+    return DataResponse(
+        data={
+            "id": category.id,
+            "name": category.name,
+            "description": category.description,
+            "is_active": category.is_active,
+            "created_at": category.created_at,
+            "updated_at": category.updated_at
+        },
+        message="Categoría creada exitosamente"
     )

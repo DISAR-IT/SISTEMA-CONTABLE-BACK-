@@ -20,7 +20,9 @@ engine = create_async_engine(
     future=True,
     connect_args={
         "statement_cache_size": 0,
-    } if not settings.DATABASE_URL.startswith("sqlite") else {}
+    } if not settings.DATABASE_URL.startswith("sqlite") else {
+        "check_same_thread": False,
+    }
 )
 
 # Crear sesión async

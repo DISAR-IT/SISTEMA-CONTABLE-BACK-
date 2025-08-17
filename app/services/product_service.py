@@ -95,38 +95,30 @@ class ProductService:
         product_data_dict = product_data.dict(exclude_none=True)
         product_data_dict['company_id'] = company_id
         
-        # Si no se proporciona category_id, crear una categoría por defecto o usar una existente
+        # Si no se proporciona category_id, buscar una categoría existente
         if not product_data_dict.get('category_id'):
-            # Buscar una categoría por defecto o crear una
+            # Buscar una categoría existente
             from app.models.product import ProductCategory
-            default_category = await self.db.execute(
+            result = await self.db.execute(
                 select(ProductCategory).where(
-                    ProductCategory.company_id == company_id,
-                    ProductCategory.name == "General"
-                )
+                    ProductCategory.company_id == company_id
+                ).limit(1)
             )
-            default_category = default_category.scalar_one_or_none()
+            default_category = result.scalar_one_or_none()
             
             if not default_category:
-                # Crear categoría por defecto
-                default_category = ProductCategory(
-                    company_id=company_id,
-                    name="General",
-                    description="Categoría por defecto"
-                )
-                self.db.add(default_category)
-                await self.db.commit()
-                await self.db.refresh(default_category)
+                raise ConflictException("No hay categorías disponibles. Debe crear una categoría primero o especificar category_id.")
             
             product_data_dict['category_id'] = default_category.id
         
+        # Crear el producto
         product = Product(**product_data_dict)
-        
         self.db.add(product)
         await self.db.commit()
-        await self.db.refresh(product)
         
-        return product
+        # Obtener el producto creado con sus relaciones
+        created_product = await self.get_product_by_id(product.id, company_id)
+        return created_product
     
     async def update_product(self, product_id: int, product_data: ProductUpdate, company_id: int) -> Product:
         """Actualizar producto"""
@@ -147,15 +139,16 @@ class ProductService:
                 raise ConflictException("El código de barras ya está registrado en esta empresa")
         
         # Actualizar campos
-        update_data = product_data.dict(exclude_unset=True)
+        update_data = product_data.model_dump(exclude_unset=True)
         if update_data:
             await self.db.execute(
                 update(Product)
                 .where(Product.id == product_id, Product.company_id == company_id)
                 .values(**update_data)
             )
-            await self.db.commit()
+            await self.db.flush()
             await self.db.refresh(product)
+            await self.db.commit()
         
         return product
     
@@ -185,8 +178,9 @@ class ProductService:
             .where(Product.id == product_id, Product.company_id == company_id)
             .values(is_active=False)
         )
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(product)
+        await self.db.commit()
         
         return product
     
@@ -201,8 +195,9 @@ class ProductService:
             .where(Product.id == product_id, Product.company_id == company_id)
             .values(is_active=True)
         )
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(product)
+        await self.db.commit()
         
         return product
     
@@ -221,7 +216,8 @@ class ProductService:
             .where(Product.id == product_id, Product.company_id == company_id)
             .values(stock_quantity=new_stock)
         )
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(product)
+        await self.db.commit()
         
         return product

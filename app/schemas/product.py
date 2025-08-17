@@ -30,7 +30,7 @@ class ProductBase(BaseModel):
     barcode: Optional[str] = Field(None, max_length=50)
     name: str = Field(..., min_length=2, max_length=255)
     description: Optional[str] = None
-    category_id: int
+    category_id: Optional[int] = None
     unit_price: Decimal = Field(..., ge=0)
     cost_price: Optional[Decimal] = Field(None, ge=0)
     currency: str = Field("USD", max_length=3)
@@ -47,8 +47,8 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
-    # category_id es requerido para crear productos
-    category_id: int = Field(..., description="ID de la categoría del producto")
+    # category_id es opcional, si no se proporciona se usará una categoría por defecto
+    category_id: Optional[int] = Field(None, description="ID de la categoría del producto")
 
 
 class ProductUpdate(BaseModel):
