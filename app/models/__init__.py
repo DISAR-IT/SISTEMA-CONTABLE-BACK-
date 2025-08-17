@@ -2,7 +2,7 @@
 from .common import TaxType
 from .company import Company
 from .user import User, UserRole
-from .company_config import CompanyConfig
+
 from .client import Client, ClientType
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory
@@ -13,7 +13,7 @@ __all__ = [
     "Company",
     "User",
     "UserRole",
-    "CompanyConfig", 
+ 
     "Client",
     "ClientType",
     "Service",

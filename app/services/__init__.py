@@ -5,7 +5,7 @@ from .client_service import ClientService
 from .service_service import ServiceService
 from .product_service import ProductService
 from .invoice_service import InvoiceService
-from .company_config_service import CompanyConfigService
+
 
 __all__ = [
     "AuthService",
@@ -14,5 +14,5 @@ __all__ = [
     "ServiceService",
     "ProductService",
     "InvoiceService",
-    "CompanyConfigService"
+
 ]

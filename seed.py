@@ -17,7 +17,6 @@ from app.core.database import AsyncSessionLocal, engine
 from app.core.security import get_password_hash
 from app.models import (
     User, UserRole, 
-    CompanyConfig, 
     Client, ClientType,
     Service, ServiceCategory,
     Product, ProductCategory,
@@ -31,30 +30,7 @@ async def create_initial_data():
     async with AsyncSessionLocal() as db:
         print("🌱 Creando datos iniciales...")
         
-        # 1. Crear configuración de empresa
-        print("📋 Creando configuración de empresa...")
-        company_config = CompanyConfig(
-            company_name="Empresa Demo S.A.",
-            ruc="1791234567001",
-            address="Av. Principal 123, Guayaquil, Ecuador",
-            phone="+593 4 123 4567",
-            email="info@empresademo.com",
-            website="www.empresademo.com",
-            iva_rate=Decimal("12.00"),
-            ice_rate=Decimal("0.00"),
-            irbpnr_rate=Decimal("0.00"),
-            invoice_prefix="001",
-            invoice_sequence=1,
-            invoice_footer="Gracias por su preferencia",
-            currency="USD",
-            language="es",
-            timezone="America/Guayaquil"
-        )
-        db.add(company_config)
-        await db.commit()
-        print("✅ Configuración de empresa creada")
-        
-        # 2. Crear usuarios de prueba
+        # 1. Crear usuarios de prueba
         print("👥 Creando usuarios de prueba...")
         users_data = [
             {
@@ -105,7 +81,7 @@ async def create_initial_data():
         await db.commit()
         print("✅ Usuarios de prueba creados")
         
-        # 3. Crear categorías de productos
+        # 2. Crear categorías de productos
         print("📦 Creando categorías de productos...")
         categories_data = [
             {"name": "Electrónicos", "description": "Productos electrónicos y tecnología"},
@@ -127,7 +103,7 @@ async def create_initial_data():
         await db.commit()
         print("✅ Categorías de productos creadas")
         
-        # 4. Crear productos de prueba
+        # 3. Crear productos de prueba
         print("🛍️ Creando productos de prueba...")
         products_data = [
             {
@@ -186,7 +162,7 @@ async def create_initial_data():
         await db.commit()
         print("✅ Productos de prueba creados")
         
-        # 5. Crear servicios de prueba
+        # 4. Crear servicios de prueba
         print("🔧 Creando servicios de prueba...")
         services_data = [
             {
@@ -225,7 +201,7 @@ async def create_initial_data():
         await db.commit()
         print("✅ Servicios de prueba creados")
         
-        # 6. Crear clientes de prueba
+        # 5. Crear clientes de prueba
         print("👤 Creando clientes de prueba...")
         clients_data = [
             {
@@ -278,7 +254,7 @@ async def create_initial_data():
         await db.commit()
         print("✅ Clientes de prueba creados")
         
-        # 7. Crear factura de ejemplo
+        # 6. Crear factura de ejemplo
         print("🧾 Creando factura de ejemplo...")
         
         # Obtener usuario vendedor y cliente
