@@ -279,11 +279,8 @@ class InvoiceService:
                 if product:
                     product.stock_quantity += int(item.quantity)
         
-        # Eliminar factura permanentemente
-        await self.db.execute(
-            delete(Invoice)
-            .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
-        )
+        # Eliminar factura permanentemente usando el ORM para respetar cascades en items
+        await self.db.delete(invoice)
         await self.db.commit()
         
         return True
