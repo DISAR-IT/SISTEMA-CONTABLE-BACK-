@@ -13,36 +13,37 @@ class ProductService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_product_by_id(self, product_id: int) -> Optional[Product]:
-        """Obtener producto por ID"""
+    async def get_product_by_id(self, product_id: int, company_id: int) -> Optional[Product]:
+        """Obtener producto por ID y empresa"""
         result = await self.db.execute(
             select(Product)
             .options(selectinload(Product.category))
-            .where(Product.id == product_id)
+            .where(Product.id == product_id, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_product_by_code(self, code: str) -> Optional[Product]:
-        """Obtener producto por código"""
+    async def get_product_by_code(self, code: str, company_id: int) -> Optional[Product]:
+        """Obtener producto por código y empresa"""
         result = await self.db.execute(
-            select(Product).where(Product.code == code)
+            select(Product).where(Product.code == code, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_product_by_barcode(self, barcode: str) -> Optional[Product]:
-        """Obtener producto por código de barras"""
+    async def get_product_by_barcode(self, barcode: str, company_id: int) -> Optional[Product]:
+        """Obtener producto por código de barras y empresa"""
         result = await self.db.execute(
-            select(Product).where(Product.barcode == barcode)
+            select(Product).where(Product.barcode == barcode, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
     async def get_products(
         self, 
+        company_id: int,
         pagination: PaginationParams,
         search_params: Optional[ProductSearch] = None
     ) -> tuple[List[Product], int]:
-        """Obtener lista de productos con paginación"""
-        query = select(Product).options(selectinload(Product.category))
+        """Obtener lista de productos con paginación filtrados por empresa"""
+        query = select(Product).options(selectinload(Product.category)).where(Product.company_id == company_id)
         
         # Aplicar filtros
         if search_params:
@@ -77,21 +78,23 @@ class ProductService:
         
         return products, total
     
-    async def create_product(self, product_data: ProductCreate) -> Product:
+    async def create_product(self, product_data: ProductCreate, company_id: int) -> Product:
         """Crear nuevo producto"""
-        # Verificar código único
-        existing_product = await self.get_product_by_code(product_data.code)
+        # Verificar código único en la empresa
+        existing_product = await self.get_product_by_code(product_data.code, company_id)
         if existing_product:
-            raise ConflictException("El código ya está registrado")
+            raise ConflictException("El código ya está registrado en esta empresa")
         
-        # Verificar código de barras único si se proporciona
+        # Verificar código de barras único en la empresa si se proporciona
         if product_data.barcode:
-            existing_barcode = await self.get_product_by_barcode(product_data.barcode)
+            existing_barcode = await self.get_product_by_barcode(product_data.barcode, company_id)
             if existing_barcode:
-                raise ConflictException("El código de barras ya está registrado")
+                raise ConflictException("El código de barras ya está registrado en esta empresa")
         
         # Crear producto
-        product = Product(**product_data.dict())
+        product_data_dict = product_data.dict()
+        product_data_dict['company_id'] = company_id
+        product = Product(**product_data_dict)
         
         self.db.add(product)
         await self.db.commit()
@@ -99,30 +102,30 @@ class ProductService:
         
         return product
     
-    async def update_product(self, product_id: int, product_data: ProductUpdate) -> Product:
+    async def update_product(self, product_id: int, product_data: ProductUpdate, company_id: int) -> Product:
         """Actualizar producto"""
-        product = await self.get_product_by_id(product_id)
+        product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
         
         # Verificar código único si se está actualizando
         if product_data.code and product_data.code != product.code:
-            existing_product = await self.get_product_by_code(product_data.code)
+            existing_product = await self.get_product_by_code(product_data.code, company_id)
             if existing_product:
-                raise ConflictException("El código ya está registrado")
+                raise ConflictException("El código ya está registrado en esta empresa")
         
         # Verificar código de barras único si se está actualizando
         if product_data.barcode and product_data.barcode != product.barcode:
-            existing_barcode = await self.get_product_by_barcode(product_data.barcode)
+            existing_barcode = await self.get_product_by_barcode(product_data.barcode, company_id)
             if existing_barcode:
-                raise ConflictException("El código de barras ya está registrado")
+                raise ConflictException("El código de barras ya está registrado en esta empresa")
         
         # Actualizar campos
         update_data = product_data.dict(exclude_unset=True)
         if update_data:
             await self.db.execute(
                 update(Product)
-                .where(Product.id == product_id)
+                .where(Product.id == product_id, Product.company_id == company_id)
                 .values(**update_data)
             )
             await self.db.commit()
@@ -130,31 +133,46 @@ class ProductService:
         
         return product
     
-    async def delete_product(self, product_id: int) -> bool:
-        """Eliminar producto (desactivar)"""
-        product = await self.get_product_by_id(product_id)
+    async def delete_product(self, product_id: int, company_id: int) -> bool:
+        """Eliminar producto permanentemente"""
+        product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
         
-        # Desactivar producto en lugar de eliminarlo
+        # Eliminar producto permanentemente
         await self.db.execute(
-            update(Product)
-            .where(Product.id == product_id)
-            .values(is_active=False)
+            delete(Product)
+            .where(Product.id == product_id, Product.company_id == company_id)
         )
         await self.db.commit()
         
         return True
     
-    async def activate_product(self, product_id: int) -> Product:
-        """Activar producto"""
-        product = await self.get_product_by_id(product_id)
+    async def deactivate_product(self, product_id: int, company_id: int) -> Product:
+        """Desactivar producto"""
+        product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
         
         await self.db.execute(
             update(Product)
-            .where(Product.id == product_id)
+            .where(Product.id == product_id, Product.company_id == company_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        await self.db.refresh(product)
+        
+        return product
+    
+    async def activate_product(self, product_id: int, company_id: int) -> Product:
+        """Activar producto"""
+        product = await self.get_product_by_id(product_id, company_id)
+        if not product:
+            raise NotFoundException("Producto no encontrado")
+        
+        await self.db.execute(
+            update(Product)
+            .where(Product.id == product_id, Product.company_id == company_id)
             .values(is_active=True)
         )
         await self.db.commit()
@@ -162,9 +180,9 @@ class ProductService:
         
         return product
     
-    async def update_stock(self, product_id: int, quantity: int) -> Product:
+    async def update_stock(self, product_id: int, quantity: int, company_id: int) -> Product:
         """Actualizar stock de producto"""
-        product = await self.get_product_by_id(product_id)
+        product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
         
@@ -174,7 +192,7 @@ class ProductService:
         
         await self.db.execute(
             update(Product)
-            .where(Product.id == product_id)
+            .where(Product.id == product_id, Product.company_id == company_id)
             .values(stock_quantity=new_stock)
         )
         await self.db.commit()
