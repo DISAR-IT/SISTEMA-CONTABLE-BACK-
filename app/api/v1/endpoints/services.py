@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
 from app.core.database import get_db
+from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceResponse, ServiceSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
@@ -17,12 +18,26 @@ async def get_services(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
+    category: Optional[str] = Query(None, description="Categoría del servicio"),
+    is_active: Optional[bool] = Query(None, description="Si está activo"),
+    apply_iva: Optional[bool] = Query(None, description="Si aplica IVA"),
+    apply_ice: Optional[bool] = Query(None, description="Si aplica ICE"),
+    apply_irbpnr: Optional[bool] = Query(None, description="Si aplica IRBPNR"),
+    tax_type: Optional[str] = Query(None, description="Tipo de impuesto"),
     current_user: User = Depends(require_admin_or_vendedor),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de servicios de la empresa del usuario"""
     pagination = PaginationParams(page=page, size=size, search=search)
-    search_params = ServiceSearch(search=search) if search else None
+    search_params = ServiceSearch(
+        search=search,
+        category=category,
+        is_active=is_active,
+        apply_iva=apply_iva,
+        apply_ice=apply_ice,
+        apply_irbpnr=apply_irbpnr,
+        tax_type=tax_type
+    )
     
     service_service = ServiceService(db)
     services, total = await service_service.get_services(current_user.company_id, pagination, search_params)
@@ -68,13 +83,26 @@ async def create_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo servicio en la empresa del usuario"""
-    service_service = ServiceService(db)
-    service = await service_service.create_service(service_data, current_user.company_id)
-    
-    return DataResponse(
-        data=ServiceResponse.model_validate(service),
-        message="Servicio creado exitosamente"
-    )
+    try:
+        service_service = ServiceService(db)
+        service = await service_service.create_service(service_data, current_user.company_id)
+        
+        return DataResponse(
+            data=ServiceResponse.model_validate(service),
+            message="Servicio creado exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except Exception as e:
+        # Log del error para debugging
+        print(f"Error al crear servicio: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error interno del servidor al crear el servicio"
+        )
 
 
 @router.put("/{service_id}", response_model=DataResponse[ServiceResponse])
@@ -85,13 +113,24 @@ async def update_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar servicio de la empresa del usuario"""
-    service_service = ServiceService(db)
-    service = await service_service.update_service(service_id, service_data, current_user.company_id)
-    
-    return DataResponse(
-        data=ServiceResponse.model_validate(service),
-        message="Servicio actualizado exitosamente"
-    )
+    try:
+        service_service = ServiceService(db)
+        service = await service_service.update_service(service_id, service_data, current_user.company_id)
+        
+        return DataResponse(
+            data=ServiceResponse.model_validate(service),
+            message="Servicio actualizado exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
 
 @router.delete("/{service_id}")
@@ -101,13 +140,19 @@ async def delete_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar servicio permanentemente de la empresa del usuario"""
-    service_service = ServiceService(db)
-    await service_service.delete_service(service_id, current_user.company_id)
-    
-    return DataResponse(
-        data=None,
-        message="Servicio eliminado exitosamente"
-    )
+    try:
+        service_service = ServiceService(db)
+        await service_service.delete_service(service_id, current_user.company_id)
+        
+        return DataResponse(
+            data=None,
+            message="Servicio eliminado exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
 
 @router.patch("/{service_id}/deactivate", response_model=DataResponse[ServiceResponse])
@@ -117,13 +162,19 @@ async def deactivate_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Desactivar servicio de la empresa del usuario"""
-    service_service = ServiceService(db)
-    service = await service_service.deactivate_service(service_id, current_user.company_id)
-    
-    return DataResponse(
-        data=ServiceResponse.model_validate(service),
-        message="Servicio desactivado exitosamente"
-    )
+    try:
+        service_service = ServiceService(db)
+        service = await service_service.deactivate_service(service_id, current_user.company_id)
+        
+        return DataResponse(
+            data=ServiceResponse.model_validate(service),
+            message="Servicio desactivado exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
 
 
 @router.patch("/{service_id}/activate", response_model=DataResponse[ServiceResponse])
@@ -133,10 +184,16 @@ async def activate_service(
     db: AsyncSession = Depends(get_db)
 ):
     """Activar servicio de la empresa del usuario"""
-    service_service = ServiceService(db)
-    service = await service_service.activate_service(service_id, current_user.company_id)
-    
-    return DataResponse(
-        data=ServiceResponse.model_validate(service),
-        message="Servicio activado exitosamente"
-    )
+    try:
+        service_service = ServiceService(db)
+        service = await service_service.activate_service(service_id, current_user.company_id)
+        
+        return DataResponse(
+            data=ServiceResponse.model_validate(service),
+            message="Servicio activado exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )

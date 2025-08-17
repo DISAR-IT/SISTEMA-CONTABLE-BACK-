@@ -32,12 +32,12 @@ class Service(Base):
     # Configuración de impuestos
     apply_iva = Column(Boolean, default=True, nullable=False)
     apply_ice = Column(Boolean, default=False, nullable=False)
+    description_ice = Column(Text)
     apply_irbpnr = Column(Boolean, default=False, nullable=False)
     tax_type = Column(Enum(TaxType), default=TaxType.FIFTEEN, nullable=False)  # Tipo de impuesto
     
     # Configuración de facturación
     is_active = Column(Boolean, default=True, nullable=False)
-    requires_approval = Column(Boolean, default=False, nullable=False)
     
     # Metadatos
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

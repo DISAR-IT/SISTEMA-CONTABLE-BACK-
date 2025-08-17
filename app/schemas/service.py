@@ -1,24 +1,51 @@
 from pydantic import BaseModel, Field
 from typing import Optional
+from datetime import datetime
 from decimal import Decimal
 from app.models.service import ServiceCategory
 from app.models.common import TaxType
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
+class ServiceCategoryBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+    is_active: bool = True
+
+
+class ServiceCategoryCreate(ServiceCategoryBase):
+    pass
+
+
+class ServiceCategoryUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class ServiceCategoryResponse(ServiceCategoryBase, IDMixin, TimestampMixin, BaseSchema):
+    pass
+
+
 class ServiceBase(BaseModel):
     code: str = Field(..., min_length=1, max_length=20)
     name: str = Field(..., min_length=2, max_length=255)
     description: Optional[str] = None
-    category: ServiceCategory
-    unit_price: Decimal = Field(..., ge=0)
-    currency: str = Field("USD", max_length=3)
-    apply_iva: bool = True
-    apply_ice: bool = False
-    apply_irbpnr: bool = False
-    tax_type: TaxType = TaxType.FIFTEEN
-    is_active: bool = True
-    requires_approval: bool = False
+    category: ServiceCategory = Field(..., description="Categoría del servicio")
+    
+    # Precios e impuestos
+    unit_price: Decimal = Field(..., ge=0, description="Precio unitario del servicio")
+    currency: str = Field("USD", max_length=3, description="Moneda del servicio")
+    
+    # Configuración de impuestos
+    apply_iva: bool = Field(True, description="Si aplica IVA")
+    apply_ice: bool = Field(False, description="Si aplica ICE")
+    description_ice: Optional[str] = Field(None, description="Descripción del ICE")
+    apply_irbpnr: bool = Field(False, description="Si aplica IRBPNR")
+    tax_type: TaxType = Field(TaxType.FIFTEEN, description="Tipo de impuesto")
+    
+    # Configuración de facturación
+    is_active: bool = Field(True, description="Si el servicio está activo")
 
 
 class ServiceCreate(ServiceBase):
@@ -30,21 +57,39 @@ class ServiceUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=255)
     description: Optional[str] = None
     category: Optional[ServiceCategory] = None
+    
+    # Precios e impuestos
     unit_price: Optional[Decimal] = Field(None, ge=0)
     currency: Optional[str] = Field(None, max_length=3)
+    
+    # Configuración de impuestos
     apply_iva: Optional[bool] = None
     apply_ice: Optional[bool] = None
+    description_ice: Optional[str] = None
     apply_irbpnr: Optional[bool] = None
     tax_type: Optional[TaxType] = None
+    
+    # Configuración de facturación
     is_active: Optional[bool] = None
-    requires_approval: Optional[bool] = None
 
 
 class ServiceResponse(ServiceBase, IDMixin, TimestampMixin, BaseSchema):
-    pass
+    company_id: int
+    
+    @property
+    def full_name(self) -> str:
+        """Nombre completo del servicio con código"""
+        return f"{self.code} - {self.name}"
+    
+    class Config:
+        from_attributes = True
 
 
 class ServiceSearch(BaseModel):
     search: Optional[str] = None
     category: Optional[ServiceCategory] = None
     is_active: Optional[bool] = None
+    apply_iva: Optional[bool] = None
+    apply_ice: Optional[bool] = None
+    apply_irbpnr: Optional[bool] = None
+    tax_type: Optional[TaxType] = None
