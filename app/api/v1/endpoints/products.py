@@ -29,6 +29,7 @@ def product_to_dict(product):
         "currency": product.currency,
         "apply_iva": product.apply_iva,
         "apply_ice": product.apply_ice,
+        "description_ice": product.description_ice,
         "apply_irbpnr": product.apply_irbpnr,
         "tax_type": product.tax_type,
         "stock_quantity": product.stock_quantity,
@@ -36,7 +37,6 @@ def product_to_dict(product):
         "max_stock": product.max_stock,
         "unit_measure": product.unit_measure,
         "is_active": product.is_active,
-        "is_service": product.is_service,
         "created_at": product.created_at,
         "updated_at": product.updated_at,
         "category": {
