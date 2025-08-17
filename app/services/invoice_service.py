@@ -121,19 +121,12 @@ class InvoiceService:
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
         
-        # Calcular totales
-        # subtotal = Decimal('0')
-        # iva_amount = Decimal('0')
-        # ice_amount = Decimal('0')
-        # irbpnr_amount = Decimal('0')
-        # discount_amount = Decimal('0')
-        
-        # Crear la factura
+        # Crear la factura con los totales enviados desde el frontend
         invoice = Invoice(**invoice_dict)
         self.db.add(invoice)
         await self.db.flush()
         
-        # Crear items y calcular totales
+        # Crear items con los totales enviados desde el frontend
         for item_data in invoice_data.items:
             # Verificar producto o servicio si se especifica
             if item_data.product_id:
@@ -152,19 +145,7 @@ class InvoiceService:
                 if not service:
                     raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
             
-            # Calcular totales del item
-            item_subtotal = item_data.quantity * item_data.unit_price
-            item_discount = item_subtotal * (item_data.discount_percentage / Decimal('100'))
-            item_net = item_subtotal - item_discount
-            
-            # Calcular impuestos (simplificado - se puede mejorar)
-            item_iva = item_net * Decimal('0.12')  # 12% IVA
-            item_ice = Decimal('0')  # ICE se calcula según el producto
-            item_irbpnr = Decimal('0')  # IRBPNR se calcula según el producto
-            
-            item_total = item_net + item_iva + item_ice + item_irbpnr
-            
-            # Crear item
+            # Crear item con los totales enviados desde el frontend
             item = InvoiceItem(
                 invoice_id=invoice.id,
                 product_id=item_data.product_id,
@@ -173,30 +154,13 @@ class InvoiceService:
                 quantity=item_data.quantity,
                 unit_price=item_data.unit_price,
                 discount_percentage=item_data.discount_percentage,
-                subtotal=item_subtotal,
-                iva_amount=item_iva,
-                ice_amount=item_ice,
-                irbpnr_amount=item_irbpnr,
-                total_amount=item_total
+                subtotal=item_data.subtotal,
+                iva_amount=item_data.iva_amount,
+                ice_amount=item_data.ice_amount,
+                irbpnr_amount=item_data.irbpnr_amount,
+                total_amount=item_data.total_amount
             )
             self.db.add(item)
-            
-            # Acumular totales
-            # subtotal += item_subtotal
-            # iva_amount += item_iva
-            # ice_amount += item_ice
-            # irbpnr_amount += item_irbpnr
-            # discount_amount += item_discount
-        
-        # Actualizar totales de la factura
-        # total_amount = subtotal - discount_amount + iva_amount + ice_amount + irbpnr_amount
-        
-        # invoice.subtotal = subtotal
-        # invoice.iva_amount = iva_amount
-        # invoice.ice_amount = ice_amount
-        # invoice.irbpnr_amount = irbpnr_amount
-        # invoice.discount_amount = discount_amount
-        # invoice.total_amount = total_amount
         
         await self.db.commit()
         

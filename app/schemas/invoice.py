@@ -13,6 +13,13 @@ class InvoiceItemBase(BaseModel):
     quantity: Decimal = Field(..., gt=0)
     unit_price: Decimal = Field(..., ge=0)
     discount_percentage: Decimal = Field(0, ge=0, le=100)
+    
+    # Totales calculados desde el frontend
+    subtotal: Decimal = Field(0, ge=0, description="Subtotal del item")
+    iva_amount: Decimal = Field(0, ge=0, description="Monto de IVA del item")
+    ice_amount: Decimal = Field(0, ge=0, description="Monto de ICE del item")
+    irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR del item")
+    total_amount: Decimal = Field(0, ge=0, description="Total del item")
 
 
 class InvoiceItemCreate(InvoiceItemBase):
@@ -26,6 +33,13 @@ class InvoiceItemUpdate(BaseModel):
     quantity: Optional[Decimal] = Field(None, gt=0)
     unit_price: Optional[Decimal] = Field(None, ge=0)
     discount_percentage: Optional[Decimal] = Field(None, ge=0, le=100)
+    
+    # Totales calculados desde el frontend
+    subtotal: Optional[Decimal] = Field(None, ge=0, description="Subtotal del item")
+    iva_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA del item")
+    ice_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de ICE del item")
+    irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR del item")
+    total_amount: Optional[Decimal] = Field(None, ge=0, description="Total del item")
 
 
 class InvoiceItemResponse(InvoiceItemBase, IDMixin, TimestampMixin, BaseSchema):
@@ -48,6 +62,15 @@ class InvoiceBase(BaseModel):
     payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
+    status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
+    
+    # Totales calculados desde el frontend
+    subtotal: Decimal = Field(0, ge=0, description="Subtotal de la factura")
+    iva_amount: Decimal = Field(0, ge=0, description="Monto de IVA")
+    ice_amount: Decimal = Field(0, ge=0, description="Monto de ICE")
+    irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR")
+    discount_amount: Decimal = Field(0, ge=0, description="Monto de descuento")
+    total_amount: Decimal = Field(0, ge=0, description="Total de la factura")
     
     @validator('due_date')
     def validate_due_date(cls, v, values):
@@ -76,6 +99,14 @@ class InvoiceUpdate(BaseModel):
     status: Optional[InvoiceStatus] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
+    
+    # Totales calculados desde el frontend
+    subtotal: Optional[Decimal] = Field(None, ge=0, description="Subtotal de la factura")
+    iva_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA")
+    ice_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de ICE")
+    irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR")
+    discount_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de descuento")
+    total_amount: Optional[Decimal] = Field(None, ge=0, description="Total de la factura")
 
 
 class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
@@ -130,3 +161,9 @@ class InvoiceStatusUpdate(BaseModel):
     payment_date: Optional[date] = None
     payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
+
+
+class InvoiceItemUpdateRequest(BaseModel):
+    """Esquema para actualizar un item específico de factura"""
+    item_id: int = Field(..., description="ID del item a actualizar")
+    item_data: InvoiceItemUpdate = Field(..., description="Datos del item actualizado")

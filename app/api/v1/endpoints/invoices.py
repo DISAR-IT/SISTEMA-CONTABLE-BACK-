@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.invoice import (
     InvoiceCreate, InvoiceUpdate, InvoiceResponse, InvoiceSearch, 
-    InvoiceStatusUpdate
+    InvoiceStatusUpdate, InvoiceItemUpdateRequest
 )
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
@@ -278,6 +278,59 @@ async def cancel_invoice(
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
             message="Factura cancelada exitosamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
+
+@router.patch("/{invoice_id}/items/{item_id}", response_model=DataResponse[InvoiceResponse])
+async def update_invoice_item(
+    invoice_id: int,
+    item_id: int,
+    item_update: InvoiceItemUpdateRequest,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Actualizar item específico de una factura"""
+    try:
+        # TODO: Implementar actualización de items individuales en el servicio
+        # Por ahora, actualizar toda la factura
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.get_invoice_by_id(invoice_id, current_user.company_id)
+        
+        if not invoice:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Factura no encontrada"
+            )
+        
+        # Buscar el item específico
+        item = next((item for item in invoice.items if item.id == item_id), None)
+        if not item:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Item de factura no encontrado"
+            )
+        
+        # Actualizar el item
+        update_data = item_update.item_data.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(item, field, value)
+        
+        await db.commit()
+        await db.refresh(invoice)
+        
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="Item de factura actualizado exitosamente"
         )
     except ConflictException as e:
         raise HTTPException(
