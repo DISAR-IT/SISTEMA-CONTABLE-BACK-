@@ -121,6 +121,10 @@ class InvoiceService:
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
         
+        # Convertir ice_amount a string si es necesario
+        if 'ice_amount' in invoice_dict and invoice_dict['ice_amount'] is not None:
+            invoice_dict['ice_amount'] = str(invoice_dict['ice_amount'])
+        
         # Crear la factura con los totales enviados desde el frontend
         invoice = Invoice(**invoice_dict)
         self.db.add(invoice)
@@ -164,7 +168,7 @@ class InvoiceService:
                 discount_percentage=item_data.discount_percentage,
                 subtotal=item_data.subtotal,
                 iva_amount=item_data.iva_amount,
-                ice_amount=str(item_data.ice_amount),  # Convertir a string si es necesario
+                ice_amount=item_data.ice_amount,  # Para items es Decimal
                 irbpnr_amount=item_data.irbpnr_amount,
                 total_amount=item_data.total_amount
             )
@@ -199,6 +203,11 @@ class InvoiceService:
         
         # Actualizar campos
         update_data = invoice_data.model_dump(exclude_unset=True)
+        
+        # Convertir ice_amount a string si es necesario
+        if 'ice_amount' in update_data and update_data['ice_amount'] is not None:
+            update_data['ice_amount'] = str(update_data['ice_amount'])
+        
         if update_data:
             await self.db.execute(
                 update(Invoice)

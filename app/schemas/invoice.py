@@ -74,7 +74,7 @@ class InvoiceBase(BaseModel):
     # Montos de impuestos
     iva_amount_15: Decimal = Field(0, ge=0, description="Monto de IVA 15%")
     iva_amount_5: Decimal = Field(0, ge=0, description="Monto de IVA 5%")
-    ice_amount: Union[Decimal, str] = Field(0, description="Monto de ICE")
+    ice_amount: str = Field("0", description="Monto de ICE")
     irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR")
     
     # Totales
@@ -92,6 +92,13 @@ class InvoiceBase(BaseModel):
         if v and 'issue_date' in values and v < values['issue_date']:
             raise ValueError('La fecha de pago no puede ser anterior a la fecha de emisión')
         return v
+    
+    @validator('ice_amount', pre=True)
+    def validate_ice_amount(cls, v):
+        """Convertir ice_amount a string si es necesario"""
+        if v is None:
+            return "0"
+        return str(v)
 
 
 class InvoiceCreate(InvoiceBase):
@@ -109,6 +116,13 @@ class InvoiceUpdate(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     
+    @validator('ice_amount', pre=True)
+    def validate_ice_amount(cls, v):
+        """Convertir ice_amount a string si es necesario"""
+        if v is None:
+            return None
+        return str(v)
+    
     # Subtotales por tipo de impuesto
     subtotal_15: Optional[Decimal] = Field(None, ge=0, description="Subtotal con IVA 15%")
     subtotal_5: Optional[Decimal] = Field(None, ge=0, description="Subtotal con IVA 5%")
@@ -119,7 +133,7 @@ class InvoiceUpdate(BaseModel):
     # Montos de impuestos
     iva_amount_15: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA 15%")
     iva_amount_5: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA 5%")
-    ice_amount: Optional[Union[Decimal, str]] = Field(None, description="Monto de ICE")
+    ice_amount: Optional[str] = Field(None, description="Monto de ICE")
     irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR")
     
     # Totales
