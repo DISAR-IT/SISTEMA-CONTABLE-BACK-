@@ -14,11 +14,12 @@ class UserService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_user_by_id(self, user_id: int) -> Optional[User]:
-        """Obtener usuario por ID"""
-        result = await self.db.execute(
-            select(User).where(User.id == user_id)
-        )
+    async def get_user_by_id(self, user_id: int, company_id: Optional[int] = None) -> Optional[User]:
+        """Obtener usuario por ID, opcionalmente filtrando por empresa"""
+        query = select(User).where(User.id == user_id)
+        if company_id is not None:
+            query = query.where(User.company_id == company_id)
+        result = await self.db.execute(query)
         return result.scalar_one_or_none()
     
     async def get_user_by_email(self, email: str, company_id: Optional[int] = None) -> Optional[User]:
@@ -75,22 +76,22 @@ class UserService:
         
         return users, total
     
-    async def create_user(self, user_data: UserCreate) -> User:
-        """Crear nuevo usuario"""
-        # Verificar email único
-        existing_email = await self.get_user_by_email(user_data.email)
+    async def create_user(self, user_data: UserCreate, company_id: int) -> User:
+        """Crear nuevo usuario perteneciente a una empresa"""
+        # Verificar email único dentro de la empresa
+        existing_email = await self.get_user_by_email(user_data.email, company_id)
         if existing_email:
-            raise ConflictException("El email ya está registrado")
+            raise ConflictException("El email ya está registrado en esta empresa")
         
-        # Verificar username único
-        existing_username = await self.get_user_by_username(user_data.username)
+        # Verificar username único dentro de la empresa
+        existing_username = await self.get_user_by_username(user_data.username, company_id)
         if existing_username:
-            raise ConflictException("El nombre de usuario ya está en uso")
+            raise ConflictException("El nombre de usuario ya está en uso en esta empresa")
         
         # Crear usuario
         hashed_password = get_password_hash(user_data.password)
         user = User(
-            company_id=user_data.company_id,
+            company_id=company_id,
             email=user_data.email,
             username=user_data.username,
             full_name=user_data.full_name,
@@ -104,30 +105,32 @@ class UserService:
         
         return user
     
-    async def update_user(self, user_id: int, user_data: UserUpdate) -> User:
-        """Actualizar usuario"""
-        user = await self.get_user_by_id(user_id)
+    async def update_user(self, user_id: int, user_data: UserUpdate, company_id: int) -> User:
+        """Actualizar usuario de una empresa"""
+        user = await self.get_user_by_id(user_id, company_id)
         if not user:
             raise NotFoundException("Usuario no encontrado")
         
-        # Verificar email único si se está actualizando
+        # Verificar email único dentro de la empresa si se está actualizando
         if user_data.email and user_data.email != user.email:
-            existing_email = await self.get_user_by_email(user_data.email)
+            existing_email = await self.get_user_by_email(user_data.email, company_id)
             if existing_email:
-                raise ConflictException("El email ya está registrado")
+                raise ConflictException("El email ya está registrado en esta empresa")
         
-        # Verificar username único si se está actualizando
+        # Verificar username único dentro de la empresa si se está actualizando
         if user_data.username and user_data.username != user.username:
-            existing_username = await self.get_user_by_username(user_data.username)
+            existing_username = await self.get_user_by_username(user_data.username, company_id)
             if existing_username:
-                raise ConflictException("El nombre de usuario ya está en uso")
+                raise ConflictException("El nombre de usuario ya está en uso en esta empresa")
         
-        # Actualizar campos
+        # Actualizar campos (no permitir cambiar company_id)
         update_data = user_data.dict(exclude_unset=True)
+        if 'company_id' in update_data:
+            del update_data['company_id']
         if update_data:
             await self.db.execute(
                 update(User)
-                .where(User.id == user_id)
+                .where(User.id == user_id, User.company_id == company_id)
                 .values(**update_data)
             )
             await self.db.commit()
@@ -156,31 +159,31 @@ class UserService:
         
         return True
     
-    async def delete_user(self, user_id: int) -> bool:
-        """Eliminar usuario (desactivar)"""
-        user = await self.get_user_by_id(user_id)
+    async def delete_user(self, user_id: int, company_id: int) -> bool:
+        """Eliminar usuario (desactivar) dentro de la empresa"""
+        user = await self.get_user_by_id(user_id, company_id)
         if not user:
             raise NotFoundException("Usuario no encontrado")
         
         # Desactivar usuario en lugar de eliminarlo
         await self.db.execute(
             update(User)
-            .where(User.id == user_id)
+            .where(User.id == user_id, User.company_id == company_id)
             .values(is_active=False)
         )
         await self.db.commit()
         
         return True
     
-    async def activate_user(self, user_id: int) -> User:
-        """Activar usuario"""
-        user = await self.get_user_by_id(user_id)
+    async def activate_user(self, user_id: int, company_id: int) -> User:
+        """Activar usuario dentro de la empresa"""
+        user = await self.get_user_by_id(user_id, company_id)
         if not user:
             raise NotFoundException("Usuario no encontrado")
         
         await self.db.execute(
             update(User)
-            .where(User.id == user_id)
+            .where(User.id == user_id, User.company_id == company_id)
             .values(is_active=True)
         )
         await self.db.commit()

@@ -58,12 +58,13 @@ async def get_users(
     current_user: User = Depends(require_admin_or_contador),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Obtener lista de usuarios"""
+    """Obtener lista de usuarios de la empresa del usuario actual"""
     pagination = PaginationParams(page=page, size=size, search=search)
     
     try:
         users, total = await user_service.get_users(
             pagination=pagination,
+            company_id=current_user.company_id,
             role=role,
             is_active=is_active
         )
@@ -91,9 +92,9 @@ async def get_user(
     current_user: User = Depends(require_admin_or_contador),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Obtener usuario por ID"""
+    """Obtener usuario por ID dentro de la empresa del usuario actual"""
     try:
-        user = await user_service.get_user_by_id(user_id)
+        user = await user_service.get_user_by_id(user_id, current_user.company_id)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -119,9 +120,9 @@ async def create_user(
     current_user: User = Depends(require_admin),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Crear nuevo usuario"""
+    """Crear nuevo usuario en la empresa del usuario actual"""
     try:
-        user = await user_service.create_user(user_data)
+        user = await user_service.create_user(user_data, current_user.company_id)
         return DataResponse(
             data=UserResponse.from_orm(user),
             message="Usuario creado exitosamente"
@@ -140,9 +141,9 @@ async def update_user(
     current_user: User = Depends(require_admin),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Actualizar usuario"""
+    """Actualizar usuario de la empresa del usuario actual"""
     try:
-        user = await user_service.update_user(user_id, user_data)
+        user = await user_service.update_user(user_id, user_data, current_user.company_id)
         return DataResponse(
             data=UserResponse.from_orm(user),
             message="Usuario actualizado exitosamente"
@@ -160,9 +161,9 @@ async def delete_user(
     current_user: User = Depends(require_admin),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Eliminar usuario (desactivar)"""
+    """Eliminar usuario (desactivar) dentro de la empresa del usuario actual"""
     try:
-        await user_service.delete_user(user_id)
+        await user_service.delete_user(user_id, current_user.company_id)
         return DataResponse(
             data=None,
             message="Usuario eliminado exitosamente"
@@ -180,9 +181,9 @@ async def activate_user(
     current_user: User = Depends(require_admin),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Activar usuario"""
+    """Activar usuario dentro de la empresa del usuario actual"""
     try:
-        user = await user_service.activate_user(user_id)
+        user = await user_service.activate_user(user_id, current_user.company_id)
         return DataResponse(
             data=UserResponse.from_orm(user),
             message="Usuario activado exitosamente"

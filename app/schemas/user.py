@@ -6,7 +6,6 @@ from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
 class UserBase(BaseModel):
-    company_id: int
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50)
     full_name: str = Field(..., min_length=2, max_length=100)
@@ -24,7 +23,6 @@ class UserCreate(UserBase):
 
 
 class UserUpdate(BaseModel):
-    company_id: Optional[int] = None
     email: Optional[EmailStr] = None
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     full_name: Optional[str] = Field(None, min_length=2, max_length=100)
@@ -49,6 +47,7 @@ class UserLogin(BaseModel):
 
 
 class UserResponse(UserBase, IDMixin, TimestampMixin, BaseSchema):
+    company_id: int
     is_active: bool
     is_verified: bool
     last_login: Optional[datetime] = None
