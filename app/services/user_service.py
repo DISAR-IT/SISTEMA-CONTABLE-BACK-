@@ -160,20 +160,35 @@ class UserService:
         return True
     
     async def delete_user(self, user_id: int, company_id: int) -> bool:
-        """Eliminar usuario (desactivar) dentro de la empresa"""
+        """Eliminar usuario permanentemente dentro de la empresa"""
         user = await self.get_user_by_id(user_id, company_id)
         if not user:
             raise NotFoundException("Usuario no encontrado")
         
-        # Desactivar usuario en lugar de eliminarlo
+        # Eliminar usuario permanentemente
+        await self.db.execute(
+            delete(User)
+            .where(User.id == user_id, User.company_id == company_id)
+        )
+        await self.db.commit()
+        
+        return True
+    
+    async def deactivate_user(self, user_id: int, company_id: int) -> User:
+        """Desactivar usuario dentro de la empresa"""
+        user = await self.get_user_by_id(user_id, company_id)
+        if not user:
+            raise NotFoundException("Usuario no encontrado")
+        
         await self.db.execute(
             update(User)
             .where(User.id == user_id, User.company_id == company_id)
             .values(is_active=False)
         )
         await self.db.commit()
+        await self.db.refresh(user)
         
-        return True
+        return user
     
     async def activate_user(self, user_id: int, company_id: int) -> User:
         """Activar usuario dentro de la empresa"""

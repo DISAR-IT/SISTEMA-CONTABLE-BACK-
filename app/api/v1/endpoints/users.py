@@ -161,12 +161,32 @@ async def delete_user(
     current_user: User = Depends(require_admin),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Eliminar usuario (desactivar) dentro de la empresa del usuario actual"""
+    """Eliminar usuario permanentemente dentro de la empresa del usuario actual"""
     try:
         await user_service.delete_user(user_id, current_user.company_id)
         return DataResponse(
             data=None,
             message="Usuario eliminado exitosamente"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+
+
+@router.patch("/{user_id}/deactivate", response_model=DataResponse[UserResponse])
+async def deactivate_user(
+    user_id: int,
+    current_user: User = Depends(require_admin),
+    user_service: UserService = Depends(get_user_service)
+):
+    """Desactivar usuario (is_active=False) dentro de la empresa del usuario actual"""
+    try:
+        user = await user_service.deactivate_user(user_id, current_user.company_id)
+        return DataResponse(
+            data=UserResponse.from_orm(user),
+            message="Usuario desactivado exitosamente"
         )
     except Exception as e:
         raise HTTPException(
