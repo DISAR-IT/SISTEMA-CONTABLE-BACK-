@@ -5,6 +5,8 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.core.security import get_password_hash, verify_password
+import secrets
+import string
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate, UserPasswordUpdate
 from app.schemas.common import PaginationParams
@@ -88,8 +90,11 @@ class UserService:
         if existing_username:
             raise ConflictException("El nombre de usuario ya está en uso en esta empresa")
         
-        # Crear usuario
-        hashed_password = get_password_hash(user_data.password)
+        # Generar contraseña aleatoria fuerte de 10 caracteres
+        alphabet = string.ascii_letters + string.digits + string.punctuation
+        # Evitar caracteres problemáticos en URLs/JSON si fuese necesario; mantengo todos para mayor entropía
+        random_password = ''.join(secrets.choice(alphabet) for _ in range(10))
+        hashed_password = get_password_hash(random_password)
         user = User(
             company_id=company_id,
             email=user_data.email,
