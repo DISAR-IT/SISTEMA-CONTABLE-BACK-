@@ -7,6 +7,8 @@ from .client import Client, ClientType
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
+from .company_config import CompanyConfig
+from .establishment import Establishment
 
 __all__ = [
     "TaxType",
@@ -24,4 +26,6 @@ __all__ = [
     "InvoiceItem",
     "InvoiceStatus",
     "PaymentMethod"
+    ,"CompanyConfig"
+    ,"Establishment"
 ]
