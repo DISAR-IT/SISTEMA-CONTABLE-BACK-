@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Configuración de archivos
     UPLOAD_DIR: str = "uploads"
     MAX_FILE_SIZE: int = 10485760  # 10MB
+
+    # Firebase Admin SDK
+    FIREBASE_BUCKET_NAME: Optional[str] = None
+    GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None
     
     class Config:
         env_file = ".env"
