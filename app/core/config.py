@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     # Firebase Admin SDK
     FIREBASE_BUCKET_NAME: Optional[str] = None
     GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None
+    SECRET_CERT_KEY: Optional[str] = None
     
     class Config:
         env_file = ".env"
