@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 from datetime import datetime
 from typing import Optional
@@ -48,6 +49,11 @@ async def upload_certificate(user_id: int, company_id: int, file: UploadFile) ->
         except OSError:
             pass
 
+    # Verificar que el archivo exista en el bucket
+    if not blob.exists():
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail="No se pudo confirmar la carga del certificado en Storage")
+
     metadata = {
         "storage_path": storage_path,
         "filename": file.filename,
@@ -55,7 +61,12 @@ async def upload_certificate(user_id: int, company_id: int, file: UploadFile) ->
         "user_id": user_id,
         "company_id": company_id,
     }
-    db.collection("certificates").document(str(user_id)).set(metadata)
+    # Intentar guardar en Firestore; si el proyecto está en Datastore Mode, hacer fallback a Storage (metadata.json)
+    try:
+        db.collection("certificates").document(str(user_id)).set(metadata)
+    except Exception:
+        meta_blob = bucket.blob(f"certificados/{user_id}/metadata.json")
+        meta_blob.upload_from_string(json.dumps(metadata), content_type="application/json")
 
     return metadata
 
@@ -86,8 +97,19 @@ def get_certificate_bytes_for_signing(user_id: int) -> bytes:
 
 
 def get_certificate_metadata(user_id: int) -> Optional[dict]:
-    doc = db.collection("certificates").document(str(user_id)).get()
-    if not doc.exists:
-        return None
-    data = doc.to_dict()
-    return data
+    # Primero intentar Firestore
+    try:
+        doc = db.collection("certificates").document(str(user_id)).get()
+        if doc.exists:
+            return doc.to_dict()
+    except Exception:
+        pass
+    # Fallback: metadata en Storage
+    meta_blob = bucket.blob(f"certificados/{user_id}/metadata.json")
+    if meta_blob.exists():
+        try:
+            raw = meta_blob.download_as_bytes()
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+    return None
