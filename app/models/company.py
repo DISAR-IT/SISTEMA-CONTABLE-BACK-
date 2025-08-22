@@ -14,17 +14,8 @@ class Company(Base):
     address = Column(Text, nullable=False)
     phone = Column(String(20))
     email = Column(String(255))
-    website = Column(String(255))
     
-    # Configuración de impuestos
-    iva_rate = Column(Integer, default=12, nullable=False)  # IVA 12%
-    ice_rate = Column(Integer, default=0, nullable=False)   # ICE
-    irbpnr_rate = Column(Integer, default=0, nullable=False) # IRBPNR
-    
-    # Configuración de facturación
-    invoice_prefix = Column(String(10), default="001", nullable=False)
-    invoice_sequence = Column(Integer, default=1, nullable=False)
-    invoice_footer = Column(Text)
+    # (Campos de impuestos y facturación eliminados)
     
     # Configuración del sistema
     currency = Column(String(3), default="USD", nullable=False)
@@ -33,7 +24,6 @@ class Company(Base):
     
     # Configuración de reportes
     logo_path = Column(String(255))
-    signature_path = Column(String(255))
     
     # Estado de la empresa
     is_active = Column(Boolean, default=True, nullable=False)

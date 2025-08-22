@@ -10,17 +10,8 @@ class CompanyBase(BaseModel):
     address: str
     phone: Optional[str] = None
     email: Optional[EmailStr] = None
-    website: Optional[str] = None
     
-    # Configuración de impuestos
-    iva_rate: int = 12
-    ice_rate: int = 0
-    irbpnr_rate: int = 0
-    
-    # Configuración de facturación
-    invoice_prefix: str = "001"
-    invoice_sequence: int = 1
-    invoice_footer: Optional[str] = None
+    # (Campos de impuestos y facturación eliminados)
     
     # Configuración del sistema
     currency: str = "USD"
@@ -29,7 +20,6 @@ class CompanyBase(BaseModel):
     
     # Configuración de reportes
     logo_path: Optional[str] = None
-    signature_path: Optional[str] = None
     
     # Estado de la empresa
     is_active: bool = True
@@ -58,17 +48,8 @@ class CompanyUpdate(BaseModel):
     address: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[EmailStr] = None
-    website: Optional[str] = None
     
-    # Configuración de impuestos
-    iva_rate: Optional[int] = None
-    ice_rate: Optional[int] = None
-    irbpnr_rate: Optional[int] = None
-    
-    # Configuración de facturación
-    invoice_prefix: Optional[str] = None
-    invoice_sequence: Optional[int] = None
-    invoice_footer: Optional[str] = None
+    # (Campos de impuestos y facturación eliminados)
     
     # Configuración del sistema
     currency: Optional[str] = None
@@ -77,7 +58,6 @@ class CompanyUpdate(BaseModel):
     
     # Configuración de reportes
     logo_path: Optional[str] = None
-    signature_path: Optional[str] = None
     
     # Estado de la empresa
     is_active: Optional[bool] = None
