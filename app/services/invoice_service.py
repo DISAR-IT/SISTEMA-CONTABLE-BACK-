@@ -4,6 +4,7 @@ from sqlalchemy import select, update, delete, func
 from sqlalchemy.orm import selectinload
 from decimal import Decimal
 from datetime import date
+import secrets
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
@@ -122,6 +123,9 @@ class InvoiceService:
         invoice_dict = invoice_data.model_dump(exclude={'items'})
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
+        # Generar access_code de 49 dígitos aleatorios
+        access_code = ''.join(secrets.choice('0123456789') for _ in range(49))
+        invoice_dict['access_code'] = access_code
         
         # Convertir ice_amount a string si es necesario
         if 'ice_amount' in invoice_dict and invoice_dict['ice_amount'] is not None:
