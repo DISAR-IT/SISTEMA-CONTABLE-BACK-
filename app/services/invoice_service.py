@@ -11,6 +11,7 @@ from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
 from app.models.client import Client
 from app.models.product import Product
 from app.models.service import Service
+from app.models.establishment import Establishment
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate
 from app.schemas.common import PaginationParams
 
@@ -119,6 +120,18 @@ class InvoiceService:
         if not client:
             raise NotFoundException("Cliente no encontrado")
         
+        # Validar establecimiento si se envía
+        if invoice_data.establishment_id is not None:
+            est_result = await self.db.execute(
+                select(Establishment).where(
+                    Establishment.id == invoice_data.establishment_id,
+                    Establishment.company_id == company_id
+                )
+            )
+            establishment = est_result.scalar_one_or_none()
+            if not establishment:
+                raise NotFoundException("Establecimiento no encontrado para esta empresa")
+
         # Crear factura
         invoice_dict = invoice_data.model_dump(exclude={'items'})
         invoice_dict['company_id'] = company_id

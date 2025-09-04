@@ -28,15 +28,7 @@ class EstablishmentService:
         return items, total
 
     async def create(self, company_id: int, data: dict) -> Establishment:
-        # Unicidad por company_id + code
-        existing = await self.db.execute(
-            select(Establishment).where(
-                Establishment.company_id == company_id,
-                Establishment.code == data["code"]
-            )
-        )
-        if existing.scalar_one_or_none():
-            raise ConflictException("El código ya existe en esta empresa")
+        # Ya no se valida unicidad del code
 
         item = Establishment(company_id=company_id, **data)
         self.db.add(item)
@@ -49,16 +41,7 @@ class EstablishmentService:
         if not item:
             raise NotFoundException("Establecimiento no encontrado")
 
-        # Validar unicidad si se cambia el code
-        if "code" in data and data["code"] != item.code:
-            existing = await self.db.execute(
-                select(Establishment).where(
-                    Establishment.company_id == company_id,
-                    Establishment.code == data["code"]
-                )
-            )
-            if existing.scalar_one_or_none():
-                raise ConflictException("El código ya existe en esta empresa")
+        # Ya no se valida unicidad al actualizar code
 
         await self.db.execute(
             update(Establishment)

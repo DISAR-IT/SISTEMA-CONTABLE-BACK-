@@ -28,6 +28,7 @@ class Invoice(Base):
     invoice_number = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
     access_code = Column(String(64), unique=True, index=True)
     
