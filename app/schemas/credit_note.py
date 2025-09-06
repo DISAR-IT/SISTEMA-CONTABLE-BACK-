@@ -1,0 +1,121 @@
+from pydantic import BaseModel, Field, validator
+from typing import Optional, List
+from datetime import date
+from decimal import Decimal
+from app.models.invoice import InvoiceStatus, PaymentMethod
+from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+
+
+class CreditNoteItemBase(BaseModel):
+    product_id: Optional[int] = None
+    service_id: Optional[int] = None
+    description: str = Field(..., min_length=1, max_length=500)
+    quantity: Decimal = Field(..., gt=0)
+    unit_price: Decimal = Field(..., ge=0)
+    discount_percentage: Decimal = Field(0, ge=0, le=100)
+    subtotal: Decimal = Field(0, ge=0)
+    iva_amount: Decimal = Field(0, ge=0)
+    ice_amount: Decimal = Field(0, ge=0)
+    irbpnr_amount: Decimal = Field(0, ge=0)
+    total_amount: Decimal = Field(0, ge=0)
+
+
+class CreditNoteItemCreate(CreditNoteItemBase):
+    pass
+
+
+class CreditNoteItemResponse(CreditNoteItemBase, IDMixin, TimestampMixin, BaseSchema):
+    subtotal: Decimal
+    iva_amount: Decimal
+    ice_amount: Decimal
+    irbpnr_amount: Decimal
+    total_amount: Decimal
+
+    class Config:
+        from_attributes = True
+
+
+class CreditNoteBase(BaseModel):
+    invoice_id: int = Field(..., description="ID de la factura origen")
+    client_id: int = Field(...)
+    establishment_id: int = Field(...)
+    invoice_number: str = Field(..., min_length=1, max_length=20)
+    issue_date: date = Field(...)
+    due_date: date = Field(...)
+    payment_date: Optional[date] = None
+    payment_method: Optional[PaymentMethod] = None
+    notes: Optional[str] = None
+    terms_conditions: Optional[str] = None
+    status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
+    no_authorization: Optional[str] = Field(None, max_length=60)
+    reason: Optional[str] = Field(None, description="Motivo de la nota de crédito")
+
+    subtotal_15: Decimal = Field(0, ge=0)
+    subtotal_5: Decimal = Field(0, ge=0)
+    subtotal_0: Decimal = Field(0, ge=0)
+    subtotal_objeto: Decimal = Field(0, ge=0)
+    subtotal_exento: Decimal = Field(0, ge=0)
+
+    iva_amount_15: Decimal = Field(0, ge=0)
+    iva_amount_5: Decimal = Field(0, ge=0)
+    ice_amount: str = Field("0")
+    irbpnr_amount: Decimal = Field(0, ge=0)
+
+    discount_amount: Decimal = Field(0, ge=0)
+    total_amount: Decimal = Field(0, ge=0)
+
+    @validator('due_date')
+    def validate_due_date(cls, v, values):
+        if 'issue_date' in values and v < values['issue_date']:
+            raise ValueError('La fecha de vencimiento no puede ser anterior a la fecha de emisión')
+        return v
+
+
+class CreditNoteCreate(CreditNoteBase):
+    items: List[CreditNoteItemCreate] = Field(..., min_items=1)
+
+
+class CreditNoteUpdate(BaseModel):
+    client_id: Optional[int] = None
+    establishment_id: Optional[int] = None
+    invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
+    issue_date: Optional[date] = None
+    due_date: Optional[date] = None
+    payment_date: Optional[date] = None
+    payment_method: Optional[PaymentMethod] = None
+    notes: Optional[str] = None
+    terms_conditions: Optional[str] = None
+    no_authorization: Optional[str] = Field(None, max_length=60)
+    reason: Optional[str] = None
+    
+    subtotal_15: Optional[Decimal] = Field(None, ge=0)
+    subtotal_5: Optional[Decimal] = Field(None, ge=0)
+    subtotal_0: Optional[Decimal] = Field(None, ge=0)
+    subtotal_objeto: Optional[Decimal] = Field(None, ge=0)
+    subtotal_exento: Optional[Decimal] = Field(None, ge=0)
+    
+    iva_amount_15: Optional[Decimal] = Field(None, ge=0)
+    iva_amount_5: Optional[Decimal] = Field(None, ge=0)
+    ice_amount: Optional[str] = Field(None)
+    irbpnr_amount: Optional[Decimal] = Field(None, ge=0)
+    
+    discount_amount: Optional[Decimal] = Field(None, ge=0)
+    total_amount: Optional[Decimal] = Field(None, ge=0)
+
+
+class CreditNoteStatusUpdate(BaseModel):
+    status: InvoiceStatus = Field(...)
+    notes: Optional[str] = None
+
+
+class CreditNoteResponse(CreditNoteBase, IDMixin, TimestampMixin, BaseSchema):
+    company_id: int
+    created_by_user_id: int
+    status: InvoiceStatus
+    access_code: Optional[str] = None
+    items: List[CreditNoteItemResponse] = []
+
+    class Config:
+        from_attributes = True
+
+

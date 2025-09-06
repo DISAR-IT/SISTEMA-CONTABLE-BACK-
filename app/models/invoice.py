@@ -8,6 +8,8 @@ from app.core.database import Base
 class InvoiceStatus(str, enum.Enum):
     DRAFT = "draft"           # Borrador
     SENT = "sent"            # Enviada
+    AUTHORIZED = "authorized" # Autorizada
+    REJECTED = "rejected"    # Rechazada
     PAID = "paid"            # Pagada
     OVERDUE = "overdue"      # Vencida
     CANCELLED = "cancelled"   # Cancelada

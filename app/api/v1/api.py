@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, users, clients, services, products, invoices, companies, company_config, establishments, certificates
+from app.api.v1.endpoints import auth, users, clients, services, products, invoices, companies, company_config, establishments, certificates, credit_notes
 
 api_router = APIRouter()
 
@@ -12,6 +12,7 @@ api_router.include_router(clients.router, prefix="/clients", tags=["clientes"])
 api_router.include_router(services.router, prefix="/services", tags=["servicios"])
 api_router.include_router(products.router, prefix="/products", tags=["productos"])
 api_router.include_router(invoices.router, prefix="/invoices", tags=["facturas"])
+api_router.include_router(credit_notes.router, prefix="/credit_notes", tags=["notas de crédito"])
 api_router.include_router(company_config.router, prefix="/company_config", tags=["configuración de empresa"])
 api_router.include_router(establishments.router, prefix="/establishments", tags=["establecimientos"])
 api_router.include_router(certificates.router, prefix="/certificates", tags=["certificados"])
