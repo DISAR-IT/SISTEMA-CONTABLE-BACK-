@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, validator
 from typing import Optional, List
 from datetime import date
 from decimal import Decimal
-from app.models.invoice import InvoiceStatus, PaymentMethod
+from app.models.invoice import InvoiceStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
@@ -44,7 +44,6 @@ class CreditNoteBase(BaseModel):
     issue_date: date = Field(...)
     due_date: date = Field(...)
     payment_date: Optional[date] = None
-    payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
@@ -92,7 +91,6 @@ class CreditNoteUpdate(BaseModel):
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
-    payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     no_authorization: Optional[str] = Field(None, max_length=60)

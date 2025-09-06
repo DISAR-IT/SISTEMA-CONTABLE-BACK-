@@ -41,7 +41,6 @@ def credit_note_to_dict(cn):
         "discount_amount": cn.discount_amount,
         "total_amount": cn.total_amount,
         "status": cn.status,
-        "payment_method": cn.payment_method,
         "notes": cn.notes,
         "terms_conditions": cn.terms_conditions,
         "created_at": cn.created_at,
