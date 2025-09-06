@@ -18,6 +18,8 @@ class CreditNote(Base):
     access_code = Column(String(64), unique=True, index=True)
     no_authorization = Column(String(60))
     reason = Column(Text)
+    # Tipo de emisión de la factura origen de la nota de crédito
+    type_emission_invoice = Column(String(20), nullable=False)
     
     # Fechas
     issue_date = Column(Date, nullable=False)

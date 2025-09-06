@@ -40,6 +40,7 @@ class CreditNoteBase(BaseModel):
     client_id: int = Field(...)
     establishment_id: int = Field(...)
     invoice_number: str = Field(..., min_length=1, max_length=20)
+    type_emission_invoice: str = Field(..., description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: date = Field(...)
     due_date: date = Field(...)
     payment_date: Optional[date] = None
@@ -70,6 +71,14 @@ class CreditNoteBase(BaseModel):
             raise ValueError('La fecha de vencimiento no puede ser anterior a la fecha de emisión')
         return v
 
+    @validator('type_emission_invoice')
+    def validate_type_emission_invoice(cls, v):
+        value = (v or '').strip().lower()
+        allowed = {'fisico', 'electronico'}
+        if value not in allowed:
+            raise ValueError("type_emission_invoice debe ser 'fisico' o 'electronico'")
+        return value
+
 
 class CreditNoteCreate(CreditNoteBase):
     items: List[CreditNoteItemCreate] = Field(..., min_items=1)
@@ -79,6 +88,7 @@ class CreditNoteUpdate(BaseModel):
     client_id: Optional[int] = None
     establishment_id: Optional[int] = None
     invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
+    type_emission_invoice: Optional[str] = Field(None, description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
@@ -101,6 +111,16 @@ class CreditNoteUpdate(BaseModel):
     
     discount_amount: Optional[Decimal] = Field(None, ge=0)
     total_amount: Optional[Decimal] = Field(None, ge=0)
+
+    @validator('type_emission_invoice')
+    def validate_type_emission_invoice_update(cls, v):
+        if v is None:
+            return v
+        value = (v or '').strip().lower()
+        allowed = {'fisico', 'electronico'}
+        if value not in allowed:
+            raise ValueError("type_emission_invoice debe ser 'fisico' o 'electronico'")
+        return value
 
 
 class CreditNoteStatusUpdate(BaseModel):

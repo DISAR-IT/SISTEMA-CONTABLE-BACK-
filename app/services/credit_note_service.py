@@ -87,6 +87,9 @@ class CreditNoteService:
         payload['access_code'] = ''.join(secrets.choice('0123456789') for _ in range(49))
         if 'ice_amount' in payload and payload['ice_amount'] is not None:
             payload['ice_amount'] = str(payload['ice_amount'])
+        # Normalizar type_emission_invoice
+        if 'type_emission_invoice' in payload and payload['type_emission_invoice']:
+            payload['type_emission_invoice'] = str(payload['type_emission_invoice']).strip().lower()
 
         credit_note = CreditNote(**payload)
         self.db.add(credit_note)
@@ -136,6 +139,8 @@ class CreditNoteService:
         update_data = data.model_dump(exclude_unset=True)
         if 'ice_amount' in update_data and update_data['ice_amount'] is not None:
             update_data['ice_amount'] = str(update_data['ice_amount'])
+        if 'type_emission_invoice' in update_data and update_data['type_emission_invoice'] is not None:
+            update_data['type_emission_invoice'] = str(update_data['type_emission_invoice']).strip().lower()
         if update_data:
             await self.db.execute(
                 update(CreditNote)

@@ -20,6 +20,7 @@ def credit_note_to_dict(cn):
         "company_id": cn.company_id,
         "invoice_id": cn.invoice_id,
         "invoice_number": cn.invoice_number,
+        "type_emission_invoice": getattr(cn, "type_emission_invoice", None),
         "client_id": cn.client_id,
         "establishment_id": cn.establishment_id,
         "created_by_user_id": cn.created_by_user_id,
