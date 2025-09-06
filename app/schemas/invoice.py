@@ -64,6 +64,7 @@ class InvoiceBase(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
+    no_authorization: Optional[str] = Field(None, max_length=60, description="Número de autorización opcional")
     
     # Subtotales por tipo de impuesto
     subtotal_15: Decimal = Field(0, ge=0, description="Subtotal con IVA 15%")
@@ -117,6 +118,7 @@ class InvoiceUpdate(BaseModel):
     status: Optional[InvoiceStatus] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
+    no_authorization: Optional[str] = Field(None, max_length=60)
     
     @validator('ice_amount', pre=True)
     def validate_ice_amount(cls, v):
@@ -190,6 +192,11 @@ class InvoiceStatusUpdate(BaseModel):
     payment_date: Optional[date] = None
     payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
+
+
+class InvoiceAuthorizationUpdate(BaseModel):
+    """Esquema para actualizar el campo no_authorization de la factura"""
+    no_authorization: Optional[str] = Field(None, max_length=60)
 
 
 class InvoiceItemUpdateRequest(BaseModel):

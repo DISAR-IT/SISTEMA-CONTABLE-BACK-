@@ -31,6 +31,8 @@ class Invoice(Base):
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
     access_code = Column(String(64), unique=True, index=True)
+    # Número de autorización (cuando aplique). Campo opcional editable por endpoint dedicado
+    no_authorization = Column(String(60))
     
     # Fechas
     issue_date = Column(Date, nullable=False)

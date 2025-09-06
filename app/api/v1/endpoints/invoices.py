@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.invoice import (
     InvoiceCreate, InvoiceUpdate, InvoiceResponse, InvoiceSearch, 
-    InvoiceStatusUpdate, InvoiceItemUpdateRequest
+    InvoiceStatusUpdate, InvoiceItemUpdateRequest, InvoiceAuthorizationUpdate
 )
 from app.models.invoice import InvoiceStatus
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -29,6 +29,7 @@ def invoice_to_dict(invoice):
         "issue_date": invoice.issue_date,
         "due_date": invoice.due_date,
         "payment_date": invoice.payment_date,
+        "no_authorization": getattr(invoice, "no_authorization", None),
         
         # Subtotales por tipo de impuesto
         "subtotal_15": invoice.subtotal_15,
@@ -179,6 +180,28 @@ async def create_invoice(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(e)
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
+
+@router.patch("/{invoice_id}/authorization", response_model=DataResponse[InvoiceResponse])
+async def update_invoice_authorization(
+    invoice_id: int,
+    body: InvoiceAuthorizationUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    """Actualizar solo el campo no_authorization de la factura"""
+    try:
+        invoice_service = InvoiceService(db)
+        invoice = await invoice_service.update_invoice_authorization(invoice_id, current_user.company_id, body)
+        return DataResponse(
+            data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
+            message="No de autorización actualizado exitosamente"
         )
     except NotFoundException as e:
         raise HTTPException(
