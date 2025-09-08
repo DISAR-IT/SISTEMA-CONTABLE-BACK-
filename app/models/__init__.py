@@ -7,6 +7,8 @@ from .client import Client, ClientType
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
+from .credit_note import CreditNote, CreditNoteItem
+from .debit_note import DebitNote, DebitNoteReason
 from .company_config import CompanyConfig
 from .establishment import Establishment
 
@@ -28,4 +30,8 @@ __all__ = [
     "PaymentMethod"
     ,"CompanyConfig"
     ,"Establishment"
+    ,"CreditNote"
+    ,"CreditNoteItem"
+    ,"DebitNote"
+    ,"DebitNoteReason"
 ]
