@@ -4,9 +4,11 @@ from .company import Company
 from .user import User, UserRole
 
 from .client import Client, ClientType
+from .supplier import Supplier
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
+from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
 from .company_config import CompanyConfig
@@ -20,6 +22,7 @@ __all__ = [
  
     "Client",
     "ClientType",
+    "Supplier",
     "Service",
     "ServiceCategory",
     "Product",
@@ -34,4 +37,6 @@ __all__ = [
     ,"CreditNoteItem"
     ,"DebitNote"
     ,"DebitNoteReason"
+    ,"PurchaseSettlement"
+    ,"PurchaseSettlementItem"
 ]

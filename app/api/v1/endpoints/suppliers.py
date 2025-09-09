@@ -1,0 +1,103 @@
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from typing import Optional
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import require_admin_or_vendedor, get_db
+from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierResponse
+from app.schemas.common import DataResponse, ListResponse, PaginationParams
+from app.models.user import User
+from app.services.supplier_service import SupplierService
+
+router = APIRouter()
+
+
+@router.get("/", response_model=ListResponse[SupplierResponse])
+async def get_suppliers(
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    pagination = PaginationParams(page=page, size=size)
+    supplier_service = SupplierService(db)
+    suppliers, total = await supplier_service.get_suppliers(current_user.company_id, pagination)
+    pages = (total + size - 1) // size
+    return ListResponse(
+        data=[SupplierResponse.model_validate(s) for s in suppliers],
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Lista de proveedores obtenida"
+    )
+
+
+@router.get("/{supplier_id}", response_model=DataResponse[SupplierResponse])
+async def get_supplier(
+    supplier_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    supplier = await supplier_service.get_supplier_by_id(supplier_id, current_user.company_id)
+    if not supplier:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proveedor no encontrado")
+    return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor obtenido")
+
+
+@router.post("/", response_model=DataResponse[SupplierResponse])
+async def create_supplier(
+    supplier_data: SupplierCreate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    supplier = await supplier_service.create_supplier(supplier_data, current_user.company_id)
+    return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor creado exitosamente")
+
+
+@router.put("/{supplier_id}", response_model=DataResponse[SupplierResponse])
+async def update_supplier(
+    supplier_id: int,
+    supplier_data: SupplierUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    supplier = await supplier_service.update_supplier(supplier_id, supplier_data, current_user.company_id)
+    return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor actualizado exitosamente")
+
+
+@router.delete("/{supplier_id}")
+async def delete_supplier(
+    supplier_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    await supplier_service.delete_supplier(supplier_id, current_user.company_id)
+    return DataResponse(data=None, message="Proveedor eliminado exitosamente")
+
+
+@router.patch("/{supplier_id}/deactivate", response_model=DataResponse[SupplierResponse])
+async def deactivate_supplier(
+    supplier_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    supplier = await supplier_service.deactivate_supplier(supplier_id, current_user.company_id)
+    return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor desactivado exitosamente")
+
+
+@router.patch("/{supplier_id}/activate", response_model=DataResponse[SupplierResponse])
+async def activate_supplier(
+    supplier_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    db: AsyncSession = Depends(get_db)
+):
+    supplier_service = SupplierService(db)
+    supplier = await supplier_service.activate_supplier(supplier_id, current_user.company_id)
+    return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor activado exitosamente")
+
+

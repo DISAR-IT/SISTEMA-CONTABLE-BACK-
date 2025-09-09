@@ -37,9 +37,11 @@ class Company(Base):
     # Relaciones
     users = relationship("User", back_populates="company")
     clients = relationship("Client", back_populates="company")
+    suppliers = relationship("Supplier", back_populates="company")
     products = relationship("Product", back_populates="company")
     services = relationship("Service", back_populates="company")
     invoices = relationship("Invoice", back_populates="company")
+    purchase_settlements = relationship("PurchaseSettlement", back_populates="company")
     product_categories = relationship("ProductCategory", back_populates="company")
     
     def __repr__(self):

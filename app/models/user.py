@@ -32,6 +32,7 @@ class User(Base):
     # Relaciones
     company = relationship("Company", back_populates="users")
     invoices_created = relationship("Invoice", back_populates="created_by_user")
+    purchase_settlements_created = relationship("PurchaseSettlement", back_populates="created_by_user")
     
     def __repr__(self):
         return f"<User(id={self.id}, email='{self.email}', role='{self.role}')>"
