@@ -47,6 +47,7 @@ class Product(Base):
     description_ice = Column(Text)
     apply_irbpnr = Column(Boolean, default=False, nullable=False)
     tax_type = Column(Enum(TaxType), default=TaxType.FIFTEEN, nullable=False)  # Tipo de impuesto
+    ice_item_id = Column(Integer, ForeignKey("ice_items.id"), nullable=True)
     
     # Manejo de stock
     stock_quantity = Column(Integer, default=0, nullable=False)
@@ -64,6 +65,7 @@ class Product(Base):
     # Relaciones
     company = relationship("Company", back_populates="products")
     category = relationship("ProductCategory", back_populates="products")
+    ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="product")
     
     def __repr__(self):

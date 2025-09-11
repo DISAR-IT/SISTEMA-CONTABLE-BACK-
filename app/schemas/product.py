@@ -39,6 +39,7 @@ class ProductBase(BaseModel):
     description_ice: Optional[str] = None
     apply_irbpnr: bool = False
     tax_type: TaxType = TaxType.FIFTEEN
+    ice_item_id: Optional[int] = Field(None, description="ID del ICE Item asociado (opcional)")
     stock_quantity: int = Field(0, ge=0)
     min_stock: int = Field(0, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)
@@ -65,6 +66,7 @@ class ProductUpdate(BaseModel):
     description_ice: Optional[str] = None
     apply_irbpnr: Optional[bool] = None
     tax_type: Optional[TaxType] = None
+    ice_item_id: Optional[int] = None
     stock_quantity: Optional[int] = Field(None, ge=0)
     min_stock: Optional[int] = Field(None, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)

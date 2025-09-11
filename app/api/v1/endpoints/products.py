@@ -32,6 +32,7 @@ def product_to_dict(product):
         "description_ice": product.description_ice,
         "apply_irbpnr": product.apply_irbpnr,
         "tax_type": product.tax_type,
+        "ice_item_id": product.ice_item_id,
         "stock_quantity": product.stock_quantity,
         "min_stock": product.min_stock,
         "max_stock": product.max_stock,

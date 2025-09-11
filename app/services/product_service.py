@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.product import Product, ProductCategory
+from app.models.ice_item import ICEItem
 from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch
 from app.schemas.common import PaginationParams
 
@@ -90,6 +91,13 @@ class ProductService:
             existing_barcode = await self.get_product_by_barcode(product_data.barcode, company_id)
             if existing_barcode:
                 raise ConflictException("El código de barras ya está registrado en esta empresa")
+
+        # Validar ice_item_id si viene provisto
+        if getattr(product_data, 'ice_item_id', None) is not None:
+            result = await self.db.execute(select(ICEItem).where(ICEItem.id == product_data.ice_item_id))
+            ice_item = result.scalar_one_or_none()
+            if not ice_item:
+                raise NotFoundException("ICE Item no encontrado")
         
         # Crear producto
         product_data_dict = product_data.dict(exclude_none=True)
@@ -140,6 +148,13 @@ class ProductService:
         
         # Actualizar campos
         update_data = product_data.model_dump(exclude_unset=True)
+
+        # Validar ice_item_id si viene provisto en la actualización
+        if 'ice_item_id' in update_data and update_data['ice_item_id'] is not None:
+            result = await self.db.execute(select(ICEItem).where(ICEItem.id == update_data['ice_item_id']))
+            ice_item = result.scalar_one_or_none()
+            if not ice_item:
+                raise NotFoundException("ICE Item no encontrado")
         if update_data:
             await self.db.execute(
                 update(Product)
