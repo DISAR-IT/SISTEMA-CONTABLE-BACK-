@@ -16,6 +16,7 @@ class DebitNoteReasonBase(BaseModel):
     ice_amount: Decimal = Field(0, ge=0)
     irbpnr_amount: Decimal = Field(0, ge=0)
     total_amount: Decimal = Field(0, ge=0)
+    ice_item_id: Optional[int] = Field(None, description="ID del ICE Item asociado (opcional)")
 
 
 class DebitNoteReasonCreate(DebitNoteReasonBase):

@@ -74,6 +74,7 @@ def debit_note_to_dict(dn):
                 "subtotal": item.subtotal,
                 "iva_amount": item.iva_amount,
                 "ice_amount": item.ice_amount,
+                "ice_item_id": getattr(item, "ice_item_id", None),
                 "irbpnr_amount": item.irbpnr_amount,
                 "total_amount": item.total_amount,
                 "created_at": item.created_at,

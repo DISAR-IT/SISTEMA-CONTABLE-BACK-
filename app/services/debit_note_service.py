@@ -6,6 +6,7 @@ import secrets
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.debit_note import DebitNote, DebitNoteReason
+from app.models.ice_item import ICEItem
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.client import Client
 from app.models.establishment import Establishment
@@ -91,6 +92,13 @@ class DebitNoteService:
         await self.db.flush()
 
         for reason in data.reasons:
+            # Validar ice_item_id si viene provisto
+            ice_item_id_value = getattr(reason, 'ice_item_id', None)
+            if ice_item_id_value is not None:
+                ice_result = await self.db.execute(select(ICEItem).where(ICEItem.id == ice_item_id_value))
+                ice_item = ice_result.scalar_one_or_none()
+                if not ice_item:
+                    raise NotFoundException("ICE Item no encontrado en reason")
             dn_reason = DebitNoteReason(
                 debit_note_id=debit_note.id,
                 description=reason.description,
@@ -102,6 +110,7 @@ class DebitNoteService:
                 ice_amount=reason.ice_amount,
                 irbpnr_amount=reason.irbpnr_amount,
                 total_amount=reason.total_amount,
+                ice_item_id=ice_item_id_value,
             )
             self.db.add(dn_reason)
 

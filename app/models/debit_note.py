@@ -69,6 +69,7 @@ class DebitNoteReason(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     debit_note_id = Column(Integer, ForeignKey("debit_notes.id"), nullable=False)
+    ice_item_id = Column(Integer, ForeignKey("ice_items.id"), nullable=True)
     
     description = Column(String(500), nullable=False)
     quantity = Column(Numeric(10, 2), nullable=False)
@@ -85,5 +86,6 @@ class DebitNoteReason(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     
     debit_note = relationship("DebitNote", back_populates="reasons")
+    ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
 
 
