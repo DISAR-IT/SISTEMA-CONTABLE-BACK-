@@ -43,6 +43,7 @@ class ServiceBase(BaseModel):
     description_ice: Optional[str] = Field(None, description="Descripción del ICE")
     apply_irbpnr: bool = Field(False, description="Si aplica IRBPNR")
     tax_type: TaxType = Field(TaxType.FIFTEEN, description="Tipo de impuesto")
+    ice_item_id: Optional[int] = Field(None, description="ID del ICE Item asociado (opcional)")
     
     # Configuración de facturación
     is_active: bool = Field(True, description="Si el servicio está activo")
@@ -68,6 +69,7 @@ class ServiceUpdate(BaseModel):
     description_ice: Optional[str] = None
     apply_irbpnr: Optional[bool] = None
     tax_type: Optional[TaxType] = None
+    ice_item_id: Optional[int] = None
     
     # Configuración de facturación
     is_active: Optional[bool] = None

@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.service import Service, ServiceCategory
+from app.models.ice_item import ICEItem
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceSearch
 from app.schemas.common import PaginationParams
 
@@ -70,6 +71,13 @@ class ServiceService:
         if existing_service:
             raise ConflictException("El código ya está registrado en esta empresa")
         
+        # Validar ice_item_id si viene provisto
+        if getattr(service_data, 'ice_item_id', None) is not None:
+            result = await self.db.execute(select(ICEItem).where(ICEItem.id == service_data.ice_item_id))
+            ice_item = result.scalar_one_or_none()
+            if not ice_item:
+                raise NotFoundException("ICE Item no encontrado")
+        
         # Crear servicio
         service_data_dict = service_data.dict()
         service_data_dict['company_id'] = company_id
@@ -95,6 +103,13 @@ class ServiceService:
         
         # Actualizar campos
         update_data = service_data.dict(exclude_unset=True)
+
+        # Validar ice_item_id si viene provisto en la actualización
+        if 'ice_item_id' in update_data and update_data['ice_item_id'] is not None:
+            result = await self.db.execute(select(ICEItem).where(ICEItem.id == update_data['ice_item_id']))
+            ice_item = result.scalar_one_or_none()
+            if not ice_item:
+                raise NotFoundException("ICE Item no encontrado")
         if update_data:
             await self.db.execute(
                 update(Service)

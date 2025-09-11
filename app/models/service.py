@@ -35,6 +35,7 @@ class Service(Base):
     description_ice = Column(Text)
     apply_irbpnr = Column(Boolean, default=False, nullable=False)
     tax_type = Column(Enum(TaxType), default=TaxType.FIFTEEN, nullable=False)  # Tipo de impuesto
+    ice_item_id = Column(Integer, ForeignKey("ice_items.id"), nullable=True)
     
     # Configuración de facturación
     is_active = Column(Boolean, default=True, nullable=False)
@@ -45,6 +46,7 @@ class Service(Base):
     
     # Relaciones
     company = relationship("Company", back_populates="services")
+    ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="service")
     
     def __repr__(self):
