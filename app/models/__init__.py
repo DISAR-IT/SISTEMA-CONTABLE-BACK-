@@ -13,6 +13,7 @@ from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
 from .company_config import CompanyConfig
 from .establishment import Establishment
+from .ice_item import ICEItem, RateType
 
 __all__ = [
     "TaxType",
@@ -39,4 +40,6 @@ __all__ = [
     ,"DebitNoteReason"
     ,"PurchaseSettlement"
     ,"PurchaseSettlementItem"
+    ,"ICEItem"
+    ,"RateType"
 ]
