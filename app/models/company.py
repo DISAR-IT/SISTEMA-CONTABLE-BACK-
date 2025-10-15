@@ -48,6 +48,14 @@ class Company(Base):
     journal_entries = relationship("JournalEntry", back_populates="company")
     taxes = relationship("Tax", back_populates="company")
     retentions = relationship("Retention", back_populates="company")
+    # Tesorería y bancos
+    bank_accounts = relationship("BankAccount", back_populates="company")
+    cash_movements = relationship("CashMovement", back_populates="company")
+    # Nómina
+    employees = relationship("Employee", back_populates="company")
+    payrolls = relationship("Payroll", back_populates="company")
+    # Activos fijos
+    fixed_assets = relationship("FixedAsset", back_populates="company")
     
     def __repr__(self):
         return f"<Company(id={self.id}, name='{self.name}', slug='{self.slug}')>"

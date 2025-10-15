@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, users, clients, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting
+from app.api.v1.endpoints import auth, users, clients, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets
 
 api_router = APIRouter()
 
@@ -21,4 +21,7 @@ api_router.include_router(establishments.router, prefix="/establishments", tags=
 api_router.include_router(certificates.router, prefix="/certificates", tags=["certificados"])
 api_router.include_router(ice_items.router, prefix="/ice_items", tags=["ice items"])
 api_router.include_router(accounting.router, prefix="/accounting", tags=["contabilidad"])
+api_router.include_router(treasury.router, prefix="/treasury", tags=["tesorería y bancos"])
+api_router.include_router(payroll.router, prefix="/payroll", tags=["nómina"])
+api_router.include_router(fixed_assets.router, prefix="/fixed_assets", tags=["activos fijos"])
 

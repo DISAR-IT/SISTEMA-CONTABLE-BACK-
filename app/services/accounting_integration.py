@@ -7,6 +7,8 @@ from sqlalchemy import select, update
 from app.core.exceptions import NotFoundException
 from app.models.invoice import Invoice
 from app.models.accounting import JournalEntry, JournalLine, JournalOrigin, Account
+from app.models.payroll import Payroll, PayrollStatus
+from app.models.fixed_assets import FixedAsset
 
 
 class AccountingIntegrationService:
@@ -97,5 +99,114 @@ class AccountingIntegrationService:
                 raise NotFoundException(f"Cuenta requerida no encontrada: {code}")
             result[key] = acc.id
         return result
+
+    async def create_journal_from_payroll(self, payroll_id: int, company_id: int, user_id: int) -> JournalEntry:
+        res = await self.db.execute(select(Payroll).where(Payroll.id == payroll_id, Payroll.company_id == company_id))
+        payroll = res.scalar_one_or_none()
+        if not payroll:
+            raise NotFoundException("Nómina no encontrada")
+        if getattr(payroll, 'journal_id', None):
+            existing = await self.db.execute(select(JournalEntry).where(JournalEntry.id == payroll.journal_id, JournalEntry.company_id == company_id))
+            return existing.scalar_one()
+
+        # Required accounts (configurable en versión avanzada)
+        codes_needed = {
+            "salary_expense": "5.1.01.01",
+            "employees_payable": "2.1.01.01",
+            "iess_payable": "2.1.01.02",
+        }
+        accounts_map = {}
+        for key, code in codes_needed.items():
+            row = await self.db.execute(select(Account).where(Account.company_id == company_id, Account.code == code))
+            acc = row.scalar_one_or_none()
+            if not acc:
+                raise NotFoundException(f"Cuenta requerida no encontrada: {code}")
+            accounts_map[key] = acc.id
+
+        total_gross = Decimal(str(payroll.total_gross or 0))
+        # Para simplificar: neto a empleados y diferencia a IESS (deducciones)
+        total_net = Decimal(str(payroll.total_net or 0))
+        deductions = total_gross - total_net
+
+        lines = [
+            {"account_id": accounts_map["salary_expense"], "description": f"Nómina {payroll.period}", "debit": total_gross, "credit": Decimal('0')},
+            {"account_id": accounts_map["employees_payable"], "description": "Por pagar a empleados", "debit": Decimal('0'), "credit": total_net},
+        ]
+        if deductions > 0:
+            lines.append({"account_id": accounts_map["iess_payable"], "description": "IESS por pagar", "debit": Decimal('0'), "credit": deductions})
+
+        total_debit = sum(Decimal(str(l["debit"])) for l in lines)
+        total_credit = sum(Decimal(str(l["credit"])) for l in lines)
+
+        journal = JournalEntry(
+            company_id=company_id,
+            date=payroll.created_at.date(),
+            description=f"Asiento de nómina {payroll.period}",
+            reference_id=payroll.id,
+            origin=JournalOrigin.PAYROLL,
+            total_debit=total_debit,
+            total_credit=total_credit,
+            created_by=user_id,
+        )
+        self.db.add(journal)
+        await self.db.flush()
+
+        for l in lines:
+            self.db.add(JournalLine(
+                journal_id=journal.id,
+                account_id=l["account_id"],
+                description=l.get("description"),
+                debit=l["debit"],
+                credit=l["credit"],
+            ))
+
+        await self.db.execute(update(Payroll).where(Payroll.id == payroll.id).values(journal_id=journal.id, status=PayrollStatus.APPROVED))
+        await self.db.commit()
+        return journal
+
+    async def create_journal_from_depreciation(self, asset_id: int, company_id: int, user_id: int, *, period_date) -> JournalEntry:
+        res = await self.db.execute(select(FixedAsset).where(FixedAsset.id == asset_id, FixedAsset.company_id == company_id))
+        asset = res.scalar_one_or_none()
+        if not asset:
+            raise NotFoundException("Activo fijo no encontrado")
+
+        # Required accounts
+        codes_needed = {
+            "depreciation_expense": "5.2.01.01",
+            "accumulated_depreciation": "1.1.99.01",
+        }
+        accounts_map = {}
+        for key, code in codes_needed.items():
+            row = await self.db.execute(select(Account).where(Account.company_id == company_id, Account.code == code))
+            acc = row.scalar_one_or_none()
+            if not acc:
+                raise NotFoundException(f"Cuenta requerida no encontrada: {code}")
+            accounts_map[key] = acc.id
+
+        # Cálculo depreciación mensual (línea recta)
+        monthly = Decimal(str(asset.acquisition_cost)) / Decimal(str(asset.useful_life_years * 12))
+
+        journal = JournalEntry(
+            company_id=company_id,
+            date=period_date,
+            description=f"Depreciación {asset.code} {period_date}",
+            reference_id=asset.id,
+            origin=JournalOrigin.MANUAL,
+            total_debit=monthly,
+            total_credit=monthly,
+            created_by=user_id,
+        )
+        self.db.add(journal)
+        await self.db.flush()
+
+        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts_map["depreciation_expense"], description="Gasto depreciación", debit=monthly, credit=Decimal('0')))
+        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts_map["accumulated_depreciation"], description="Depreciación acumulada", debit=Decimal('0'), credit=monthly))
+
+        # Actualizar acumulada
+        new_accum = (asset.accumulated_depreciation or 0) + monthly
+        await self.db.execute(update(FixedAsset).where(FixedAsset.id == asset.id).values(accumulated_depreciation=new_accum))
+
+        await self.db.commit()
+        return journal
 
 
