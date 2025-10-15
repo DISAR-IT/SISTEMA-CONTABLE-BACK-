@@ -65,6 +65,8 @@ class Invoice(Base):
     # Información adicional
     notes = Column(Text)
     terms_conditions = Column(Text)
+    # Contabilidad
+    journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
     
     # Metadatos
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -75,6 +77,7 @@ class Invoice(Base):
     client = relationship("Client", back_populates="invoices")
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
+    journal_entry = relationship("JournalEntry", back_populates="invoices")
     
     def __repr__(self):
         return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"

@@ -50,6 +50,8 @@ class CreditNote(Base):
     # Información adicional
     notes = Column(Text)
     terms_conditions = Column(Text)
+    # Contabilidad
+    journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
     
     # Metadatos
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -62,6 +64,7 @@ class CreditNote(Base):
     establishment = relationship("Establishment")
     invoice = relationship("Invoice")
     items = relationship("CreditNoteItem", back_populates="credit_note", cascade="all, delete-orphan")
+    journal_entry = relationship("JournalEntry", back_populates="credit_notes")
 
 
 class CreditNoteItem(Base):

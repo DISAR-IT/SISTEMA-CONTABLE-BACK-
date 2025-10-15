@@ -14,6 +14,7 @@ from app.models.service import Service
 from app.models.establishment import Establishment
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
 from app.schemas.common import PaginationParams
+from app.services.accounting_integration import AccountingIntegrationService
 
 
 class InvoiceService:
@@ -194,7 +195,15 @@ class InvoiceService:
             self.db.add(item)
         
         await self.db.commit()
-        
+
+        # Generar asiento contable automático para la venta
+        try:
+            integration = AccountingIntegrationService(self.db)
+            await integration.create_journal_from_invoice(invoice.id, company_id, user_id)
+        except Exception as e:
+            # No bloquear la creación de factura si falla contabilidad; se puede reintentar
+            print(f"[WARN] Error generando asiento contable para factura {invoice.id}: {e}")
+
         # Obtener la factura creada con sus relaciones
         created_invoice = await self.get_invoice_by_id(invoice.id, company_id)
         return created_invoice

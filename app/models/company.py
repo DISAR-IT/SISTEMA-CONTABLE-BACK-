@@ -43,6 +43,11 @@ class Company(Base):
     invoices = relationship("Invoice", back_populates="company")
     purchase_settlements = relationship("PurchaseSettlement", back_populates="company")
     product_categories = relationship("ProductCategory", back_populates="company")
+    # Contabilidad
+    accounts = relationship("Account", back_populates="company")
+    journal_entries = relationship("JournalEntry", back_populates="company")
+    taxes = relationship("Tax", back_populates="company")
+    retentions = relationship("Retention", back_populates="company")
     
     def __repr__(self):
         return f"<Company(id={self.id}, name='{self.name}', slug='{self.slug}')>"
