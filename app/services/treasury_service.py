@@ -62,4 +62,14 @@ class TreasuryService:
         await self.db.refresh(mov)
         return mov
 
+    async def list_cash_movements(self, company_id: int, page: int, size: int, movement_type: Optional[CashMovementType] = None) -> Tuple[List[CashMovement], int]:
+        query = select(CashMovement).where(CashMovement.company_id == company_id).order_by(CashMovement.date.desc(), CashMovement.id.desc())
+        if movement_type is not None:
+            query = query.where(CashMovement.type == movement_type)
+        count_q = select(func.count()).select_from(query.subquery())
+        total = (await self.db.execute(count_q)).scalar_one()
+        q = query.offset((page - 1) * size).limit(size)
+        res = await self.db.execute(q)
+        return res.scalars().all(), total
+
 

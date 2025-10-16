@@ -14,6 +14,10 @@ from .debit_note import DebitNote, DebitNoteReason
 from .company_config import CompanyConfig
 from .establishment import Establishment
 from .ice_item import ICEItem, RateType
+from .accounting import Account, JournalEntry, JournalLine, Tax, Retention
+from .treasury import BankAccount, CashMovement
+from .payroll import Employee, Payroll, PayrollDetail
+from .fixed_assets import FixedAsset
 
 __all__ = [
     "TaxType",
@@ -42,4 +46,15 @@ __all__ = [
     ,"PurchaseSettlementItem"
     ,"ICEItem"
     ,"RateType"
+    ,"Account"
+    ,"JournalEntry"
+    ,"JournalLine"
+    ,"Tax"
+    ,"Retention"
+    ,"BankAccount"
+    ,"CashMovement"
+    ,"Employee"
+    ,"Payroll"
+    ,"PayrollDetail"
+    ,"FixedAsset"
 ]

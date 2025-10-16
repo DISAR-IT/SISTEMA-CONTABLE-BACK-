@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 from datetime import date
@@ -10,8 +11,9 @@ from app.schemas.common import DataResponse, ListResponse
 from app.schemas.treasury import BankAccountCreate, BankAccountResponse, CashMovementCreate, CashMovementResponse
 from app.services.treasury_service import TreasuryService
 from app.models.user import User
-from app.models.treasury import CashMovementType
-from sqlalchemy import select, func
+from app.models.treasury import CashMovement, CashMovementType, BankAccount
+from sqlalchemy import select, func, and_
+from sqlalchemy.orm import selectinload
 
 
 router = APIRouter()
@@ -46,27 +48,112 @@ async def create_cash_movement(body: CashMovementCreate, current_user: User = De
     return DataResponse(data=movement, message="Movimiento registrado")
 
 
+@router.get("/cash_movements", response_model=ListResponse[CashMovementResponse])
+async def list_cash_movements(
+    page: int = Query(1, ge=1),
+    size: int = Query(10, ge=1, le=100),
+    movement_type: Optional[CashMovementType] = Query(None, alias="type"),
+    current_user: User = Depends(require_admin_or_contador),
+    db: AsyncSession = Depends(get_db)
+):
+    service = TreasuryService(db)
+    items, total = await service.list_cash_movements(current_user.company_id, page, size, movement_type)
+    pages = (total + size - 1) // size
+    return ListResponse(data=items, total=total, page=page, size=size, pages=pages, message="Movimientos de caja")
+
+
 @router.get("/reports/cashflow", response_model=DataResponse[dict])
 async def cashflow_report(month: str, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
-    # month: YYYY-MM
-    start = month + "-01"
-    # Sumar ingresos y egresos del mes
+    """Reporte mensual de flujo de caja: resumen, agregaciones diarias y movimientos con cuenta bancaria opcional.
+    - month: YYYY-MM
+    """
+    # Calcular rango de fechas del mes
+    year = int(month.split("-")[0])
+    mon = int(month.split("-")[1])
+    from calendar import monthrange
+    start_date = date(year, mon, 1)
+    end_date = date(year, mon, monthrange(year, mon)[1])
+
+    base_filters = [
+        CashMovement.company_id == current_user.company_id,
+        CashMovement.date >= start_date,
+        CashMovement.date <= end_date,
+    ]
+
+    # Resumen
     inc_q = await db.execute(
         select(func.coalesce(func.sum(CashMovement.amount), 0)).where(
-            CashMovement.company_id == current_user.company_id,
+            *base_filters,
             CashMovement.type == CashMovementType.INCOME,
-            func.to_char(CashMovement.date, 'YYYY-MM') == month,
         )
     )
     exp_q = await db.execute(
         select(func.coalesce(func.sum(CashMovement.amount), 0)).where(
-            CashMovement.company_id == current_user.company_id,
+            *base_filters,
             CashMovement.type == CashMovementType.EXPENSE,
-            func.to_char(CashMovement.date, 'YYYY-MM') == month,
         )
     )
     income = inc_q.scalar_one()
     expense = exp_q.scalar_one()
-    return DataResponse(data={"month": month, "income": income, "expense": expense, "net": income - expense}, message="Flujo de caja mensual")
+
+    # Agregación diaria (ingresos y egresos por fecha)
+    inc_daily_rs = await db.execute(
+        select(CashMovement.date, func.coalesce(func.sum(CashMovement.amount), 0).label("amount"))
+        .where(*base_filters, CashMovement.type == CashMovementType.INCOME)
+        .group_by(CashMovement.date)
+        .order_by(CashMovement.date)
+    )
+    exp_daily_rs = await db.execute(
+        select(CashMovement.date, func.coalesce(func.sum(CashMovement.amount), 0).label("amount"))
+        .where(*base_filters, CashMovement.type == CashMovementType.EXPENSE)
+        .group_by(CashMovement.date)
+        .order_by(CashMovement.date)
+    )
+    inc_daily = {row[0]: row[1] for row in inc_daily_rs}
+    exp_daily = {row[0]: row[1] for row in exp_daily_rs}
+    # Construir lista diaria unificada
+    all_days = sorted(set(list(inc_daily.keys()) + list(exp_daily.keys())))
+    daily = []
+    for d in all_days:
+        di = inc_daily.get(d, 0)
+        de = exp_daily.get(d, 0)
+        daily.append({"date": d, "income": di, "expense": de, "net": di - de})
+
+    # Movimientos del mes con cuenta bancaria (si existe)
+    mov_rs = await db.execute(
+        select(CashMovement)
+        .options(selectinload(CashMovement.bank_account))
+        .where(*base_filters)
+        .order_by(CashMovement.date.desc(), CashMovement.id.desc())
+    )
+    movs = [
+        {
+            "id": m.id,
+            "date": m.date,
+            "type": m.type,
+            "reference": m.reference,
+            "description": m.description,
+            "amount": m.amount,
+            "bank_account": (
+                {
+                    "id": m.bank_account.id,
+                    "bank_name": m.bank_account.bank_name,
+                    "account_number": m.bank_account.account_number,
+                    "type": m.bank_account.type,
+                }
+                if m.bank_account
+                else None
+            ),
+        }
+        for m in mov_rs.scalars().all()
+    ]
+
+    payload = {
+        "month": month,
+        "summary": {"income": income, "expense": expense, "net": income - expense},
+        "daily": daily,
+        "movements": movs,
+    }
+    return DataResponse(data=payload, message="Flujo de caja mensual")
 
 

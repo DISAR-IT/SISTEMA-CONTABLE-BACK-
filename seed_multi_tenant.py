@@ -245,8 +245,7 @@ async def create_sample_data():
                         stock_quantity=50,
                         min_stock=10,
                         unit_measure="LIC",
-                        is_active=True,
-                        is_service=False
+                        is_active=True
                     ),
                     Product(
                         company_id=company.id,
@@ -264,8 +263,7 @@ async def create_sample_data():
                         stock_quantity=10,
                         min_stock=3,
                         unit_measure="UN",
-                        is_active=True,
-                        is_service=False
+                        is_active=True
                     ),
                     Product(
                         company_id=company.id,
@@ -283,8 +281,7 @@ async def create_sample_data():
                         stock_quantity=100,
                         min_stock=20,
                         unit_measure="UN",
-                        is_active=True,
-                        is_service=False
+                        is_active=True
                     )
                 ])
         
@@ -309,8 +306,7 @@ async def create_sample_data():
                     apply_ice=False,
                     apply_irbpnr=False,
                     tax_type=TaxType.NO_OBJECT,  # Consultoría no objeto de IVA
-                    is_active=True,
-                    requires_approval=False
+                    is_active=True
                 ),
                 Service(
                     company_id=company.id,
@@ -324,8 +320,7 @@ async def create_sample_data():
                     apply_ice=False,
                     apply_irbpnr=False,
                     tax_type=TaxType.ZERO,  # Desarrollo web con 0% de IVA
-                    is_active=True,
-                    requires_approval=True
+                    is_active=True
                 ),
                 Service(
                     company_id=company.id,
@@ -339,8 +334,7 @@ async def create_sample_data():
                     apply_ice=False,
                     apply_irbpnr=False,
                     tax_type=TaxType.EXEMPT,  # Mantenimiento exento de IVA
-                    is_active=True,
-                    requires_approval=False
+                    is_active=True
                 )
             ])
         
