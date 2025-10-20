@@ -4,7 +4,7 @@ from sqlalchemy import select, update, delete
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
-from app.models.product import Product, ProductCategory
+from app.models.product import Product, ProductCategory, ProductStockMovement, StockMovementType
 from app.models.ice_item import ICEItem
 from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch
 from app.schemas.common import PaginationParams
@@ -236,3 +236,46 @@ class ProductService:
         await self.db.commit()
         
         return product
+
+    async def create_stock_movement(self, company_id: int, product_id: int, movement_type: StockMovementType, quantity: int, reference: Optional[str] = None, note: Optional[str] = None) -> Product:
+        """Crear movimiento de stock y ajustar inventario en una transacción."""
+        product = await self.get_product_by_id(product_id, company_id)
+        if not product:
+            raise NotFoundException("Producto no encontrado")
+
+        if quantity <= 0:
+            raise ConflictException("La cantidad debe ser mayor a 0")
+
+        delta = quantity if movement_type == StockMovementType.INPUT else -quantity
+        new_stock = product.stock_quantity + delta
+        if new_stock < 0:
+            raise ConflictException("No hay suficiente stock disponible")
+
+        movement = ProductStockMovement(
+            company_id=company_id,
+            product_id=product_id,
+            type=movement_type,
+            quantity=quantity,
+            reference=reference,
+            note=note,
+        )
+        self.db.add(movement)
+
+        await self.db.execute(
+            update(Product)
+            .where(Product.id == product_id, Product.company_id == company_id)
+            .values(stock_quantity=new_stock)
+        )
+
+        await self.db.commit()
+        await self.db.refresh(product)
+        return product
+
+    async def list_stock_movements(self, company_id: int, product_id: int) -> List[ProductStockMovement]:
+        """Listar movimientos de stock de un producto."""
+        result = await self.db.execute(
+            select(ProductStockMovement)
+            .where(ProductStockMovement.company_id == company_id, ProductStockMovement.product_id == product_id)
+            .order_by(ProductStockMovement.id.desc())
+        )
+        return result.scalars().all()

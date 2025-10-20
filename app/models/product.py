@@ -67,6 +67,7 @@ class Product(Base):
     category = relationship("ProductCategory", back_populates="products")
     ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="product")
+    stock_movements = relationship("ProductStockMovement", back_populates="product")
     
     def __repr__(self):
         return f"<Product(id={self.id}, code='{self.code}', name='{self.name}')>"
@@ -90,3 +91,24 @@ class Product(Base):
     def needs_restock(self) -> bool:
         """Verificar si necesita reabastecimiento"""
         return self.stock_quantity <= self.min_stock
+
+
+class StockMovementType(str, enum.Enum):
+    INPUT = "INPUT"   # Entrada de inventario
+    OUTPUT = "OUTPUT" # Salida de inventario
+
+
+class ProductStockMovement(Base):
+    __tablename__ = "product_stock_movements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    type = Column(Enum(StockMovementType), nullable=False)
+    quantity = Column(Integer, nullable=False)
+    reference = Column(String(100))  # Referencia opcional (p. ej., número de documento)
+    note = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    product = relationship("Product", back_populates="stock_movements")
+    company = relationship("Company", back_populates="product_stock_movements")

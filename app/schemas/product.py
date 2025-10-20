@@ -3,6 +3,20 @@ from typing import Optional, ForwardRef
 from decimal import Decimal
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.common import TaxType
+from typing import Literal
+
+class StockMovementBase(BaseModel):
+    type: Literal["INPUT", "OUTPUT"]
+    quantity: int = Field(..., gt=0)
+    reference: Optional[str] = Field(None, max_length=100)
+    note: Optional[str] = None
+    product_id: Optional[int] = None
+
+class StockMovementCreate(StockMovementBase):
+    product_id: int
+
+class StockMovementResponse(StockMovementBase, IDMixin, TimestampMixin):
+    product_id: int
 
 
 class ProductCategoryBase(BaseModel):

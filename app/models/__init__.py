@@ -6,7 +6,7 @@ from .user import User, UserRole
 from .client import Client, ClientType
 from .supplier import Supplier
 from .service import Service, ServiceCategory
-from .product import Product, ProductCategory
+from .product import Product, ProductCategory, ProductStockMovement, StockMovementType
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
 from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
@@ -32,6 +32,8 @@ __all__ = [
     "ServiceCategory",
     "Product",
     "ProductCategory",
+    "ProductStockMovement",
+    "StockMovementType",
     "Invoice",
     "InvoiceItem",
     "InvoiceStatus",

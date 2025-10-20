@@ -39,6 +39,7 @@ class Company(Base):
     clients = relationship("Client", back_populates="company")
     suppliers = relationship("Supplier", back_populates="company")
     products = relationship("Product", back_populates="company")
+    product_stock_movements = relationship("ProductStockMovement", back_populates="company")
     services = relationship("Service", back_populates="company")
     invoices = relationship("Invoice", back_populates="company")
     purchase_settlements = relationship("PurchaseSettlement", back_populates="company")
