@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor
+from app.api.deps import require_admin_or_vendedor, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -90,11 +90,12 @@ async def get_debit_notes(
     size: int = Query(10, ge=1, le=100),
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = DebitNoteService(db)
-    items, total = await service.get_list(current_user.company_id, pagination)
+    items, total = await service.get_list(company_id, pagination)
     pages = (total + size - 1) // size
     responses = [DebitNoteResponse.model_validate(debit_note_to_dict(dn)) for dn in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de notas de débito obtenida")
@@ -104,10 +105,11 @@ async def get_debit_notes(
 async def get_debit_note(
     debit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = DebitNoteService(db)
-    dn = await service.get_by_id(debit_note_id, current_user.company_id)
+    dn = await service.get_by_id(debit_note_id, company_id)
     if not dn:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nota de débito no encontrada")
     return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Nota de débito obtenida")
@@ -117,11 +119,12 @@ async def get_debit_note(
 async def create_debit_note(
     debit_note_data: DebitNoteCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        dn = await service.create(debit_note_data, current_user.company_id, current_user.id)
+        dn = await service.create(debit_note_data, company_id, current_user.id)
         return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Nota de débito creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -134,11 +137,12 @@ async def update_debit_note(
     debit_note_id: int,
     body: DebitNoteUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        dn = await service.update(debit_note_id, current_user.company_id, body)
+        dn = await service.update(debit_note_id, company_id, body)
         return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Nota de débito actualizada exitosamente")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -149,11 +153,12 @@ async def update_debit_note_status(
     debit_note_id: int,
     body: DebitNoteStatusUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        dn = await service.update_status(debit_note_id, current_user.company_id, body)
+        dn = await service.update_status(debit_note_id, company_id, body)
         return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Estado de nota de débito actualizado")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -163,11 +168,12 @@ async def update_debit_note_status(
 async def cancel_debit_note(
     debit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        dn = await service.cancel(debit_note_id, current_user.company_id)
+        dn = await service.cancel(debit_note_id, company_id)
         return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Nota de débito cancelada")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -177,11 +183,12 @@ async def cancel_debit_note(
 async def delete_debit_note(
     debit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        await service.delete(debit_note_id, current_user.company_id)
+        await service.delete(debit_note_id, company_id)
         return DataResponse(data=None, message="Nota de débito eliminada exitosamente")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

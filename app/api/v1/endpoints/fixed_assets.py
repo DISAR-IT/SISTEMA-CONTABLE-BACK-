@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_contador
+from app.api.deps import require_admin_or_contador, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse
@@ -15,26 +15,26 @@ router = APIRouter()
 
 
 @router.post("/assets", response_model=DataResponse[FixedAssetResponse])
-async def create_asset(body: FixedAssetCreate, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def create_asset(body: FixedAssetCreate, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     service = FixedAssetsService(db)
-    asset = await service.create_asset(current_user.company_id, body)
+    asset = await service.create_asset(company_id, body)
     return DataResponse(data=asset, message="Activo fijo creado")
 
 
 @router.get("/assets", response_model=ListResponse[FixedAssetResponse])
-async def list_assets(current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def list_assets(current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     service = FixedAssetsService(db)
-    items = await service.list_assets(current_user.company_id)
+    items = await service.list_assets(company_id)
     return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Activos fijos")
 
 
 @router.post("/assets/{asset_id}/depreciate", response_model=DataResponse[dict])
-async def depreciate_asset(asset_id: int, period: str, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def depreciate_asset(asset_id: int, period: str, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     # period en formato YYYY-MM-01 (tomamos el día 01)
     from datetime import datetime
     period_date = datetime.strptime(period, "%Y-%m-%d").date()
     integ = AccountingIntegrationService(db)
-    j = await integ.create_journal_from_depreciation(asset_id, current_user.company_id, current_user.id, period_date=period_date)
+    j = await integ.create_journal_from_depreciation(asset_id, company_id, current_user.id, period_date=period_date)
     return DataResponse(data={"journal_id": j.id}, message="Depreciación contabilizada")
 
 

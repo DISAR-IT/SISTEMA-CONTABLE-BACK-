@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
-from app.api.deps import get_db, require_admin_or_vendedor
+from app.api.deps import get_db, require_admin_or_vendedor, get_company_context
 from app.models.user import User
 from app.schemas.establishment import EstablishmentCreate, EstablishmentUpdate, EstablishmentResponse
 from app.schemas.common import ListResponse, DataResponse, PaginationParams
@@ -15,11 +15,12 @@ async def list_establishments(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size)
     service = EstablishmentService(db)
-    items, total = await service.get_list(current_user.company_id, pagination)
+    items, total = await service.get_list(company_id, pagination)
     pages = (total + size - 1) // size
     return ListResponse(
         data=[EstablishmentResponse.model_validate(x) for x in items],
@@ -35,10 +36,11 @@ async def list_establishments(
 async def get_establishment(
     establishment_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = EstablishmentService(db)
-    item = await service.get_by_id(establishment_id, current_user.company_id)
+    item = await service.get_by_id(establishment_id, company_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Establecimiento no encontrado")
     return DataResponse(data=EstablishmentResponse.model_validate(item), message="Establecimiento obtenido")
@@ -48,10 +50,11 @@ async def get_establishment(
 async def create_establishment(
     payload: EstablishmentCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = EstablishmentService(db)
-    item = await service.create(current_user.company_id, payload.model_dump(exclude_unset=True))
+    item = await service.create(company_id, payload.model_dump(exclude_unset=True))
     return DataResponse(data=EstablishmentResponse.model_validate(item), message="Establecimiento creado")
 
 
@@ -60,10 +63,11 @@ async def update_establishment(
     establishment_id: int,
     payload: EstablishmentUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = EstablishmentService(db)
-    item = await service.update(establishment_id, current_user.company_id, payload.model_dump(exclude_unset=True))
+    item = await service.update(establishment_id, company_id, payload.model_dump(exclude_unset=True))
     return DataResponse(data=EstablishmentResponse.model_validate(item), message="Establecimiento actualizado")
 
 
@@ -71,8 +75,9 @@ async def update_establishment(
 async def delete_establishment(
     establishment_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = EstablishmentService(db)
-    await service.delete(establishment_id, current_user.company_id)
+    await service.delete(establishment_id, company_id)
     return DataResponse(data=None, message="Establecimiento eliminado")

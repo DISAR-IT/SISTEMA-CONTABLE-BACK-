@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.invoice import (
@@ -107,6 +107,7 @@ async def get_invoices(
     is_paid: Optional[bool] = Query(None, description="Si está pagada"),
     is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de facturas de la empresa del usuario"""
@@ -122,7 +123,7 @@ async def get_invoices(
     )
     
     invoice_service = InvoiceService(db)
-    invoices, total = await invoice_service.get_invoices(current_user.company_id, pagination, search_params)
+    invoices, total = await invoice_service.get_invoices(company_id, pagination, search_params)
     
     pages = (total + size - 1) // size
     
@@ -143,11 +144,12 @@ async def get_invoices(
 async def get_invoice(
     invoice_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener factura por ID de la empresa del usuario"""
     invoice_service = InvoiceService(db)
-    invoice = await invoice_service.get_invoice_by_id(invoice_id, current_user.company_id)
+    invoice = await invoice_service.get_invoice_by_id(invoice_id, company_id)
     
     if not invoice:
         raise HTTPException(
@@ -165,12 +167,13 @@ async def get_invoice(
 async def create_invoice(
     invoice_data: InvoiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nueva factura en la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.create_invoice(invoice_data, current_user.company_id, current_user.id)
+        invoice = await invoice_service.create_invoice(invoice_data, company_id, current_user.id)
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
@@ -193,12 +196,13 @@ async def update_invoice_authorization(
     invoice_id: int,
     body: InvoiceAuthorizationUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar solo el campo no_authorization de la factura"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.update_invoice_authorization(invoice_id, current_user.company_id, body)
+        invoice = await invoice_service.update_invoice_authorization(invoice_id, company_id, body)
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
             message="No de autorización actualizado exitosamente"
@@ -222,12 +226,13 @@ async def update_invoice(
     invoice_id: int,
     invoice_data: InvoiceUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar factura de la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.update_invoice(invoice_id, invoice_data, current_user.company_id)
+        invoice = await invoice_service.update_invoice(invoice_id, invoice_data, company_id)
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
@@ -250,12 +255,13 @@ async def update_invoice_status(
     invoice_id: int,
     status_data: InvoiceStatusUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar estado de la factura"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.update_invoice_status(invoice_id, status_data, current_user.company_id)
+        invoice = await invoice_service.update_invoice_status(invoice_id, status_data, company_id)
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
@@ -277,12 +283,13 @@ async def update_invoice_status(
 async def delete_invoice(
     invoice_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar factura permanentemente de la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        await invoice_service.delete_invoice(invoice_id, current_user.company_id)
+        await invoice_service.delete_invoice(invoice_id, company_id)
         
         return DataResponse(
             data=None,
@@ -304,12 +311,13 @@ async def delete_invoice(
 async def cancel_invoice(
     invoice_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Cancelar factura de la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.cancel_invoice(invoice_id, current_user.company_id)
+        invoice = await invoice_service.cancel_invoice(invoice_id, company_id)
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),
@@ -333,6 +341,7 @@ async def update_invoice_item(
     item_id: int,
     item_update: InvoiceItemUpdateRequest,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar item específico de una factura"""
@@ -340,7 +349,7 @@ async def update_invoice_item(
         # TODO: Implementar actualización de items individuales en el servicio
         # Por ahora, actualizar toda la factura
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.get_invoice_by_id(invoice_id, current_user.company_id)
+        invoice = await invoice_service.get_invoice_by_id(invoice_id, company_id)
         
         if not invoice:
             raise HTTPException(

@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, StockMovementCreate, StockMovementResponse
@@ -58,6 +58,7 @@ async def get_products(
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de productos de la empresa del usuario"""
@@ -65,7 +66,7 @@ async def get_products(
     search_params = ProductSearch(search=search) if search else None
     
     product_service = ProductService(db)
-    products, total = await product_service.get_products(current_user.company_id, pagination, search_params)
+    products, total = await product_service.get_products(company_id, pagination, search_params)
     
     pages = (total + size - 1) // size
     
@@ -86,11 +87,12 @@ async def get_products(
 async def get_product(
     product_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener producto por ID de la empresa del usuario"""
     product_service = ProductService(db)
-    product = await product_service.get_product_by_id(product_id, current_user.company_id)
+    product = await product_service.get_product_by_id(product_id, company_id)
     
     if not product:
         raise HTTPException(
@@ -108,12 +110,13 @@ async def get_product(
 async def create_product(
     product_data: ProductCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo producto en la empresa del usuario"""
     try:
         product_service = ProductService(db)
-        product = await product_service.create_product(product_data, current_user.company_id)
+        product = await product_service.create_product(product_data, company_id)
         
         return DataResponse(
             data=ProductResponse.model_validate(product_to_dict(product)),
@@ -143,11 +146,12 @@ async def update_product(
     product_id: int,
     product_data: ProductUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar producto de la empresa del usuario"""
     product_service = ProductService(db)
-    product = await product_service.update_product(product_id, product_data, current_user.company_id)
+    product = await product_service.update_product(product_id, product_data, company_id)
     
     return DataResponse(
         data=ProductResponse.model_validate(product_to_dict(product)),
@@ -159,11 +163,12 @@ async def update_product(
 async def delete_product(
     product_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar producto permanentemente de la empresa del usuario"""
     product_service = ProductService(db)
-    await product_service.delete_product(product_id, current_user.company_id)
+    await product_service.delete_product(product_id, company_id)
     
     return DataResponse(
         data=None,
@@ -175,11 +180,12 @@ async def delete_product(
 async def deactivate_product(
     product_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Desactivar producto de la empresa del usuario"""
     product_service = ProductService(db)
-    product = await product_service.deactivate_product(product_id, current_user.company_id)
+    product = await product_service.deactivate_product(product_id, company_id)
     
     return DataResponse(
         data=ProductResponse.model_validate(product_to_dict(product)),
@@ -191,11 +197,12 @@ async def deactivate_product(
 async def activate_product(
     product_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Activar producto de la empresa del usuario"""
     product_service = ProductService(db)
-    product = await product_service.activate_product(product_id, current_user.company_id)
+    product = await product_service.activate_product(product_id, company_id)
     
     return DataResponse(
         data=ProductResponse.model_validate(product_to_dict(product)),
@@ -213,11 +220,12 @@ async def update_product_stock(
     product_id: int,
     stock_data: StockUpdateRequest,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar stock de producto"""
     product_service = ProductService(db)
-    product = await product_service.update_stock(product_id, stock_data.quantity, current_user.company_id)
+    product = await product_service.update_stock(product_id, stock_data.quantity, company_id)
     
     return DataResponse(
         data=ProductResponse.model_validate(product_to_dict(product)),
@@ -230,6 +238,7 @@ async def create_stock_movement(
     product_id: int,
     body: StockMovementCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear movimiento de stock (INPUT/OUTPUT) y ajustar inventario automáticamente."""
@@ -238,7 +247,7 @@ async def create_stock_movement(
     try:
         service = ProductService(db)
         product = await service.create_stock_movement(
-            company_id=current_user.company_id,
+            company_id=company_id,
             product_id=product_id,
             movement_type=StockMovementType(body.type),
             quantity=body.quantity,
@@ -256,11 +265,12 @@ async def create_stock_movement(
 async def list_stock_movements(
     product_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Listar movimientos de stock de un producto."""
     service = ProductService(db)
-    movements = await service.list_stock_movements(current_user.company_id, product_id)
+    movements = await service.list_stock_movements(company_id, product_id)
     items = [
         StockMovementResponse.model_validate({
             "id": m.id,

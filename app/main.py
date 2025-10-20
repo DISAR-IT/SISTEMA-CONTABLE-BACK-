@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
@@ -33,6 +33,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Middleware de contexto de empresa y punto de emisión
+@app.middleware("http")
+async def verify_company_context(request: Request, call_next):
+    company_id = request.headers.get("X-Company-ID")
+    emission_point_id = request.headers.get("X-Emission-Point-ID")
+    # No forzamos siempre; algunos endpoints públicos no lo requieren.
+    if company_id is not None:
+        request.state.company_id = int(company_id) if company_id.isdigit() else company_id
+    if emission_point_id is not None:
+        request.state.emission_point_id = int(emission_point_id) if emission_point_id.isdigit() else emission_point_id
+    response = await call_next(request)
+    return response
 
 # Incluir rutas de la API
 app.include_router(api_router, prefix=settings.API_V1_STR)

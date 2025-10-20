@@ -31,6 +31,7 @@ class User(Base):
     
     # Relaciones
     company = relationship("Company", back_populates="users")
+    user_companies = relationship("UserCompany", back_populates="user", cascade="all, delete-orphan")
     invoices_created = relationship("Invoice", back_populates="created_by_user")
     purchase_settlements_created = relationship("PurchaseSettlement", back_populates="created_by_user")
     
@@ -48,3 +49,16 @@ class User(Base):
     @property
     def is_contador(self) -> bool:
         return self.role == UserRole.CONTADOR
+
+
+class UserCompany(Base):
+    __tablename__ = "user_companies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    # Rol opcional específico por empresa (si aplica políticas distintas por empresa)
+    role = Column(ENUM(UserRole, name="userrole"), nullable=True)
+
+    user = relationship("User", back_populates="user_companies")
+    company = relationship("Company", back_populates="user_companies")

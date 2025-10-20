@@ -36,6 +36,7 @@ class Company(Base):
     
     # Relaciones
     users = relationship("User", back_populates="company")
+    user_companies = relationship("UserCompany", back_populates="company", cascade="all, delete-orphan")
     clients = relationship("Client", back_populates="company")
     suppliers = relationship("Supplier", back_populates="company")
     products = relationship("Product", back_populates="company")
@@ -44,6 +45,7 @@ class Company(Base):
     invoices = relationship("Invoice", back_populates="company")
     purchase_settlements = relationship("PurchaseSettlement", back_populates="company")
     product_categories = relationship("ProductCategory", back_populates="company")
+    establishments = relationship("Establishment", back_populates="company")
     # Contabilidad
     accounts = relationship("Account", back_populates="company")
     journal_entries = relationship("JournalEntry", back_populates="company")

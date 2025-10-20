@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceResponse, ServiceSearch
@@ -25,6 +25,7 @@ async def get_services(
     apply_irbpnr: Optional[bool] = Query(None, description="Si aplica IRBPNR"),
     tax_type: Optional[str] = Query(None, description="Tipo de impuesto"),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de servicios de la empresa del usuario"""
@@ -40,7 +41,7 @@ async def get_services(
     )
     
     service_service = ServiceService(db)
-    services, total = await service_service.get_services(current_user.company_id, pagination, search_params)
+    services, total = await service_service.get_services(company_id, pagination, search_params)
     
     pages = (total + size - 1) // size
     
@@ -58,11 +59,12 @@ async def get_services(
 async def get_service(
     service_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener servicio por ID de la empresa del usuario"""
     service_service = ServiceService(db)
-    service = await service_service.get_service_by_id(service_id, current_user.company_id)
+    service = await service_service.get_service_by_id(service_id, company_id)
     
     if not service:
         raise HTTPException(
@@ -80,12 +82,13 @@ async def get_service(
 async def create_service(
     service_data: ServiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo servicio en la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.create_service(service_data, current_user.company_id)
+        service = await service_service.create_service(service_data, company_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),
@@ -110,12 +113,13 @@ async def update_service(
     service_id: int,
     service_data: ServiceUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar servicio de la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.update_service(service_id, service_data, current_user.company_id)
+        service = await service_service.update_service(service_id, service_data, company_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),
@@ -137,12 +141,13 @@ async def update_service(
 async def delete_service(
     service_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar servicio permanentemente de la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        await service_service.delete_service(service_id, current_user.company_id)
+        await service_service.delete_service(service_id, company_id)
         
         return DataResponse(
             data=None,
@@ -159,12 +164,13 @@ async def delete_service(
 async def deactivate_service(
     service_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Desactivar servicio de la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.deactivate_service(service_id, current_user.company_id)
+        service = await service_service.deactivate_service(service_id, company_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),
@@ -181,12 +187,13 @@ async def deactivate_service(
 async def activate_service(
     service_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Activar servicio de la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.activate_service(service_id, current_user.company_id)
+        service = await service_service.activate_service(service_id, company_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),

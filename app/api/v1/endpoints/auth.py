@@ -3,14 +3,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_auth_service
 from app.core.database import get_db
-from app.schemas.user import UserLogin, UserToken, UserCreate, UserResponse
+from app.schemas.user import UserLogin, UserToken, UserCreate, UserResponse, LoginExtendedResponse
 from app.schemas.common import DataResponse
 from app.services.auth_service import AuthService
 
 router = APIRouter()
 
 
-@router.post("/login", response_model=DataResponse[UserToken])
+@router.post("/login", response_model=DataResponse[LoginExtendedResponse])
 async def login(
     user_credentials: UserLogin,
     auth_service: AuthService = Depends(get_auth_service)

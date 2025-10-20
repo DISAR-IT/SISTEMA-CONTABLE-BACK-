@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.schemas.client import ClientCreate, ClientUpdate, ClientResponse, ClientSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -18,6 +18,7 @@ async def get_clients(
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de clientes de la empresa del usuario"""
@@ -25,7 +26,7 @@ async def get_clients(
     search_params = ClientSearch(search=search) if search else None
     
     client_service = ClientService(db)
-    clients, total = await client_service.get_clients(current_user.company_id, pagination, search_params)
+    clients, total = await client_service.get_clients(company_id, pagination, search_params)
     
     pages = (total + size - 1) // size
     
@@ -43,11 +44,12 @@ async def get_clients(
 async def get_client(
     client_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener cliente por ID de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.get_client_by_id(client_id, current_user.company_id)
+    client = await client_service.get_client_by_id(client_id, company_id)
     
     if not client:
         raise HTTPException(
@@ -65,11 +67,12 @@ async def get_client(
 async def create_client(
     client_data: ClientCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo cliente en la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.create_client(client_data, current_user.company_id)
+    client = await client_service.create_client(client_data, company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),
@@ -82,11 +85,12 @@ async def update_client(
     client_id: int,
     client_data: ClientUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Actualizar cliente de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.update_client(client_id, client_data, current_user.company_id)
+    client = await client_service.update_client(client_id, client_data, company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),
@@ -98,11 +102,12 @@ async def update_client(
 async def delete_client(
     client_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar cliente permanentemente de la empresa del usuario"""
     client_service = ClientService(db)
-    await client_service.delete_client(client_id, current_user.company_id)
+    await client_service.delete_client(client_id, company_id)
     
     return DataResponse(
         data=None,
@@ -114,11 +119,12 @@ async def delete_client(
 async def deactivate_client(
     client_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Desactivar cliente de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.deactivate_client(client_id, current_user.company_id)
+    client = await client_service.deactivate_client(client_id, company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),
@@ -130,11 +136,12 @@ async def deactivate_client(
 async def activate_client(
     client_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Activar cliente de la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.activate_client(client_id, current_user.company_id)
+    client = await client_service.activate_client(client_id, company_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),

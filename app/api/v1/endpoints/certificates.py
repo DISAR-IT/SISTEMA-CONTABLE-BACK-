@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_current_active_user, require_admin
+from app.api.deps import get_db, get_current_active_user, require_admin, get_company_context
 from app.models.user import User
 from app.services.certificate_service import upload_certificate, get_certificate_metadata, get_certificate_bytes_for_signing
 from app.services.company_config_service import CompanyConfigService
@@ -16,14 +16,15 @@ async def upload_p12(
     file: UploadFile = File(...),
     cert_password: str = Form(..., min_length=1),
     current_user: User = Depends(get_current_active_user),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     # db se inyecta por consistencia, aunque no se use aquí directamente
-    await upload_certificate(current_user.id, current_user.company_id, file)
+    await upload_certificate(current_user.id, company_id, file)
     # Cifrar y guardar contraseña en CompanyConfig.signature_path
     encrypted = encrypt_text(cert_password)
     service = CompanyConfigService(db)
-    await service.upsert(current_user.company_id, {"signature_path": encrypted})
+    await service.upsert(company_id, {"signature_path": encrypted})
     return {"message": "Certificado subido exitosamente."}
 
 
@@ -50,12 +51,13 @@ async def certificate_status(
 @router.get("/me")
 async def get_my_certificate_for_signing(
     current_user: User = Depends(get_current_active_user),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     # Recuperar bytes del certificado y la contraseña descifrada
     cert_bytes = get_certificate_bytes_for_signing(current_user.id)
     service = CompanyConfigService(db)
-    cfg = await service.get_by_company(current_user.company_id)
+    cfg = await service.get_by_company(company_id)
     if not cfg or not cfg.signature_path:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Credenciales de firma no configuradas")
     try:

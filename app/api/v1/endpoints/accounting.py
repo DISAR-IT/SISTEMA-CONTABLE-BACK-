@@ -4,7 +4,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
-from app.api.deps import require_admin_or_contador
+from app.api.deps import require_admin_or_contador, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -39,10 +39,11 @@ def account_to_dict(a: Account):
 async def list_accounts(
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = AccountingService(db)
-    items = await service.list_accounts(current_user.company_id, search)
+    items = await service.list_accounts(company_id, search)
     responses = [AccountResponse.model_validate(account_to_dict(a)) for a in items]
     return ListResponse(data=responses, total=len(responses), page=1, size=len(responses) or 1, pages=1, message="Lista de cuentas")
 
@@ -51,11 +52,12 @@ async def list_accounts(
 async def create_account(
     body: AccountCreate,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        created = await service.create_account(current_user.company_id, body)
+        created = await service.create_account(company_id, body)
         return DataResponse(data=AccountResponse.model_validate(account_to_dict(created)), message="Cuenta creada")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -68,11 +70,12 @@ async def update_account(
     account_id: int,
     body: AccountUpdate,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        updated = await service.update_account(account_id, current_user.company_id, body)
+        updated = await service.update_account(account_id, company_id, body)
         return DataResponse(data=AccountResponse.model_validate(account_to_dict(updated)), message="Cuenta actualizada")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -84,11 +87,12 @@ async def update_account(
 async def delete_account(
     account_id: int,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        await service.delete_account(account_id, current_user.company_id)
+        await service.delete_account(account_id, company_id)
         return DataResponse(data=None, message="Cuenta eliminada")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -125,10 +129,11 @@ async def list_journals(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = AccountingService(db)
-    items, total = await service.list_journals(current_user.company_id, page, size)
+    items, total = await service.list_journals(company_id, page, size)
     pages = (total + size - 1) // size
     responses = [JournalEntryResponse.model_validate(journal_to_dict(j)) for j in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de asientos")
@@ -138,11 +143,12 @@ async def list_journals(
 async def create_journal(
     body: JournalEntryCreate,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        created = await service.create_journal(current_user.company_id, current_user.id, body)
+        created = await service.create_journal(company_id, current_user.id, body)
         return DataResponse(data=JournalEntryResponse.model_validate(journal_to_dict(created)), message="Asiento creado")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -155,11 +161,12 @@ async def update_journal(
     journal_id: int,
     body: JournalEntryUpdate,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        updated = await service.update_journal(journal_id, current_user.company_id, body)
+        updated = await service.update_journal(journal_id, company_id, body)
         return DataResponse(data=JournalEntryResponse.model_validate(journal_to_dict(updated)), message="Asiento actualizado")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -171,11 +178,12 @@ async def update_journal(
 async def delete_journal(
     journal_id: int,
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        await service.delete_journal(journal_id, current_user.company_id)
+        await service.delete_journal(journal_id, company_id)
         return DataResponse(data=None, message="Asiento eliminado")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -197,6 +205,7 @@ async def trial_balance(
     date_from: Optional[date] = Query(None),
     date_to: Optional[date] = Query(None),
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     # SQL-level aggregation example
@@ -212,7 +221,7 @@ async def trial_balance(
         .select_from(JournalLine)
         .join(Account, Account.id == JournalLine.account_id)
         .join(JournalEntry, JournalEntry.id == JournalLine.journal_id)
-        .where(JournalEntry.company_id == current_user.company_id)
+        .where(JournalEntry.company_id == company_id)
         .group_by(Account.id, Account.code, Account.name)
         .order_by(Account.code)
     )

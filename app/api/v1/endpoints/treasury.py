@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 from datetime import date
 
-from app.api.deps import require_admin_or_contador
+from app.api.deps import require_admin_or_contador, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse
@@ -20,24 +20,24 @@ router = APIRouter()
 
 
 @router.post("/bank_accounts", response_model=DataResponse[BankAccountResponse])
-async def create_bank_account(body: BankAccountCreate, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def create_bank_account(body: BankAccountCreate, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     service = TreasuryService(db)
-    acct = await service.create_bank_account(current_user.company_id, body)
+    acct = await service.create_bank_account(company_id, body)
     return DataResponse(data=acct, message="Cuenta bancaria creada")
 
 
 @router.get("/bank_accounts", response_model=ListResponse[BankAccountResponse])
-async def list_bank_accounts(current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def list_bank_accounts(current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     service = TreasuryService(db)
-    items = await service.list_bank_accounts(current_user.company_id)
+    items = await service.list_bank_accounts(company_id)
     return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Cuentas bancarias")
 
 
 @router.post("/cash_movements", response_model=DataResponse[CashMovementResponse])
-async def create_cash_movement(body: CashMovementCreate, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def create_cash_movement(body: CashMovementCreate, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     service = TreasuryService(db)
     movement = await service.register_cash_movement(
-        current_user.company_id,
+        company_id,
         bank_account_id=body.bank_account_id,
         movement_type=CashMovementType(body.type),
         amount=body.amount,
@@ -54,16 +54,17 @@ async def list_cash_movements(
     size: int = Query(10, ge=1, le=100),
     movement_type: Optional[CashMovementType] = Query(None, alias="type"),
     current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = TreasuryService(db)
-    items, total = await service.list_cash_movements(current_user.company_id, page, size, movement_type)
+    items, total = await service.list_cash_movements(company_id, page, size, movement_type)
     pages = (total + size - 1) // size
     return ListResponse(data=items, total=total, page=page, size=size, pages=pages, message="Movimientos de caja")
 
 
 @router.get("/reports/cashflow", response_model=DataResponse[dict])
-async def cashflow_report(month: str, current_user: User = Depends(require_admin_or_contador), db: AsyncSession = Depends(get_db)):
+async def cashflow_report(month: str, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
     """Reporte mensual de flujo de caja: resumen, agregaciones diarias y movimientos con cuenta bancaria opcional.
     - month: YYYY-MM
     """
@@ -75,7 +76,7 @@ async def cashflow_report(month: str, current_user: User = Depends(require_admin
     end_date = date(year, mon, monthrange(year, mon)[1])
 
     base_filters = [
-        CashMovement.company_id == current_user.company_id,
+        CashMovement.company_id == company_id,
         CashMovement.date >= start_date,
         CashMovement.date <= end_date,
     ]

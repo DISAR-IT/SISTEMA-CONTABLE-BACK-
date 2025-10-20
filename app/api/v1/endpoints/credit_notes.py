@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor
+from app.api.deps import require_admin_or_vendedor, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -90,11 +90,12 @@ async def get_credit_notes(
     size: int = Query(10, ge=1, le=100),
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = CreditNoteService(db)
-    items, total = await service.get_list(current_user.company_id, pagination)
+    items, total = await service.get_list(company_id, pagination)
     pages = (total + size - 1) // size
     responses = [CreditNoteResponse.model_validate(credit_note_to_dict(cn)) for cn in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de notas de crédito obtenida")
@@ -104,10 +105,11 @@ async def get_credit_notes(
 async def get_credit_note(
     credit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = CreditNoteService(db)
-    cn = await service.get_by_id(credit_note_id, current_user.company_id)
+    cn = await service.get_by_id(credit_note_id, company_id)
     if not cn:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nota de crédito no encontrada")
     return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito obtenida")
@@ -117,11 +119,12 @@ async def get_credit_note(
 async def create_credit_note(
     credit_note_data: CreditNoteCreate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.create(credit_note_data, current_user.company_id, current_user.id)
+        cn = await service.create(credit_note_data, company_id, current_user.id)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -134,11 +137,12 @@ async def update_credit_note(
     credit_note_id: int,
     body: CreditNoteUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.update(credit_note_id, current_user.company_id, body)
+        cn = await service.update(credit_note_id, company_id, body)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito actualizada exitosamente")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -149,11 +153,12 @@ async def update_credit_note_status(
     credit_note_id: int,
     body: CreditNoteStatusUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.update_status(credit_note_id, current_user.company_id, body)
+        cn = await service.update_status(credit_note_id, company_id, body)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Estado de nota de crédito actualizado")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -163,11 +168,12 @@ async def update_credit_note_status(
 async def cancel_credit_note(
     credit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.cancel(credit_note_id, current_user.company_id)
+        cn = await service.cancel(credit_note_id, company_id)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito cancelada")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -177,11 +183,12 @@ async def cancel_credit_note(
 async def delete_credit_note(
     credit_note_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        await service.delete(credit_note_id, current_user.company_id)
+        await service.delete(credit_note_id, company_id)
         return DataResponse(data=None, message="Nota de crédito eliminada exitosamente")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

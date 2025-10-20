@@ -13,8 +13,19 @@ from app.core.security import (
 )
 from app.core.config import settings
 from app.core.exceptions import CredentialsException, NotFoundException
-from app.models.user import User
-from app.schemas.user import UserCreate, UserLogin, UserToken, TokenData
+from app.models.user import User, UserCompany
+from app.models.company import Company
+from app.models.establishment import Establishment
+from app.schemas.user import (
+    UserCreate,
+    UserLogin,
+    UserToken,
+    TokenData,
+    LoginExtendedResponse,
+    UserSummary,
+    CompanyLite,
+    EmissionPointLite,
+)
 from app.services.user_service import UserService
 
 
@@ -32,7 +43,7 @@ class AuthService:
             return None
         return user
     
-    async def login(self, user_credentials: UserLogin) -> UserToken:
+    async def login(self, user_credentials: UserLogin) -> LoginExtendedResponse:
         """Iniciar sesión y generar tokens"""
         user = await self.authenticate_user(user_credentials.email, user_credentials.password)
         if not user:
@@ -53,10 +64,66 @@ class AuthService:
             data={"sub": str(user.id), "email": user.email, "role": user.role.value, "company_id": user.company_id}
         )
         
-        return UserToken(
+        # Listar compañías del usuario (incluyendo la primaria user.company_id)
+        companies = []
+        # primaria
+        res = await self.db.execute(select(Company).where(Company.id == user.company_id))
+        primary_company = res.scalar_one_or_none()
+        if primary_company:
+            comp_est = await self.db.execute(select(Establishment).where(Establishment.company_id == primary_company.id))
+            ests = comp_est.scalars().all()
+            companies.append({
+                "id": primary_company.id,
+                "name": primary_company.name,
+                "emission_points": [
+                    {"id": e.id, "code": e.code, "name": e.info or e.address} for e in ests
+                ]
+            })
+
+        # adicionales por relación
+        res = await self.db.execute(select(UserCompany).where(UserCompany.user_id == user.id))
+        links = res.scalars().all()
+        for link in links:
+            if primary_company and link.company_id == primary_company.id:
+                continue
+            c_res = await self.db.execute(select(Company).where(Company.id == link.company_id))
+            comp = c_res.scalar_one_or_none()
+            if not comp:
+                continue
+            comp_est = await self.db.execute(select(Establishment).where(Establishment.company_id == comp.id))
+            ests = comp_est.scalars().all()
+            companies.append({
+                "id": comp.id,
+                "name": comp.name,
+                "emission_points": [
+                    {"id": e.id, "code": e.code, "name": e.info or e.address} for e in ests
+                ]
+            })
+
+        # Construir respuesta extendida tipada
+        user_summary = UserSummary(
+            id=user.id,
+            email=user.email,
+            username=user.username,
+            full_name=user.full_name,
+            role=user.role,
+            company_id=user.company_id,
+            is_active=user.is_active,
+            is_verified=user.is_verified,
+            last_login=user.last_login,
+        )
+
+        companies_typed: list[CompanyLite] = []
+        for c in companies:
+            eps = [EmissionPointLite(**ep) for ep in c.get("emission_points", [])]
+            companies_typed.append(CompanyLite(id=c["id"], name=c["name"], emission_points=eps))
+
+        return LoginExtendedResponse(
             access_token=access_token,
             refresh_token=refresh_token,
-            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            user=user_summary,
+            companies=companies_typed,
         )
     
     async def refresh_token(self, refresh_token: str) -> UserToken:

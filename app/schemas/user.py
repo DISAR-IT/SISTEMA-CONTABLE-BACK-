@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, validator
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from app.models.user import UserRole
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
@@ -59,3 +59,36 @@ class TokenData(BaseModel):
     company_id: Optional[int] = None
     email: Optional[str] = None
     role: Optional[UserRole] = None
+
+
+class EmissionPointLite(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class CompanyLite(BaseModel):
+    id: int
+    name: str
+    emission_points: List[EmissionPointLite]
+
+
+class UserSummary(BaseModel):
+    id: int
+    email: EmailStr
+    username: str
+    full_name: str
+    role: UserRole
+    company_id: int
+    is_active: bool
+    is_verified: bool
+    last_login: Optional[datetime] = None
+
+
+class LoginExtendedResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserSummary
+    companies: List[CompanyLite]
