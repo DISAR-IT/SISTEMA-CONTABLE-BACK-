@@ -80,8 +80,11 @@ class AccountingService:
         account = await self.get_account_by_id(account_id, company_id)
         if not account:
             raise NotFoundException("Cuenta no encontrada")
-        # Prevent deletion if has children or lines
-        if account.children:
+        # Prevent deletion if has children or lines (avoid async lazy-load of relationship)
+        children_count_res = await self.db.execute(
+            select(func.count()).select_from(Account).where(Account.parent_id == account.id)
+        )
+        if children_count_res.scalar_one() > 0:
             raise ConflictException("No se puede eliminar una cuenta con cuentas hijas")
         lines_count = await self.db.execute(
             select(func.count()).select_from(JournalLine).where(JournalLine.account_id == account.id)
