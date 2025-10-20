@@ -1,6 +1,7 @@
 from typing import Optional, List, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.payroll import Employee, Payroll, PayrollDetail, PayrollStatus
@@ -24,6 +25,27 @@ class PayrollService:
         return res.scalars().all()
 
     # Payroll
+    async def get_payroll_by_id(self, company_id: int, payroll_id: int) -> Optional[Payroll]:
+        res = await self.db.execute(
+            select(Payroll)
+            .options(selectinload(Payroll.details))
+            .where(Payroll.company_id == company_id, Payroll.id == payroll_id)
+        )
+        return res.scalar_one_or_none()
+
+    async def list_payrolls(self, company_id: int, page: int, size: int) -> Tuple[List[Payroll], int]:
+        base_q = (
+            select(Payroll)
+            .options(selectinload(Payroll.details))
+            .where(Payroll.company_id == company_id)
+            .order_by(Payroll.period.desc(), Payroll.id.desc())
+        )
+        count_q = select(func.count()).select_from(base_q.subquery())
+        total = (await self.db.execute(count_q)).scalar_one()
+        q = base_q.offset((page - 1) * size).limit(size)
+        res = await self.db.execute(q)
+        return res.scalars().all(), total
+
     async def create_payroll(self, company_id: int, data: PayrollCreate) -> Payroll:
         payroll = Payroll(company_id=company_id, period=data.period, status=data.status)
         self.db.add(payroll)
@@ -52,7 +74,8 @@ class PayrollService:
         payroll.total_gross = total_gross
         payroll.total_net = total_net
         await self.db.commit()
-        await self.db.refresh(payroll)
-        return payroll
+        # Devolver con detalles eager-loaded para evitar lazy load en respuesta
+        loaded = await self.get_payroll_by_id(company_id, payroll.id)
+        return loaded if loaded else payroll
 
 
