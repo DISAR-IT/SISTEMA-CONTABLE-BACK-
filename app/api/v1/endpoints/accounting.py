@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional, List
+from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
@@ -193,8 +194,8 @@ async def validate_entry(
 
 @router.get("/reports/trial-balance", response_model=DataResponse[TrialBalanceResponse])
 async def trial_balance(
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
     current_user: User = Depends(require_admin_or_contador),
     db: AsyncSession = Depends(get_db)
 ):
