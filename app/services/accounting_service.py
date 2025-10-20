@@ -105,7 +105,12 @@ class AccountingService:
         return result.scalar_one_or_none()
 
     async def list_journals(self, company_id: int, page: int, size: int) -> Tuple[List[JournalEntry], int]:
-        base_q = select(JournalEntry).where(JournalEntry.company_id == company_id).order_by(JournalEntry.date.desc(), JournalEntry.id.desc())
+        base_q = (
+            select(JournalEntry)
+            .options(selectinload(JournalEntry.lines))
+            .where(JournalEntry.company_id == company_id)
+            .order_by(JournalEntry.date.desc(), JournalEntry.id.desc())
+        )
         count_q = select(func.count()).select_from(base_q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = base_q.offset((page - 1) * size).limit(size)
