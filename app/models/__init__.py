@@ -18,6 +18,7 @@ from .accounting import Account, JournalEntry, JournalLine, Tax, Retention
 from .treasury import BankAccount, CashMovement
 from .payroll import Employee, Payroll, PayrollDetail
 from .fixed_assets import FixedAsset
+from .sales_note import SalesNote, SalesNoteItem, SalesNoteStatus
 
 __all__ = [
     "TaxType",
@@ -59,4 +60,7 @@ __all__ = [
     ,"Payroll"
     ,"PayrollDetail"
     ,"FixedAsset"
+    ,"SalesNote"
+    ,"SalesNoteItem"
+    ,"SalesNoteStatus"
 ]
