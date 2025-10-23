@@ -23,6 +23,7 @@ def debit_note_to_dict(dn):
         "type_emission_invoice": getattr(dn, "type_emission_invoice", None),
         "payment_method": getattr(dn, "payment_method", None),
         "client_id": dn.client_id,
+        "client_name": (getattr(dn.client, "full_name", None) or getattr(dn.client, "business_name", None)) if getattr(dn, "client", None) else None,
         "establishment_id": dn.establishment_id,
         "created_by_user_id": dn.created_by_user_id,
         "issue_date": dn.issue_date,

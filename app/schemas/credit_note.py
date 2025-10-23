@@ -132,6 +132,7 @@ class CreditNoteResponse(CreditNoteBase, IDMixin, TimestampMixin, BaseSchema):
     status: InvoiceStatus
     access_code: Optional[str] = None
     items: List[CreditNoteItemResponse] = []
+    client_name: Optional[str] = None
 
     class Config:
         from_attributes = True

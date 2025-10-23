@@ -22,6 +22,7 @@ def settlement_to_dict(settlement):
         "company_id": settlement.company_id,
         "invoice_number": settlement.invoice_number,
         "supplier_id": settlement.supplier_id,
+        "supplier_name": (getattr(settlement.supplier, "full_name", None) or getattr(settlement.supplier, "business_name", None)) if getattr(settlement, "supplier", None) else None,
         "establishment_id": settlement.establishment_id,
         "created_by_user_id": settlement.created_by_user_id,
         "issue_date": settlement.issue_date,

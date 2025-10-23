@@ -22,6 +22,7 @@ def credit_note_to_dict(cn):
         "invoice_number": cn.invoice_number,
         "type_emission_invoice": getattr(cn, "type_emission_invoice", None),
         "client_id": cn.client_id,
+        "client_name": (getattr(cn.client, "full_name", None) or getattr(cn.client, "business_name", None)) if getattr(cn, "client", None) else None,
         "establishment_id": cn.establishment_id,
         "created_by_user_id": cn.created_by_user_id,
         "issue_date": cn.issue_date,

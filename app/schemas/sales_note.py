@@ -58,6 +58,7 @@ class SalesNoteStatusUpdate(BaseModel):
 
 class SalesNoteResponse(SalesNoteBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
+    client_name: Optional[str] = None
     items: List[SalesNoteItemResponse] = Field(default_factory=list)
 
 

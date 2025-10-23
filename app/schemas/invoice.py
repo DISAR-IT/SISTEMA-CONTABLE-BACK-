@@ -150,6 +150,7 @@ class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     created_by_user_id: int
     status: InvoiceStatus
     access_code: Optional[str] = None
+    client_name: Optional[str] = None
     items: List[InvoiceItemResponse] = []
     
     # Información del cliente

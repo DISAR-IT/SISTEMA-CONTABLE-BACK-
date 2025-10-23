@@ -20,6 +20,7 @@ def sales_note_to_dict(sn):
         "id": sn.id,
         "company_id": sn.company_id,
         "client_id": sn.client_id,
+        "client_name": (getattr(sn.client, "full_name", None) or getattr(sn.client, "business_name", None)) if getattr(sn, "client", None) else None,
         "establishment_id": sn.establishment_id,
         "emission_date": sn.emission_date,
         "subtotal": sn.subtotal,

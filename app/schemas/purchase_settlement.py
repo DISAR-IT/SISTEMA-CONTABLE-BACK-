@@ -135,6 +135,7 @@ class PurchaseSettlementResponse(PurchaseSettlementBase):
     access_code: Optional[str] = None
     items: List[PurchaseSettlementItemResponse] = []
     
+    supplier_name: Optional[str] = None
     supplier: Optional[dict] = None
     created_by_user: Optional[dict] = None
 
