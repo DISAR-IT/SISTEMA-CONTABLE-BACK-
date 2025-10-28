@@ -17,6 +17,8 @@ from app.schemas.purchase_settlement import (
     PurchaseSettlementStatusUpdate, PurchaseSettlementAuthorizationUpdate
 )
 from app.schemas.common import PaginationParams
+from app.services.payables_service import PayablesService
+from app.schemas.payables import AccountPayableCreate
 
 
 class PurchaseSettlementService:
@@ -172,6 +174,20 @@ class PurchaseSettlementService:
         
         await self.db.commit()
         created = await self.get_by_id(settlement.id, company_id)
+
+        # Crear CxP automáticamente
+        try:
+            pay_service = PayablesService(self.db)
+            await pay_service.create(company_id, AccountPayableCreate(
+                supplier_id=settlement.supplier_id,
+                purchase_settlement_id=settlement.id,
+                date_issue=settlement.issue_date,
+                date_due=settlement.due_date,
+                total_amount=settlement.total_amount,
+                balance=settlement.total_amount,
+            ))
+        except Exception as e:
+            print(f"[WARN] Error creando CxP para liquidación {settlement.id}: {e}")
         return created
     
     async def update(self, settlement_id: int, data: PurchaseSettlementUpdate, company_id: int) -> PurchaseSettlement:

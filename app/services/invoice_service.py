@@ -15,6 +15,8 @@ from app.models.establishment import Establishment
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
 from app.schemas.common import PaginationParams
 from app.services.accounting_integration import AccountingIntegrationService
+from app.services.receivables_service import ReceivablesService
+from app.schemas.receivables import AccountReceivableCreate
 
 
 class InvoiceService:
@@ -203,6 +205,21 @@ class InvoiceService:
         except Exception as e:
             # No bloquear la creación de factura si falla contabilidad; se puede reintentar
             print(f"[WARN] Error generando asiento contable para factura {invoice.id}: {e}")
+
+        # Crear CxC automáticamente
+        try:
+            rec_service = ReceivablesService(self.db)
+            await rec_service.create(company_id, AccountReceivableCreate(
+                client_id=invoice.client_id,
+                invoice_id=invoice.id,
+                sales_note_id=None,
+                date_issue=invoice.issue_date,
+                date_due=invoice.due_date,
+                total_amount=invoice.total_amount,
+                balance=invoice.total_amount,
+            ))
+        except Exception as e:
+            print(f"[WARN] Error creando CxC para factura {invoice.id}: {e}")
 
         # Obtener la factura creada con sus relaciones
         created_invoice = await self.get_invoice_by_id(invoice.id, company_id)

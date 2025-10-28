@@ -1,0 +1,168 @@
+from typing import Optional, List, Tuple
+from decimal import Decimal
+from datetime import date
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update, func
+
+from app.core.exceptions import NotFoundException, ConflictException
+from app.models import (
+    AccountReceivable, AccountReceivablePayment, AccountsReceivableStatus,
+    Client, Invoice, SalesNote, JournalEntry, JournalLine, JournalOrigin,
+    BankAccount, CashMovement, CashMovementType, Account
+)
+from app.schemas.receivables import (
+    AccountReceivableCreate, AccountReceivableUpdate,
+    AccountReceivablePaymentCreate
+)
+
+
+class ReceivablesService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def get_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
+        res = await self.db.execute(
+            select(AccountReceivable).where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
+        )
+        return res.scalar_one_or_none()
+
+    async def list(self, company_id: int, client_id: Optional[int] = None, status: Optional[AccountsReceivableStatus] = None, page: int = 1, size: int = 10) -> Tuple[List[AccountReceivable], int]:
+        q = select(AccountReceivable).where(AccountReceivable.company_id == company_id).order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+        if client_id:
+            q = q.where(AccountReceivable.client_id == client_id)
+        if status:
+            q = q.where(AccountReceivable.status == status)
+        count_q = select(func.count()).select_from(q.subquery())
+        total = (await self.db.execute(count_q)).scalar_one()
+        q = q.offset((page - 1) * size).limit(size)
+        res = await self.db.execute(q)
+        return res.scalars().all(), total
+
+    async def create(self, company_id: int, data: AccountReceivableCreate) -> AccountReceivable:
+        # Validate client and optional links
+        client = await self.db.scalar(select(Client).where(Client.id == data.client_id, Client.company_id == company_id))
+        if not client:
+            raise NotFoundException("Cliente no encontrado")
+        if data.invoice_id:
+            inv = await self.db.scalar(select(Invoice).where(Invoice.id == data.invoice_id, Invoice.company_id == company_id))
+            if not inv:
+                raise NotFoundException("Factura no encontrada")
+        if data.sales_note_id:
+            sn = await self.db.scalar(select(SalesNote).where(SalesNote.id == data.sales_note_id, SalesNote.company_id == company_id))
+            if not sn:
+                raise NotFoundException("Nota de venta no encontrada")
+
+        receivable = AccountReceivable(
+            company_id=company_id,
+            client_id=data.client_id,
+            invoice_id=data.invoice_id,
+            sales_note_id=data.sales_note_id,
+            date_issue=data.date_issue,
+            date_due=data.date_due,
+            total_amount=data.total_amount,
+            balance=data.balance,
+            status=data.status or AccountsReceivableStatus.PENDING,
+            currency=data.currency or "USD",
+        )
+        self.db.add(receivable)
+        await self.db.commit()
+        await self.db.refresh(receivable)
+        return receivable
+
+    async def update(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
+        rec = await self.get_by_id(receivable_id, company_id)
+        if not rec:
+            raise NotFoundException("Cuenta por cobrar no encontrada")
+        values = data.model_dump(exclude_unset=True)
+        if values:
+            await self.db.execute(update(AccountReceivable).where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id).values(**values))
+            await self.db.commit()
+            await self.db.refresh(rec)
+        return rec
+
+    async def _get_required_accounts(self, company_id: int) -> dict:
+        codes_needed = {
+            "bank_cash": "1.1.01.01",  # Caja/Bancos
+            "clients": "1.1.02.01",     # Cuentas por cobrar a clientes
+        }
+        result = {}
+        for key, code in codes_needed.items():
+            row = await self.db.execute(select(Account).where(Account.company_id == company_id, Account.code == code))
+            acc = row.scalar_one_or_none()
+            if not acc:
+                raise NotFoundException(f"Cuenta requerida no encontrada: {code}")
+            result[key] = acc.id
+        return result
+
+    async def register_payment(self, company_id: int, user_id: int, data: AccountReceivablePaymentCreate) -> AccountReceivable:
+        rec = await self.get_by_id(data.accounts_receivable_id, company_id)
+        if not rec:
+            raise NotFoundException("Cuenta por cobrar no encontrada")
+        if rec.status == AccountsReceivableStatus.PAID:
+            raise ConflictException("La cuenta ya está pagada")
+        if Decimal(str(data.amount)) <= 0:
+            raise ConflictException("El monto debe ser mayor a 0")
+        if Decimal(str(data.amount)) > Decimal(str(rec.balance)):
+            raise ConflictException("El monto excede el saldo")
+
+        # Registrar movimiento de caja/banco si corresponde
+        cash_movement_id = None
+        if data.bank_account_id:
+            bank = await self.db.scalar(select(BankAccount).where(BankAccount.id == data.bank_account_id, BankAccount.company_id == company_id))
+            if not bank:
+                raise NotFoundException("Cuenta bancaria no encontrada")
+        
+        # Movimiento de ingreso
+        mov = CashMovement(
+            company_id=company_id,
+            bank_account_id=data.bank_account_id,
+            type=CashMovementType.INCOME,
+            reference=f"Cobro CxC #{rec.id}",
+            description=f"Cobro CxC cliente {rec.client_id}",
+            amount=data.amount,
+            date=data.date,
+        )
+        self.db.add(mov)
+        await self.db.flush()
+        cash_movement_id = mov.id
+
+        # Asiento: Dr Banco/Caja, Cr Clientes
+        accounts = await self._get_required_accounts(company_id)
+        journal = JournalEntry(
+            company_id=company_id,
+            date=data.date,
+            description=f"Cobro CxC #{rec.id}",
+            reference_id=rec.id,
+            origin=JournalOrigin.SALE,
+            total_debit=data.amount,
+            total_credit=data.amount,
+            created_by=user_id,
+        )
+        self.db.add(journal)
+        await self.db.flush()
+        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts["bank_cash"], description="Ingreso por cobro", debit=data.amount, credit=Decimal('0')))
+        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts["clients"], description="Disminución de clientes", debit=Decimal('0'), credit=data.amount))
+
+        # Registrar pago
+        pay = AccountReceivablePayment(
+            company_id=company_id,
+            accounts_receivable_id=rec.id,
+            date=data.date,
+            amount=data.amount,
+            payment_method=data.payment_method,
+            bank_account_id=data.bank_account_id,
+            cash_movement_id=cash_movement_id,
+            journal_id=journal.id,
+        )
+        self.db.add(pay)
+
+        # Actualizar saldo y estado
+        new_balance = Decimal(str(rec.balance)) - Decimal(str(data.amount))
+        rec.balance = new_balance
+        rec.status = AccountsReceivableStatus.PAID if new_balance == 0 else AccountsReceivableStatus.PARTIAL
+
+        await self.db.commit()
+        await self.db.refresh(rec)
+        return rec
+
+
