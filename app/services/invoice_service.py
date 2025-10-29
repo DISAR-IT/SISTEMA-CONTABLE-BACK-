@@ -23,6 +23,57 @@ class InvoiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
+    async def _get_next_invoice_number(self, company_id: int) -> str:
+        """Obtener el siguiente número secuencial basado en la última factura de la empresa."""
+        result = await self.db.execute(
+            select(Invoice)
+            .where(Invoice.company_id == company_id)
+            .order_by(Invoice.created_at.desc())
+            .limit(1)
+        )
+        last_invoice = result.scalar_one_or_none()
+        if not last_invoice or not getattr(last_invoice, "invoice_number", None):
+            return "1"
+        try:
+            return str(int(str(last_invoice.invoice_number)) + 1)
+        except Exception:
+            # Si el último número no es puramente numérico, reiniciar a 1
+            return "1"
+    
+    def _modulo11(self, digits: str) -> str:
+        """Calcula el dígito verificador según módulo 11 (patrón SRI)."""
+        weights = [2, 3, 4, 5, 6, 7]
+        total = 0
+        reversed_digits = list(map(int, reversed(digits)))
+        for i, num in enumerate(reversed_digits):
+            weight = weights[i % len(weights)]
+            total += num * weight
+        remainder = total % 11
+        if remainder == 0:
+            return '0'
+        elif remainder == 1:
+            return '1'
+        else:
+            return str(11 - remainder)
+    
+    def _generate_access_code(self, invoice: Invoice) -> str:
+        """Genera la clave de acceso siguiendo el patrón de emitir.py con datos del invoice."""
+        # Fecha DDMMYYYY
+        fecha = invoice.issue_date.strftime("%d%m%Y")
+        tipo_comprobante = "01"  # Factura
+        # Nota: siguiendo el patrón de emitir.py, usar identificación del cliente
+        ruc = (getattr(invoice.client, "identification", "") or "").zfill(13)
+        ambiente = "1"  # 1=Pruebas, 2=Producción
+        estab = str(invoice.establishment_id).zfill(3)
+        pto_emision = "001"
+        serie = estab + pto_emision
+        secuencial = str(invoice.invoice_number)[-9:].zfill(9)
+        tipo_emision = "1"
+        codigo_numerico = ''.join(secrets.choice('0123456789') for _ in range(8))
+        base = fecha + tipo_comprobante + ruc + ambiente + serie + secuencial + tipo_emision + codigo_numerico
+        dv = self._modulo11(base)
+        return base + dv
+    
     async def get_invoice_by_id(self, invoice_id: int, company_id: int) -> Optional[Invoice]:
         """Obtener factura por ID y empresa"""
         result = await self.db.execute(
@@ -110,10 +161,11 @@ class InvoiceService:
     
     async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int) -> Invoice:
         """Crear nueva factura"""
-        # Verificar número de factura único en la empresa
-        existing_invoice = await self.get_invoice_by_number(invoice_data.invoice_number, company_id)
-        if existing_invoice:
-            raise ConflictException("El número de factura ya está registrado en esta empresa")
+        # Verificar número de factura único si viene en la petición
+        if invoice_data.invoice_number:
+            existing_invoice = await self.get_invoice_by_number(invoice_data.invoice_number, company_id)
+            if existing_invoice:
+                raise ConflictException("El número de factura ya está registrado en esta empresa")
         
         # Verificar que el cliente pertenezca a la empresa
         client_result = await self.db.execute(
@@ -135,13 +187,15 @@ class InvoiceService:
             if not establishment:
                 raise NotFoundException("Establecimiento no encontrado para esta empresa")
 
+        # Determinar número de factura
+        invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id)
+
         # Crear factura
         invoice_dict = invoice_data.model_dump(exclude={'items'})
+        invoice_dict['invoice_number'] = invoice_number_to_use
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
-        # Generar access_code de 49 dígitos aleatorios
-        access_code = ''.join(secrets.choice('0123456789') for _ in range(49))
-        invoice_dict['access_code'] = access_code
+        # access_code se generará automáticamente cuando el estado pase a 'sent'
         
         # Convertir ice_amount a string si es necesario
         if 'ice_amount' in invoice_dict and invoice_dict['ice_amount'] is not None:
@@ -304,6 +358,15 @@ class InvoiceService:
             update_data['status'] = update_data['status'].value
         elif 'status' in update_data and isinstance(update_data['status'], str):
             update_data['status'] = update_data['status'].lower()
+        
+        # Si cambia a 'sent', generar access_code automáticamente siguiendo el patrón de emitir.py
+        if update_data.get('status') == InvoiceStatus.SENT.value:
+            try:
+                access_code = self._generate_access_code(invoice)
+                update_data['access_code'] = access_code
+            except Exception:
+                # No bloquear el cambio de estado si falla la generación; se puede intentar luego
+                pass
         if update_data:
             await self.db.execute(
                 update(Invoice)

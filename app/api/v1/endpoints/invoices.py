@@ -13,6 +13,16 @@ from app.models.invoice import InvoiceStatus
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.services.invoice_service import InvoiceService
+from app.services.xml_invoice_service import (
+    generar_clave_acceso_from_invoice_dict,
+    generar_xml_factura_desde_dict,
+    firmar_xml_bytes,
+)
+from app.services.certificate_service import get_certificate_bytes_for_signing
+from app.services.company_config_service import CompanyConfigService
+from app.services.crypto import decrypt_text
+from fastapi.responses import StreamingResponse
+import io
 
 router = APIRouter()
 
@@ -213,13 +223,82 @@ async def update_invoice_authorization(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e)
         )
-    except Exception as e:
-        # Log del error para debugging
-        print(f"Error al crear factura: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error interno del servidor al crear la factura"
-        )
+
+
+@router.get("/{invoice_id}/signed-xml")
+async def get_signed_invoice_xml(
+    invoice_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Generar y descargar el XML firmado (factura_firmada.xml) para un invoice."""
+    # 1) Cargar factura completa
+    invoice_service = InvoiceService(db)
+    invoice = await invoice_service.get_invoice_by_id(invoice_id, company_id)
+    if not invoice:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Factura no encontrada")
+
+    # 2) Preparar dict de datos como emitir.py
+    issue_date_str = invoice.issue_date.strftime("%d/%m/%Y")
+    data = {
+        "issue_date": issue_date_str,
+        "discount_amount": str(invoice.discount_amount or 0),
+        "subtotal_0": str(invoice.subtotal_0 or 0),
+        "total_amount": str(invoice.total_amount or 0),
+        "invoice_number": str(invoice.invoice_number),
+        "establishment_id": invoice.establishment_id,
+        "client": {
+            "identification": getattr(invoice.client, "identification", ""),
+            "full_name": getattr(invoice.client, "full_name", ""),
+            "email": getattr(invoice.client, "email", "")
+        },
+        "items": [
+            {
+                "description": it.description,
+                "quantity": str(it.quantity),
+                "unit_price": str(it.unit_price),
+                "discount_percentage": str(it.discount_percentage or 0),
+                "subtotal": str(it.subtotal or 0),
+                "iva_amount": str(it.iva_amount or 0),
+                "total_amount": str(it.total_amount or 0),
+            }
+            for it in (invoice.items or [])
+        ],
+        # Campos opcionales del emisor para infoTributaria
+        "issuer_name": None,
+        "issuer_ruc": None,
+        "issuer_address": None,
+        "establishment_address": None,
+    }
+
+    # 3) Determinar clave de acceso: usar la existente si ya está; si no, generar
+    clave_acceso = getattr(invoice, "access_code", None) or generar_clave_acceso_from_invoice_dict(data)
+
+    # 4) Generar XML en memoria
+    xml_bytes = generar_xml_factura_desde_dict(data, clave_acceso)
+
+    # 5) Cargar certificado y contraseña desde storage/configuración
+    cert_bytes = get_certificate_bytes_for_signing(current_user.id)
+    cfg_service = CompanyConfigService(db)
+    cfg = await cfg_service.get_by_company(company_id)
+    if not cfg or not cfg.signature_path:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Credenciales de firma no configuradas")
+    try:
+        password = decrypt_text(cfg.signature_path)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="No se pudo descifrar la contraseña")
+
+    # 6) Firmar y devolver
+    signed_bytes = firmar_xml_bytes(xml_bytes, cert_bytes, password)
+    filename = f"factura_firmada_{invoice.invoice_number}.xml"
+    return StreamingResponse(
+        io.BytesIO(signed_bytes),
+        media_type="application/xml",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\""
+        }
+    )
 
 
 @router.put("/{invoice_id}", response_model=DataResponse[InvoiceResponse])
