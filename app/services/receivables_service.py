@@ -94,6 +94,37 @@ class ReceivablesService:
             result[key] = acc.id
         return result
 
+    async def _resolve_accounts(self, company_id: int, *, debit_account_id: Optional[int], credit_account_id: Optional[int]) -> dict:
+        """Permite overrides de cuentas contables. Si se proveen ambas, no consulta defaults."""
+        if debit_account_id is None and credit_account_id is None:
+            return await self._get_required_accounts(company_id)
+
+        resolved: dict[str, int] = {}
+
+        if debit_account_id is not None:
+            acc = await self.db.scalar(select(Account).where(Account.id == debit_account_id, Account.company_id == company_id))
+            if not acc:
+                raise NotFoundException(f"Cuenta contable (debe) no encontrada: {debit_account_id}")
+            resolved["bank_cash"] = debit_account_id
+
+        if credit_account_id is not None:
+            acc = await self.db.scalar(select(Account).where(Account.id == credit_account_id, Account.company_id == company_id))
+            if not acc:
+                raise NotFoundException(f"Cuenta contable (haber) no encontrada: {credit_account_id}")
+            resolved["clients"] = credit_account_id
+
+        # Si ambas fueron provistas y válidas, no intentes cargar defaults
+        if "bank_cash" in resolved and "clients" in resolved:
+            return resolved
+
+        # Completar faltantes con defaults únicamente si hace falta
+        defaults = await self._get_required_accounts(company_id)
+        if "bank_cash" not in resolved:
+            resolved["bank_cash"] = defaults["bank_cash"]
+        if "clients" not in resolved:
+            resolved["clients"] = defaults["clients"]
+        return resolved
+
     async def register_payment(self, company_id: int, user_id: int, data: AccountReceivablePaymentCreate) -> AccountReceivable:
         rec = await self.get_by_id(data.accounts_receivable_id, company_id)
         if not rec:
@@ -127,7 +158,7 @@ class ReceivablesService:
         cash_movement_id = mov.id
 
         # Asiento: Dr Banco/Caja, Cr Clientes
-        accounts = await self._get_required_accounts(company_id)
+        accounts = await self._resolve_accounts(company_id, debit_account_id=data.debit_account_id, credit_account_id=data.credit_account_id)
         journal = JournalEntry(
             company_id=company_id,
             date=data.date,

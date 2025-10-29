@@ -41,6 +41,10 @@ class AccountReceivablePaymentBase(BaseModel):
     amount: Decimal = Field(..., gt=0)
     payment_method: Optional[PaymentMethod] = None
     bank_account_id: Optional[int] = None
+    # Overrides contables opcionales:
+    # Para CxC: Dr = banco/caja (debit_account_id), Cr = clientes (credit_account_id)
+    debit_account_id: Optional[int] = Field(None, description="Cuenta contable (debe)")
+    credit_account_id: Optional[int] = Field(None, description="Cuenta contable (haber)")
 
 
 class AccountReceivablePaymentCreate(AccountReceivablePaymentBase):
