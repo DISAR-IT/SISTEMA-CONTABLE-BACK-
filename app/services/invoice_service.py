@@ -359,11 +359,15 @@ class InvoiceService:
         elif 'status' in update_data and isinstance(update_data['status'], str):
             update_data['status'] = update_data['status'].lower()
         
-        # Si cambia a 'sent', generar access_code automáticamente siguiendo el patrón de emitir.py
+        # Si cambia a 'sent', generar access_code y promover a 'authorized' automáticamente
         if update_data.get('status') == InvoiceStatus.SENT.value:
             try:
-                access_code = self._generate_access_code(invoice)
-                update_data['access_code'] = access_code
+                # Generar access_code si no existe aún
+                if not getattr(invoice, 'access_code', None):
+                    access_code = self._generate_access_code(invoice)
+                    update_data['access_code'] = access_code
+                # Promover estado a authorized automáticamente al contar con access_code
+                update_data['status'] = InvoiceStatus.AUTHORIZED.value
             except Exception:
                 # No bloquear el cambio de estado si falla la generación; se puede intentar luego
                 pass
