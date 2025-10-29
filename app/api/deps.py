@@ -39,21 +39,73 @@ async def get_current_active_user(
 
 
 def require_role(required_role: UserRole):
-    """Decorador para requerir un rol específico"""
-    def role_checker(current_user: User = Depends(get_current_active_user)) -> User:
-        if current_user.role != required_role and current_user.role != UserRole.ADMIN:
+    """Requiere un rol clásico o, si el usuario tiene roles personalizados, el permiso de la ruta actual."""
+    async def role_checker(
+        request: Request,
+        db: AsyncSession = Depends(get_db),
+        current_user: User = Depends(get_current_active_user)
+    ) -> User:
+        # Rol clásico
+        if current_user.role == UserRole.ADMIN or current_user.role == required_role:
+            return current_user
+        # ¿Tiene roles personalizados?
+        res = await db.execute(select(UserRoleLink).where(UserRoleLink.user_id == current_user.id))
+        has_custom = res.first() is not None
+        if not has_custom:
             raise PermissionDeniedException(f"Se requiere rol {required_role.value}")
-        return current_user
+        # Verificación por permiso de ruta
+        route = request.scope.get("route")
+        if not route:
+            raise PermissionDeniedException(f"Se requiere rol {required_role.value}")
+        route_path = getattr(route, "path", None)
+        method = request.method.upper()
+        tag = None
+        try:
+            tag_list = getattr(route, "tags", []) or []
+            tag = tag_list[0] if tag_list else None
+        except Exception:
+            tag = None
+        code = ":".join(filter(None, [tag or "api", method, route_path]))
+        rbac = RBACService(db)
+        if await rbac.user_has_permission(user_id=current_user.id, permission_code=code):
+            return current_user
+        raise PermissionDeniedException(f"Se requiere rol {required_role.value}")
     return role_checker
 
 
 def require_roles(required_roles: list[UserRole]):
-    """Decorador para requerir uno de varios roles"""
-    def role_checker(current_user: User = Depends(get_current_active_user)) -> User:
-        if current_user.role not in required_roles and current_user.role != UserRole.ADMIN:
-            roles_str = ", ".join([role.value for role in required_roles])
+    """Permite si el usuario tiene uno de los roles clásicos o un permiso equivalente (vía roles personalizados)."""
+    async def role_checker(
+        request: Request,
+        db: AsyncSession = Depends(get_db),
+        current_user: User = Depends(get_current_active_user)
+    ) -> User:
+        # Roles clásicos
+        if current_user.role == UserRole.ADMIN or current_user.role in required_roles:
+            return current_user
+        # ¿Tiene roles personalizados?
+        res = await db.execute(select(UserRoleLink).where(UserRoleLink.user_id == current_user.id))
+        has_custom = res.first() is not None
+        roles_str = ", ".join([role.value for role in required_roles])
+        if not has_custom:
             raise PermissionDeniedException(f"Se requiere uno de los roles: {roles_str}")
-        return current_user
+        # Verificación por permiso de ruta
+        route = request.scope.get("route")
+        if not route:
+            raise PermissionDeniedException(f"Se requiere uno de los roles: {roles_str}")
+        route_path = getattr(route, "path", None)
+        method = request.method.upper()
+        tag = None
+        try:
+            tag_list = getattr(route, "tags", []) or []
+            tag = tag_list[0] if tag_list else None
+        except Exception:
+            tag = None
+        code = ":".join(filter(None, [tag or "api", method, route_path]))
+        rbac = RBACService(db)
+        if await rbac.user_has_permission(user_id=current_user.id, permission_code=code):
+            return current_user
+        raise PermissionDeniedException(f"Se requiere uno de los roles: {roles_str}")
     return role_checker
 
 
