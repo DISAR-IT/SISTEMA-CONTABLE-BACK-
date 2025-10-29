@@ -2,6 +2,7 @@
 from .common import TaxType
 from .company import Company
 from .user import User, UserRole
+from .rbac import Permission, Role, RolePermission, UserRoleLink
 
 from .client import Client, ClientType
 from .supplier import Supplier
@@ -27,6 +28,10 @@ __all__ = [
     "Company",
     "User",
     "UserRole",
+    "Permission",
+    "Role",
+    "RolePermission",
+    "UserRoleLink",
  
     "Client",
     "ClientType",

@@ -1,11 +1,13 @@
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from typing import List, Optional
 
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import engine, AsyncSessionLocal
 from app.core.database import Base
 from app.api.v1.api import api_router
+from app.services.rbac_service import RBACService
 
 
 @asynccontextmanager
@@ -14,6 +16,56 @@ async def lifespan(app: FastAPI):
     if settings.DEBUG:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+    # Sincronizar permisos desde rutas (idempotente) y semillas mínimas
+    async with AsyncSessionLocal() as session:
+        rbac = RBACService(session)
+        # Sync permisos
+        try:
+            created_or_updated = 0
+            for route in app.routes:
+                methods: List[str] = getattr(route, "methods", []) or []
+                path: Optional[str] = getattr(route, "path", None)
+                if not path or not methods:
+                    continue
+                if path.startswith("/api/v1/auth") or path in ("/", "/health"):
+                    continue
+                tag = None
+                try:
+                    tag_list = getattr(route, "tags", []) or []
+                    tag = tag_list[0] if tag_list else None
+                except Exception:
+                    tag = None
+                for method in methods:
+                    if method in {"HEAD", "OPTIONS"}:
+                        continue
+                    code = ":".join(filter(None, [tag or "api", method.upper(), path]))
+                    name_str = f"{(tag or 'api').capitalize()} {method.upper()} {path}"
+                    await rbac.upsert_permission(
+                        code=code,
+                        name=name_str,
+                        description=name_str,
+                        tag=tag,
+                        method=method,
+                        path=path,
+                        is_system=True,
+                    )
+                    created_or_updated += 1
+        except Exception:
+            # No bloquear el arranque por sync de permisos
+            pass
+        # Semillas de roles del sistema (globales)
+        try:
+            for code, name in (
+                ("ADMIN", "Administrador"),
+                ("CONTADOR", "Contador"),
+                ("VENDEDOR", "Vendedor"),
+                ("USUARIO", "Usuario"),
+            ):
+                exists = await rbac.get_role_by_code(company_id=None, code=code)
+                if not exists:
+                    await rbac.create_role(company_id=None, code=code, name=name, description=f"Rol del sistema {name}", is_system=True)
+        except Exception:
+            pass
     yield
 
 

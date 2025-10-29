@@ -8,6 +8,9 @@ from app.core.exceptions import CredentialsException, PermissionDeniedException
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 from app.services.user_service import UserService
+from app.services.rbac_service import RBACService
+from app.models.rbac import UserRoleLink
+from sqlalchemy import select
 
 # Esquema de autenticación
 security = HTTPBearer()
@@ -77,3 +80,68 @@ async def get_company_context(request: Request) -> int:
     if company_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Company context not provided")
     return int(company_id)
+
+
+async def get_rbac_service(db: AsyncSession = Depends(get_db)) -> RBACService:
+    return RBACService(db)
+
+
+async def permission_guard(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Guarda de permisos opcional y no intrusiva.
+    - No bloquea rutas públicas ni de autenticación.
+    - Si no hay Authorization, no hace nada.
+    - Si hay Authorization: obtiene usuario y aplica verificación solo si el usuario tiene roles personalizados.
+    """
+    # No aplicar guardia en rutas de autenticación ni públicas
+    path = request.url.path
+    if path.startswith("/api/v1/auth") or path in ("/", "/health"):
+        return
+
+    # Si no hay token, no aplicamos guardia (las rutas protegidas ya exigirán auth por sus dependencias)
+    auth_header = request.headers.get("Authorization")
+    if not auth_header:
+        return
+
+    # Intentar obtener usuario desde token
+    token = auth_header.replace("Bearer ", "").strip()
+    auth_service = AuthService(db)
+    try:
+        current_user = await auth_service.get_current_user(token)
+    except Exception:
+        # Si el token es inválido, dejamos que las dependencias específicas de cada endpoint fallen
+        return
+
+    # Admin siempre permitido
+    if current_user.role == UserRole.ADMIN:
+        return
+
+    # Verificar si el usuario tiene roles personalizados asignados
+    res = await db.execute(select(UserRoleLink).where(UserRoleLink.user_id == current_user.id))
+    has_custom_roles = res.first() is not None
+    if not has_custom_roles:
+        # Mantener compatibilidad con roles existentes si no hay roles personalizados
+        return
+
+    # Construir código de permiso basado en ruta
+    route = request.scope.get("route")
+    if not route:
+        return
+    methods = getattr(route, "methods", []) or []
+    route_path = getattr(route, "path", None)
+    if not methods or not route_path:
+        return
+    method = request.method.upper()
+    tag = None
+    try:
+        tag_list = getattr(route, "tags", []) or []
+        tag = tag_list[0] if tag_list else None
+    except Exception:
+        tag = None
+    code = ":".join(filter(None, [tag or "api", method, route_path]))
+    rbac = RBACService(db)
+    ok = await rbac.user_has_permission(user_id=current_user.id, permission_code=code)
+    if not ok:
+        raise PermissionDeniedException("Permiso insuficiente para acceder a este recurso")
