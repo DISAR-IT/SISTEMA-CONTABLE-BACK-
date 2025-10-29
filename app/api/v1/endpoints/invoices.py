@@ -21,8 +21,6 @@ from app.services.xml_invoice_service import (
 from app.services.certificate_service import get_certificate_bytes_for_signing
 from app.services.company_config_service import CompanyConfigService
 from app.services.crypto import decrypt_text
-from fastapi.responses import StreamingResponse
-import io
 
 router = APIRouter()
 
@@ -40,6 +38,7 @@ def invoice_to_dict(invoice):
         "issue_date": invoice.issue_date,
         "due_date": invoice.due_date,
         "payment_date": invoice.payment_date,
+        "access_code": getattr(invoice, "access_code", None),
         "no_authorization": getattr(invoice, "no_authorization", None),
         
         # Subtotales por tipo de impuesto
@@ -289,16 +288,10 @@ async def get_signed_invoice_xml(
     except Exception:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="No se pudo descifrar la contraseña")
 
-    # 6) Firmar y devolver
+    # 6) Firmar y devolver como JSON en campo data
     signed_bytes = firmar_xml_bytes(xml_bytes, cert_bytes, password)
-    filename = f"factura_firmada_{invoice.invoice_number}.xml"
-    return StreamingResponse(
-        io.BytesIO(signed_bytes),
-        media_type="application/xml",
-        headers={
-            "Content-Disposition": f"attachment; filename=\"{filename}\""
-        }
-    )
+    xml_text = signed_bytes.decode("utf-8")
+    return DataResponse(data=xml_text, message="XML firmado generado")
 
 
 @router.put("/{invoice_id}", response_model=DataResponse[InvoiceResponse])
