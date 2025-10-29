@@ -145,3 +145,43 @@ async def permission_guard(
     ok = await rbac.user_has_permission(user_id=current_user.id, permission_code=code)
     if not ok:
         raise PermissionDeniedException("Permiso insuficiente para acceder a este recurso")
+
+
+def require_roles_or_permission(required_roles: list[UserRole]):
+    """Permite acceso si:
+    - el usuario tiene uno de los roles requeridos (o es ADMIN), o
+    - el usuario tiene roles personalizados y cuenta con el permiso de la ruta actual.
+    """
+    async def checker(
+        request: Request,
+        db: AsyncSession = Depends(get_db),
+        current_user: User = Depends(get_current_active_user),
+    ) -> User:
+        # Rol clásico
+        if current_user.role == UserRole.ADMIN or current_user.role in required_roles:
+            return current_user
+        # ¿Tiene roles personalizados?
+        res = await db.execute(select(UserRoleLink).where(UserRoleLink.user_id == current_user.id))
+        has_custom = res.first() is not None
+        if not has_custom:
+            roles_str = ", ".join([role.value for role in required_roles])
+            raise PermissionDeniedException(f"Se requiere uno de los roles: {roles_str}")
+        # Construir permiso por ruta
+        route = request.scope.get("route")
+        if not route:
+            raise PermissionDeniedException("Permiso insuficiente para acceder a este recurso")
+        route_path = getattr(route, "path", None)
+        method = request.method.upper()
+        tag = None
+        try:
+            tag_list = getattr(route, "tags", []) or []
+            tag = tag_list[0] if tag_list else None
+        except Exception:
+            tag = None
+        code = ":".join(filter(None, [tag or "api", method, route_path]))
+        rbac = RBACService(db)
+        if await rbac.user_has_permission(user_id=current_user.id, permission_code=code):
+            return current_user
+        roles_str = ", ".join([role.value for role in required_roles])
+        raise PermissionDeniedException(f"Se requiere uno de los roles: {roles_str}")
+    return checker

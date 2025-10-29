@@ -49,3 +49,10 @@ class AssignRolesToUserRequest(BaseModel):
     role_ids: List[int] = Field(..., min_items=1)
 
 
+class RoleLite(BaseSchema):
+    id: int
+    code: str
+    name: str
+    company_id: Optional[int] = None
+    is_system: bool = False
+

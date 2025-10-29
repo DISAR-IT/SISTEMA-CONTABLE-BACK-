@@ -175,3 +175,20 @@ async def assign_roles_to_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
+@router.get("/users/{user_id}/roles", response_model=ListResponse[RoleResponse])
+async def list_user_roles(
+    user_id: int,
+    rbac: RBACService = Depends(get_rbac_service),
+    _: User = Depends(require_admin),
+):
+    roles = await rbac.list_roles_by_user(user_id=user_id)
+    total = len(roles)
+    return ListResponse(
+        data=[RoleResponse.from_orm(r) for r in roles],
+        total=total,
+        page=1,
+        size=total,
+        pages=1,
+        message="Roles del usuario obtenidos",
+    )
+

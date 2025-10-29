@@ -27,6 +27,7 @@ from app.schemas.user import (
     EmissionPointLite,
 )
 from app.services.user_service import UserService
+from app.services.rbac_service import RBACService
 
 
 class AuthService:
@@ -101,6 +102,9 @@ class AuthService:
             })
 
         # Construir respuesta extendida tipada
+        rbac = RBACService(self.db)
+        user_roles = await rbac.list_roles_by_user(user_id=user.id)
+        perm_codes = await rbac.get_user_permission_codes(user_id=user.id)
         user_summary = UserSummary(
             id=user.id,
             email=user.email,
@@ -111,6 +115,19 @@ class AuthService:
             is_active=user.is_active,
             is_verified=user.is_verified,
             last_login=user.last_login,
+            rbac_roles=[
+                # RoleLite.from_orm(...) no está importado directamente; UserSummary aceptará dicts por BaseModel
+                # Usamos los atributos necesarios para RoleLite
+                {
+                    "id": r.id,
+                    "code": r.code,
+                    "name": r.name,
+                    "company_id": r.company_id,
+                    "is_system": r.is_system,
+                }
+                for r in user_roles
+            ],
+            rbac_permission_codes=perm_codes,
         )
 
         companies_typed: list[CompanyLite] = []

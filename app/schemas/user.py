@@ -3,6 +3,7 @@ from typing import Optional, List
 from datetime import datetime
 from app.models.user import UserRole
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+from app.schemas.rbac import RoleLite
 
 
 class UserBase(BaseModel):
@@ -83,6 +84,8 @@ class UserSummary(BaseModel):
     is_active: bool
     is_verified: bool
     last_login: Optional[datetime] = None
+    rbac_roles: List[RoleLite] = []
+    rbac_permission_codes: List[str] = []
 
 
 class LoginExtendedResponse(BaseModel):

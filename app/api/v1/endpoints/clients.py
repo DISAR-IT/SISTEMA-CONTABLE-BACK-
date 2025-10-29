@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import get_current_active_user, get_db, get_company_context, require_roles_or_permission
 from app.core.database import get_db
 from app.schemas.client import ClientCreate, ClientUpdate, ClientResponse, ClientSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.services.client_service import ClientService
 
 router = APIRouter()
@@ -17,7 +17,7 @@ async def get_clients(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -43,7 +43,7 @@ async def get_clients(
 @router.get("/{client_id}", response_model=DataResponse[ClientResponse])
 async def get_client(
     client_id: int,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -66,7 +66,7 @@ async def get_client(
 @router.post("/", response_model=DataResponse[ClientResponse])
 async def create_client(
     client_data: ClientCreate,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -84,7 +84,7 @@ async def create_client(
 async def update_client(
     client_id: int,
     client_data: ClientUpdate,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -101,7 +101,7 @@ async def update_client(
 @router.delete("/{client_id}")
 async def delete_client(
     client_id: int,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -118,7 +118,7 @@ async def delete_client(
 @router.patch("/{client_id}/deactivate", response_model=DataResponse[ClientResponse])
 async def deactivate_client(
     client_id: int,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -135,7 +135,7 @@ async def deactivate_client(
 @router.patch("/{client_id}/activate", response_model=DataResponse[ClientResponse])
 async def activate_client(
     client_id: int,
-    current_user: User = Depends(require_admin_or_vendedor),
+    current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):

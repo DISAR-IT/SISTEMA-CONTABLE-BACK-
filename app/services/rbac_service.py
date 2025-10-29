@@ -190,6 +190,15 @@ class RBACService:
                 self.db.add(UserRoleLink(user_id=user_id, role_id=rid))
         await self.db.commit()
 
+    async def list_roles_by_user(self, *, user_id: int) -> List[Role]:
+        stmt = (
+            select(Role)
+            .join(UserRoleLink, UserRoleLink.role_id == Role.id)
+            .where(UserRoleLink.user_id == user_id)
+        )
+        res = await self.db.execute(stmt)
+        return res.scalars().all()
+
     async def get_user_permission_codes(self, *, user_id: int) -> List[str]:
         # Obtener roles del usuario con permisos
         stmt = (
