@@ -8,6 +8,7 @@ from app.core.database import engine, AsyncSessionLocal
 from app.core.database import Base
 from app.api.v1.api import api_router
 from app.services.rbac_service import RBACService
+from sqlalchemy import text
 
 
 @asynccontextmanager
@@ -16,6 +17,29 @@ async def lifespan(app: FastAPI):
     if settings.DEBUG:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+    # Asegurar que el enum de PostgreSQL para movimientos tenga el valor 'ADJUSTMENT' (idempotente)
+    try:
+        if not settings.DATABASE_URL.startswith("sqlite"):
+            ddl = """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_type t
+                    JOIN pg_enum e ON t.oid = e.enumtypid
+                    WHERE t.typname = 'stockmovementtype'
+                      AND e.enumlabel = 'ADJUSTMENT'
+                ) THEN
+                    ALTER TYPE stockmovementtype ADD VALUE 'ADJUSTMENT';
+                END IF;
+            END
+            $$;
+            """
+            async with engine.begin() as conn:
+                await conn.execute(text(ddl))
+    except Exception:
+        # No bloquear el arranque por este ajuste defensivo; si falla, la migración de Alembic lo cubrirá
+        pass
     # Sincronizar permisos desde rutas (idempotente) y semillas mínimas
     async with AsyncSessionLocal() as session:
         rbac = RBACService(session)

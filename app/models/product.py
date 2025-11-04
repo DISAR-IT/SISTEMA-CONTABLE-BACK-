@@ -96,6 +96,7 @@ class Product(Base):
 class StockMovementType(str, enum.Enum):
     INPUT = "INPUT"   # Entrada de inventario
     OUTPUT = "OUTPUT" # Salida de inventario
+    ADJUSTMENT = "ADJUSTMENT" # Ajuste de inventario (corrección a un nuevo stock)
 
 
 class ProductStockMovement(Base):
@@ -104,6 +105,11 @@ class ProductStockMovement(Base):
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    # type incluye INPUT, OUTPUT y ADJUSTMENT.
+    # Casos de uso de ADJUSTMENT:
+    # - Ajuste por diferencia física
+    # - Corrección por error humano
+    # - Pérdida o sobrante detectado en auditoría
     type = Column(Enum(StockMovementType), nullable=False)
     quantity = Column(Integer, nullable=False)
     reference = Column(String(100))  # Referencia opcional (p. ej., número de documento)

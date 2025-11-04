@@ -279,3 +279,50 @@ class ProductService:
             .order_by(ProductStockMovement.id.desc())
         )
         return result.scalars().all()
+
+    async def adjust_stock(self, company_id: int, product_id: int, new_stock: int, reason: Optional[str] = None) -> Product:
+        """Aplicar un ajuste de inventario estableciendo el stock a new_stock.
+
+        - Crea un movimiento con type=ADJUSTMENT y quantity=abs(diferencia)
+        - Si diferencia > 0, representa corrección hacia entrada; si < 0, hacia salida
+        - Actualiza el stock del producto a new_stock
+
+        Casos de uso:
+        - Ajuste por diferencia física
+        - Corrección por error humano
+        - Pérdida o sobrante detectado en auditoría
+        """
+        product = await self.get_product_by_id(product_id, company_id)
+        if not product:
+            raise NotFoundException("Producto no encontrado")
+
+        if new_stock < 0:
+            raise ConflictException("El nuevo stock no puede ser negativo")
+
+        current = product.stock_quantity
+        diff = int(new_stock) - int(current)
+
+        # Registrar movimiento solo si hay diferencia
+        if diff != 0:
+            movement = ProductStockMovement(
+                company_id=company_id,
+                product_id=product_id,
+                type=StockMovementType.ADJUSTMENT,
+                quantity=abs(diff),
+                reference=None,
+                note=reason,
+            )
+            self.db.add(movement)
+
+        # Actualizar stock al nuevo valor
+        await self.db.execute(
+            update(Product)
+            .where(Product.id == product_id, Product.company_id == company_id)
+            .values(stock_quantity=new_stock)
+        )
+
+        await self.db.flush()
+        await self.db.refresh(product)
+        await self.db.commit()
+
+        return product

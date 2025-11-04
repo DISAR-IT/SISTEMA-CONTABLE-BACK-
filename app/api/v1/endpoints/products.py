@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
-from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, StockMovementCreate, StockMovementResponse
+from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, StockMovementCreate, StockMovementResponse, StockAdjustmentRequest
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.services.product_service import ProductService
@@ -285,6 +285,34 @@ async def list_stock_movements(
     ]
     return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Movimientos de stock")
 
+
+@router.post("/{product_id}/stock-adjustment", response_model=DataResponse[ProductResponse])
+async def adjust_product_stock(
+    product_id: int,
+    body: StockAdjustmentRequest,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Aplicar un ajuste de inventario (type=ADJUSTMENT) estableciendo el stock a `new_stock`.
+    Casos de uso: diferencia física, error humano, auditoría (pérdidas/sobrantes).
+    """
+    try:
+        service = ProductService(db)
+        product = await service.adjust_stock(
+            company_id=company_id,
+            product_id=product_id,
+            new_stock=body.new_stock,
+            reason=body.reason,
+        )
+        return DataResponse(
+            data=ProductResponse.model_validate(product_to_dict(product)),
+            message="Ajuste de inventario aplicado correctamente"
+        )
+    except ConflictException as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 @router.get("/categories/", response_model=ListResponse)
 async def get_product_categories(

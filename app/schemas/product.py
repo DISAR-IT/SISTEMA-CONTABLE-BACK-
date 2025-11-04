@@ -6,17 +6,31 @@ from app.models.common import TaxType
 from typing import Literal
 
 class StockMovementBase(BaseModel):
-    type: Literal["INPUT", "OUTPUT"]
+    # Para respuestas permitimos también 'ADJUSTMENT'
+    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT"]
     quantity: int = Field(..., gt=0)
     reference: Optional[str] = Field(None, max_length=100)
     note: Optional[str] = None
     product_id: Optional[int] = None
 
 class StockMovementCreate(StockMovementBase):
+    # En creación de movimientos normales solo permitimos INPUT/OUTPUT
+    type: Literal["INPUT", "OUTPUT"]
     product_id: int
 
 class StockMovementResponse(StockMovementBase, IDMixin, TimestampMixin):
     product_id: int
+
+
+class StockAdjustmentRequest(BaseModel):
+    """Solicitud de ajuste de inventario.
+    Casos de uso:
+    - Ajuste por diferencia física
+    - Corrección por error humano
+    - Pérdida o sobrante detectado en auditoría
+    """
+    new_stock: int = Field(..., ge=0)
+    reason: Optional[str] = None
 
 
 class ProductCategoryBase(BaseModel):
