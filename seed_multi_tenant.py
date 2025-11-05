@@ -5,7 +5,22 @@ Script para crear datos iniciales de prueba con soporte multi-tenant
 
 import asyncio
 from app.core.database import AsyncSessionLocal
-from app.models import Company, User, UserRole, Client, ClientType, ProductCategory, Product, Service, ServiceCategory, TaxType
+from app.models import (
+    Company,
+    User,
+    UserRole,
+    Client,
+    ClientType,
+    ProductCategory,
+    Product,
+    Service,
+    ServiceCategory,
+    TaxType,
+    Warehouse,
+    ProductStock,
+    ProductStockMovement,
+    StockMovementType,
+)
 from app.core.security import get_password_hash
 from datetime import datetime
 
@@ -289,6 +304,60 @@ async def create_sample_data():
             session.add(product)
         
         await session.commit()
+
+        # Crear bodegas por empresa (multi-almacén)
+        company_warehouses = {}
+        all_warehouses = []
+        for company in companies:
+            central = Warehouse(
+                company_id=company.id,
+                name="Bodega Central",
+                location="Principal",
+                is_active=True,
+            )
+            norte = Warehouse(
+                company_id=company.id,
+                name="Sucursal Norte",
+                location="Norte",
+                is_active=True,
+            )
+            session.add(central)
+            session.add(norte)
+            await session.flush()
+            company_warehouses[company.id] = [central, norte]
+            all_warehouses.extend([central, norte])
+        await session.commit()
+
+        # Inicializar stock por bodega para cada producto: poner todo en Bodega Central como INPUT
+        for product in products:
+            # Buscar bodegas de la empresa del producto
+            whs = company_warehouses.get(product.company_id, [])
+            if not whs:
+                continue
+            central = next((w for w in whs if w.name == "Bodega Central"), whs[0])
+
+            # Crear registro de stock físico en la bodega central igual al stock_quantity del producto
+            initial_qty = product.stock_quantity or 0
+
+            # Crear o asegurar ProductStock (quantity = initial)
+            stock = ProductStock(product_id=product.id, warehouse_id=central.id, quantity=initial_qty)
+            session.add(stock)
+            await session.flush()
+
+            # Registrar movimiento de entrada (kardex) por esa cantidad
+            if initial_qty and initial_qty > 0:
+                movement = ProductStockMovement(
+                    company_id=product.company_id,
+                    product_id=product.id,
+                    warehouse_id=central.id,
+                    type=StockMovementType.INPUT,
+                    quantity=initial_qty,
+                    balance_after=initial_qty,
+                    note="Entrada inicial por seed",
+                )
+                session.add(movement)
+        
+        await session.commit()
         
         # Crear servicios para cada empresa
         services = []
@@ -349,6 +418,7 @@ async def create_sample_data():
         print(f"👤 Clientes creados: {len(clients)}")
         print(f"📦 Categorías creadas: {len(categories)}")
         print(f"🛍️ Productos creados: {len(products)}")
+        print(f"🏬 Bodegas creadas: {len(all_warehouses)} (2 por empresa)")
         print(f"🔧 Servicios creados: {len(services)}")
         
         print("\n🔑 Credenciales de acceso:")

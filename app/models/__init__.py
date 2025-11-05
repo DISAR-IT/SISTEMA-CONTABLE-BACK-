@@ -8,6 +8,8 @@ from .client import Client, ClientType
 from .supplier import Supplier
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory, ProductStockMovement, StockMovementType
+from .warehouse import Warehouse
+from .product_stock import ProductStock
 from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
 from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
@@ -42,6 +44,8 @@ __all__ = [
     "ProductCategory",
     "ProductStockMovement",
     "StockMovementType",
+    "Warehouse",
+    "ProductStock",
     "Invoice",
     "InvoiceItem",
     "InvoiceStatus",

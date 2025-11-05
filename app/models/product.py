@@ -68,6 +68,7 @@ class Product(Base):
     ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="product")
     stock_movements = relationship("ProductStockMovement", back_populates="product")
+    stocks = relationship("ProductStock", back_populates="product", cascade="all, delete-orphan")
     
     def __repr__(self):
         return f"<Product(id={self.id}, code='{self.code}', name='{self.name}')>"
@@ -92,11 +93,19 @@ class Product(Base):
         """Verificar si necesita reabastecimiento"""
         return self.stock_quantity <= self.min_stock
 
+    @property
+    def total_stock(self):
+        """Stock total sumando todas las bodegas."""
+        if not hasattr(self, "stocks") or self.stocks is None:
+            return self.stock_quantity
+        return sum((s.quantity or 0) for s in self.stocks)
+
 
 class StockMovementType(str, enum.Enum):
     INPUT = "INPUT"   # Entrada de inventario
     OUTPUT = "OUTPUT" # Salida de inventario
     ADJUSTMENT = "ADJUSTMENT" # Ajuste de inventario (corrección a un nuevo stock)
+    TRANSFER = "TRANSFER"  # Transferencia entre bodegas
 
 
 class ProductStockMovement(Base):
@@ -111,10 +120,18 @@ class ProductStockMovement(Base):
     # - Corrección por error humano
     # - Pérdida o sobrante detectado en auditoría
     type = Column(Enum(StockMovementType), nullable=False)
-    quantity = Column(Integer, nullable=False)
+    # Bodega y cantidades/costos
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
+    quantity = Column(Numeric(12, 2), nullable=False)
+    balance_after = Column(Numeric(12, 2))
+    cost_unit = Column(Numeric(12, 4))
+    cost_total = Column(Numeric(12, 4))
+    
+    # Referencias y notas
     reference = Column(String(100))  # Referencia opcional (p. ej., número de documento)
     note = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     product = relationship("Product", back_populates="stock_movements")
     company = relationship("Company", back_populates="product_stock_movements")
+    warehouse = relationship("Warehouse")

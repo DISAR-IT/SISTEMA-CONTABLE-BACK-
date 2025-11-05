@@ -1,17 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel, Field
+from sqlalchemy import select, func
+from pydantic import BaseModel
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
-from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, StockMovementCreate, StockMovementResponse, StockAdjustmentRequest
+from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.services.product_service import ProductService
-from app.models.product import StockMovementType
+ 
 
 router = APIRouter()
 
@@ -67,11 +67,27 @@ async def get_products(
     
     product_service = ProductService(db)
     products, total = await product_service.get_products(company_id, pagination, search_params)
+
+    # Calcular total_stock por lote para evitar N+1
+    from app.models.product_stock import ProductStock
+    ids = [p.id for p in products]
+    totals_map = {}
+    if ids:
+        rows = await db.execute(
+            select(ProductStock.product_id, func.coalesce(func.sum(ProductStock.quantity), 0))
+            .where(ProductStock.product_id.in_(ids))
+            .group_by(ProductStock.product_id)
+        )
+        totals_map = {pid: qty for pid, qty in rows.all()}
     
     pages = (total + size - 1) // size
     
     # Convertir productos a respuesta usando la función helper
-    product_responses = [ProductResponse.model_validate(product_to_dict(product)) for product in products]
+    product_responses = []
+    for product in products:
+        data = product_to_dict(product)
+        data["total_stock"] = totals_map.get(product.id, 0)
+        product_responses.append(ProductResponse.model_validate(data))
     
     return ListResponse(
         data=product_responses,
@@ -100,10 +116,15 @@ async def get_product(
             detail="Producto no encontrado"
         )
     
-    return DataResponse(
-        data=ProductResponse.model_validate(product_to_dict(product)),
-        message="Producto obtenido"
+    # total_stock del producto
+    from app.models.product_stock import ProductStock
+    row = await db.execute(
+        select(func.coalesce(func.sum(ProductStock.quantity), 0)).where(ProductStock.product_id == product.id)
     )
+    total_stock = row.scalar() or 0
+    data = product_to_dict(product)
+    data["total_stock"] = total_stock
+    return DataResponse(data=ProductResponse.model_validate(data), message="Producto obtenido")
 
 
 @router.post("/", response_model=DataResponse[ProductResponse])
@@ -210,109 +231,7 @@ async def activate_product(
     )
 
 
-from pydantic import BaseModel
-
-class StockUpdateRequest(BaseModel):
-    quantity: int = Field(..., description="Cantidad a agregar o restar del stock")
-
-@router.patch("/{product_id}/stock", response_model=DataResponse[ProductResponse])
-async def update_product_stock(
-    product_id: int,
-    stock_data: StockUpdateRequest,
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Actualizar stock de producto"""
-    product_service = ProductService(db)
-    product = await product_service.update_stock(product_id, stock_data.quantity, company_id)
-    
-    return DataResponse(
-        data=ProductResponse.model_validate(product_to_dict(product)),
-        message="Stock actualizado exitosamente"
-    )
-
-
-@router.post("/{product_id}/stock-movements", response_model=DataResponse[ProductResponse])
-async def create_stock_movement(
-    product_id: int,
-    body: StockMovementCreate,
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Crear movimiento de stock (INPUT/OUTPUT) y ajustar inventario automáticamente."""
-    if body.product_id and body.product_id != product_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="product_id del body no coincide con la ruta")
-    try:
-        service = ProductService(db)
-        product = await service.create_stock_movement(
-            company_id=company_id,
-            product_id=product_id,
-            movement_type=StockMovementType(body.type),
-            quantity=body.quantity,
-            reference=body.reference,
-            note=body.note,
-        )
-        return DataResponse(data=ProductResponse.model_validate(product_to_dict(product)), message="Movimiento de stock creado y aplicado")
-    except ConflictException as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
-    except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-
-
-@router.get("/{product_id}/stock-movements", response_model=ListResponse[StockMovementResponse])
-async def list_stock_movements(
-    product_id: int,
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Listar movimientos de stock de un producto."""
-    service = ProductService(db)
-    movements = await service.list_stock_movements(company_id, product_id)
-    items = [
-        StockMovementResponse.model_validate({
-            "id": m.id,
-            "product_id": m.product_id,
-            "type": m.type.value if m.type is not None else None,
-            "quantity": m.quantity,
-            "reference": m.reference,
-            "note": m.note,
-            "created_at": m.created_at,
-            "updated_at": None,
-        }) for m in movements
-    ]
-    return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Movimientos de stock")
-
-
-@router.post("/{product_id}/stock-adjustment", response_model=DataResponse[ProductResponse])
-async def adjust_product_stock(
-    product_id: int,
-    body: StockAdjustmentRequest,
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Aplicar un ajuste de inventario (type=ADJUSTMENT) estableciendo el stock a `new_stock`.
-    Casos de uso: diferencia física, error humano, auditoría (pérdidas/sobrantes).
-    """
-    try:
-        service = ProductService(db)
-        product = await service.adjust_stock(
-            company_id=company_id,
-            product_id=product_id,
-            new_stock=body.new_stock,
-            reason=body.reason,
-        )
-        return DataResponse(
-            data=ProductResponse.model_validate(product_to_dict(product)),
-            message="Ajuste de inventario aplicado correctamente"
-        )
-    except ConflictException as e:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
-    except NotFoundException as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+ 
 
 @router.get("/categories/", response_model=ListResponse)
 async def get_product_categories(

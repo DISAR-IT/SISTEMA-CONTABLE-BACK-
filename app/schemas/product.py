@@ -104,6 +104,7 @@ class ProductUpdate(BaseModel):
 
 class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
     category: Optional[dict] = None
+    total_stock: Optional[Decimal] = None
     
     class Config:
         from_attributes = True
