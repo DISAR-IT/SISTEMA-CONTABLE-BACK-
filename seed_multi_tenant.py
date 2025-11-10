@@ -16,6 +16,7 @@ from app.models import (
     Service,
     ServiceCategory,
     TaxType,
+    Establishment,
     Warehouse,
     ProductStock,
     ProductStockMovement,
@@ -83,6 +84,22 @@ async def create_sample_data():
         # Obtener las empresas creadas
         for company in companies:
             await session.refresh(company)
+        
+        # Crear establecimientos por empresa (puntos de emisión)
+        establishments = []
+        for company in companies:
+            est = Establishment(
+                company_id=company.id,
+                point_emission="001",
+                code="001",
+                address=company.address,
+                info=f"Default point of emission for {company.name}"
+            )
+            session.add(est)
+            establishments.append(est)
+        await session.commit()
+        for est in establishments:
+            await session.refresh(est)
         
         # Crear usuarios para cada empresa
         users = []
@@ -416,6 +433,7 @@ async def create_sample_data():
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
         print(f"👤 Clientes creados: {len(clients)}")
+        print(f"🏢 Establecimientos creados: {len(establishments)} (1 por empresa)")
         print(f"📦 Categorías creadas: {len(categories)}")
         print(f"🛍️ Productos creados: {len(products)}")
         print(f"🏬 Bodegas creadas: {len(all_warehouses)} (2 por empresa)")
