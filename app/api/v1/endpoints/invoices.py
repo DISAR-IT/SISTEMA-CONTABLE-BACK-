@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.invoice import (
@@ -211,12 +211,13 @@ async def create_invoice(
     invoice_data: InvoiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    establishment_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nueva factura en la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.create_invoice(invoice_data, company_id, current_user.id)
+        invoice = await invoice_service.create_invoice(invoice_data, company_id, current_user.id, establishment_id)
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),

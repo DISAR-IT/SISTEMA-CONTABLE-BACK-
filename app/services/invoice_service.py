@@ -162,7 +162,7 @@ class InvoiceService:
         
         return invoices, total
     
-    async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int) -> Invoice:
+    async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int, establishment_id: int) -> Invoice:
         """Crear nueva factura"""
         # Verificar número de factura único si viene en la petición
         if invoice_data.invoice_number:
@@ -187,26 +187,26 @@ class InvoiceService:
             if not seller:
                 raise NotFoundException("Vendedor no encontrado")
         
-        # Validar establecimiento si se envía
-        if invoice_data.establishment_id is not None:
-            est_result = await self.db.execute(
-                select(Establishment).where(
-                    Establishment.id == invoice_data.establishment_id,
-                    Establishment.company_id == company_id
-                )
+        # Validar establecimiento desde contexto
+        est_result = await self.db.execute(
+            select(Establishment).where(
+                Establishment.id == establishment_id,
+                Establishment.company_id == company_id
             )
-            establishment = est_result.scalar_one_or_none()
-            if not establishment:
-                raise NotFoundException("Establecimiento no encontrado para esta empresa")
+        )
+        establishment = est_result.scalar_one_or_none()
+        if not establishment:
+            raise NotFoundException("Establecimiento no encontrado para esta empresa")
 
         # Determinar número de factura
         invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id)
 
         # Crear factura
-        invoice_dict = invoice_data.model_dump(exclude={'items'})
+        invoice_dict = invoice_data.model_dump(exclude={'items', 'establishment_id'})
         invoice_dict['invoice_number'] = invoice_number_to_use
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
+        invoice_dict['establishment_id'] = establishment_id
         # access_code se generará automáticamente cuando el estado pase a 'sent'
         
         # Convertir ice_amount a string si es necesario

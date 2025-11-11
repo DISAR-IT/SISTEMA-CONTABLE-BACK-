@@ -134,6 +134,14 @@ async def get_company_context(request: Request) -> int:
     return int(company_id)
 
 
+async def get_establishment_context(request: Request) -> int:
+    """Obtener establishment_id (punto de emisión) desde el middleware (headers)."""
+    establishment_id = getattr(request.state, "emission_point_id", None)
+    if establishment_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Establishment context not provided")
+    return int(establishment_id)
+
+
 async def get_rbac_service(db: AsyncSession = Depends(get_db)) -> RBACService:
     return RBACService(db)
 

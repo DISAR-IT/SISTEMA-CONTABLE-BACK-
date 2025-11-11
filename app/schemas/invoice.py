@@ -107,6 +107,8 @@ class InvoiceBase(BaseModel):
 class InvoiceCreate(InvoiceBase):
     # El número de factura ya no es requerido al crear; se genera en backend
     invoice_number: Optional[str] = None
+    # El establecimiento se toma del contexto (header); no exigir en body
+    establishment_id: Optional[int] = None
     items: List[InvoiceItemCreate] = Field(..., min_items=1, description="Items de la factura")
 
 
