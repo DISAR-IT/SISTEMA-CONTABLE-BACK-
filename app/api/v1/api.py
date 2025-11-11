@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -10,6 +10,7 @@ api_router.include_router(auth.router, prefix="/auth", tags=["autenticación"])
 api_router.include_router(companies.router, prefix="/companies", tags=["empresas"])
 api_router.include_router(users.router, prefix="/users", tags=["usuarios"])
 api_router.include_router(clients.router, prefix="/clients", tags=["clientes"])
+api_router.include_router(sellers.router, prefix="/sellers", tags=["vendedores"])
 api_router.include_router(services.router, prefix="/services", tags=["servicios"])
 api_router.include_router(products.router, prefix="/products", tags=["productos"])
 api_router.include_router(invoices.router, prefix="/invoices", tags=["facturas"])

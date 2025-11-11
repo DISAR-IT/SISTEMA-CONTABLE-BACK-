@@ -32,6 +32,7 @@ def invoice_to_dict(invoice):
         "company_id": invoice.company_id,
         "invoice_number": invoice.invoice_number,
         "client_id": invoice.client_id,
+        "seller_id": getattr(invoice, "seller_id", None),
         "client_name": (getattr(invoice.client, "full_name", None) or getattr(invoice.client, "business_name", None)) if getattr(invoice, "client", None) else None,
         "establishment_id": invoice.establishment_id,
         "created_by_user_id": invoice.created_by_user_id,
@@ -71,6 +72,14 @@ def invoice_to_dict(invoice):
             "email": invoice.client.email,
             "phone": invoice.client.phone,
         } if invoice.client else None,
+        "seller": {
+            "id": invoice.seller.id,
+            "full_name": invoice.seller.full_name,
+            "business_name": invoice.seller.business_name,
+            "identification": invoice.seller.identification,
+            "email": invoice.seller.email,
+            "phone": invoice.seller.phone,
+        } if getattr(invoice, "seller", None) else None,
         "created_by_user": {
             "id": invoice.created_by_user.id,
             "full_name": invoice.created_by_user.full_name,

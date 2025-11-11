@@ -5,6 +5,7 @@ from .user import User, UserRole
 from .rbac import Permission, Role, RolePermission, UserRoleLink
 
 from .client import Client, ClientType
+from .seller import Seller
 from .supplier import Supplier
 from .service import Service, ServiceCategory
 from .product import Product, ProductCategory, ProductStockMovement, StockMovementType
@@ -37,6 +38,7 @@ __all__ = [
  
     "Client",
     "ClientType",
+    "Seller",
     "Supplier",
     "Service",
     "ServiceCategory",

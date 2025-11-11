@@ -29,6 +29,7 @@ class Invoice(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     invoice_number = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    seller_id = Column(Integer, ForeignKey("sellers.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
@@ -75,6 +76,7 @@ class Invoice(Base):
     # Relaciones
     company = relationship("Company", back_populates="invoices")
     client = relationship("Client", back_populates="invoices")
+    seller = relationship("Seller", back_populates="invoices")
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")

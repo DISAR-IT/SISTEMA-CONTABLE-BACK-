@@ -38,6 +38,7 @@ class Company(Base):
     users = relationship("User", back_populates="company")
     user_companies = relationship("UserCompany", back_populates="company", cascade="all, delete-orphan")
     clients = relationship("Client", back_populates="company")
+    sellers = relationship("Seller", back_populates="company")
     suppliers = relationship("Supplier", back_populates="company")
     products = relationship("Product", back_populates="company")
     product_stock_movements = relationship("ProductStockMovement", back_populates="company")

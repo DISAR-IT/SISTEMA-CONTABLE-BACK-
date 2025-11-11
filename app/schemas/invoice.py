@@ -55,6 +55,7 @@ class InvoiceItemResponse(InvoiceItemBase, IDMixin, TimestampMixin, BaseSchema):
 
 class InvoiceBase(BaseModel):
     client_id: int = Field(..., description="ID del cliente")
+    seller_id: Optional[int] = Field(None, description="ID del vendedor (opcional)")
     establishment_id: int = Field(..., description="ID del punto de emisión")
     invoice_number: str = Field(..., min_length=1, max_length=20)
     issue_date: date = Field(..., description="Fecha de emisión")
@@ -111,6 +112,7 @@ class InvoiceCreate(InvoiceBase):
 
 class InvoiceUpdate(BaseModel):
     client_id: Optional[int] = None
+    seller_id: Optional[int] = None
     establishment_id: Optional[int] = None
     invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
     issue_date: Optional[date] = None
@@ -157,6 +159,8 @@ class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     
     # Información del cliente
     client: Optional[dict] = None
+    # Información del vendedor
+    seller: Optional[dict] = None
     
     # Información del usuario que creó la factura
     created_by_user: Optional[dict] = None

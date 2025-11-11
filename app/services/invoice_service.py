@@ -9,6 +9,7 @@ import secrets
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
 from app.models.client import Client
+from app.models.seller import Seller
 from app.models.product import Product
 from app.models.service import Service
 from app.models.establishment import Establishment
@@ -80,6 +81,7 @@ class InvoiceService:
             select(Invoice)
             .options(
                 selectinload(Invoice.client),
+                selectinload(Invoice.seller),
                 selectinload(Invoice.created_by_user),
                 selectinload(Invoice.items).selectinload(InvoiceItem.product),
                 selectinload(Invoice.items).selectinload(InvoiceItem.service)
@@ -104,6 +106,7 @@ class InvoiceService:
         """Obtener lista de facturas con paginación filtradas por empresa"""
         query = select(Invoice).options(
             selectinload(Invoice.client),
+            selectinload(Invoice.seller),
             selectinload(Invoice.created_by_user),
             selectinload(Invoice.items).selectinload(InvoiceItem.product),
             selectinload(Invoice.items).selectinload(InvoiceItem.service)
@@ -174,6 +177,15 @@ class InvoiceService:
         client = client_result.scalar_one_or_none()
         if not client:
             raise NotFoundException("Cliente no encontrado")
+        
+        # Verificar que el vendedor pertenezca a la empresa (si se envía)
+        if getattr(invoice_data, "seller_id", None) is not None:
+            seller_result = await self.db.execute(
+                select(Seller).where(Seller.id == invoice_data.seller_id, Seller.company_id == company_id)
+            )
+            seller = seller_result.scalar_one_or_none()
+            if not seller:
+                raise NotFoundException("Vendedor no encontrado")
         
         # Validar establecimiento si se envía
         if invoice_data.establishment_id is not None:
@@ -299,6 +311,15 @@ class InvoiceService:
             client = client_result.scalar_one_or_none()
             if not client:
                 raise NotFoundException("Cliente no encontrado")
+        
+        # Verificar que el vendedor pertenezca a la empresa si se está actualizando
+        if invoice_data.seller_id and invoice_data.seller_id != getattr(invoice, "seller_id", None):
+            seller_result = await self.db.execute(
+                select(Seller).where(Seller.id == invoice_data.seller_id, Seller.company_id == company_id)
+            )
+            seller = seller_result.scalar_one_or_none()
+            if not seller:
+                raise NotFoundException("Vendedor no encontrado")
         
         # Actualizar campos
         update_data = invoice_data.model_dump(exclude_unset=True)
