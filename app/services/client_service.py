@@ -43,8 +43,7 @@ class ClientService:
                 query = query.where(
                     (Client.full_name.ilike(search_term)) |
                     (Client.business_name.ilike(search_term)) |
-                    (Client.identification.ilike(search_term)) |
-                    (Client.email.ilike(search_term))
+                    (Client.identification.ilike(search_term))
                 )
             if search_params.client_type:
                 query = query.where(Client.client_type == search_params.client_type)

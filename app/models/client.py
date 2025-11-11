@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -19,7 +19,22 @@ class Client(Base):
     client_type = Column(Enum(ClientType), nullable=False)
     full_name = Column(String(255), nullable=False)
     business_name = Column(String(255))  # Para personas jurídicas
-    address = Column(Text, nullable=False)
+    
+    # Ubicación
+    province = Column(String(100))
+    canton = Column(String(100))
+    parish = Column(String(100))
+    
+    # Contactos múltiples
+    addresses = Column(JSON)  # Lista de direcciones
+    phones = Column(JSON)     # Lista de teléfonos
+    emails = Column(JSON)     # Lista de emails
+    primary_address_index = Column(Integer)
+    primary_phone_index = Column(Integer)
+    primary_email_index = Column(Integer)
+    
+    # Campos legacy (mantener por compatibilidad, ahora opcionales)
+    address = Column(Text, nullable=True)
     phone = Column(String(20))
     email = Column(String(255))
     
