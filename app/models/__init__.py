@@ -11,7 +11,8 @@ from .service import Service, ServiceCategory
 from .product import Product, ProductCategory, ProductStockMovement, StockMovementType
 from .warehouse import Warehouse
 from .product_stock import ProductStock
-from .invoice import Invoice, InvoiceItem, InvoiceStatus, PaymentMethod
+from .invoice import Invoice, InvoiceItem, InvoiceStatus
+from .payment_form import PaymentForm
 from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
@@ -35,7 +36,6 @@ __all__ = [
     "Role",
     "RolePermission",
     "UserRoleLink",
- 
     "Client",
     "ClientType",
     "Seller",
@@ -51,39 +51,39 @@ __all__ = [
     "Invoice",
     "InvoiceItem",
     "InvoiceStatus",
-    "PaymentMethod"
-    ,"CompanyConfig"
-    ,"Establishment"
-    ,"CreditNote"
-    ,"CreditNoteItem"
-    ,"DebitNote"
-    ,"DebitNoteReason"
-    ,"PurchaseSettlement"
-    ,"PurchaseSettlementItem"
-    ,"ICEItem"
-    ,"RateType"
-    ,"Account"
-    ,"JournalEntry"
-    ,"JournalLine"
-    ,"Tax"
-    ,"Retention"
-    ,"AccountType"
-    ,"JournalOrigin"
-    ,"BankAccount"
-    ,"CashMovement"
-    ,"BankAccountType"
-    ,"CashMovementType"
-    ,"Employee"
-    ,"Payroll"
-    ,"PayrollDetail"
-    ,"FixedAsset"
-    ,"SalesNote"
-    ,"SalesNoteItem"
-    ,"SalesNoteStatus"
-    ,"AccountReceivable"
-    ,"AccountReceivablePayment"
-    ,"AccountsReceivableStatus"
-    ,"AccountPayable"
-    ,"AccountPayablePayment"
-    ,"AccountsPayableStatus"
+    "CompanyConfig",
+    "PaymentForm",
+    "Establishment",
+    "CreditNote",
+    "CreditNoteItem",
+    "DebitNote",
+    "DebitNoteReason",
+    "PurchaseSettlement",
+    "PurchaseSettlementItem",
+    "ICEItem",
+    "RateType",
+    "Account",
+    "JournalEntry",
+    "JournalLine",
+    "Tax",
+    "Retention",
+    "AccountType",
+    "JournalOrigin",
+    "BankAccount",
+    "CashMovement",
+    "BankAccountType",
+    "CashMovementType",
+    "Employee",
+    "Payroll",
+    "PayrollDetail",
+    "FixedAsset",
+    "SalesNote",
+    "SalesNoteItem",
+    "SalesNoteStatus",
+    "AccountReceivable",
+    "AccountReceivablePayment",
+    "AccountsReceivableStatus",
+    "AccountPayable",
+    "AccountPayablePayment",
+    "AccountsPayableStatus",
 ]

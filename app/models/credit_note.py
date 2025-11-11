@@ -2,7 +2,8 @@ from sqlalchemy import Column, Integer, String, Numeric, DateTime, Text, Enum, F
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
-from app.models.invoice import InvoiceStatus, PaymentMethod
+from app.models.invoice import InvoiceStatus
+from app.models.common import PaymentMethod
 
 
 class CreditNote(Base):

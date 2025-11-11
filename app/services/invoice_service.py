@@ -12,6 +12,7 @@ from app.models.client import Client
 from app.models.seller import Seller
 from app.models.product import Product
 from app.models.service import Service
+from app.models.payment_form import PaymentForm
 from app.models.establishment import Establishment
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
 from app.schemas.common import PaginationParams
@@ -198,6 +199,14 @@ class InvoiceService:
         if not establishment:
             raise NotFoundException("Establecimiento no encontrado para esta empresa")
 
+        # Validar forma de pago si se envía
+        if getattr(invoice_data, "payment_form_id", None) is not None:
+            pf = (await self.db.execute(
+                select(PaymentForm).where(PaymentForm.id == invoice_data.payment_form_id, PaymentForm.company_id == company_id)
+            )).scalar_one_or_none()
+            if not pf:
+                raise NotFoundException("Forma de pago no encontrada")
+        
         # Determinar número de factura
         invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id)
 

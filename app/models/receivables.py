@@ -4,7 +4,7 @@ from sqlalchemy.orm import relationship
 import enum
 
 from app.core.database import Base
-from app.models.invoice import PaymentMethod
+from app.models.common import PaymentMethod
 
 
 class AccountsReceivableStatus(str, enum.Enum):

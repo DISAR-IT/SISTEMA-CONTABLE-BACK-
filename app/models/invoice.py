@@ -3,6 +3,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
 from app.core.database import Base
+from sqlalchemy.orm import relationship
 
 
 class InvoiceStatus(str, enum.Enum):
@@ -13,13 +14,6 @@ class InvoiceStatus(str, enum.Enum):
     PAID = "paid"            # Pagada
     OVERDUE = "overdue"      # Vencida
     CANCELLED = "cancelled"   # Cancelada
-
-
-class PaymentMethod(str, enum.Enum):
-    CASH = "cash"
-    TRANSFER = "transfer"
-    CARD = "card"
-    CHECK = "check"
 
 
 class Invoice(Base):
@@ -61,7 +55,7 @@ class Invoice(Base):
     
     # Estado y método de pago
     status = Column(Enum(InvoiceStatus), default=InvoiceStatus.DRAFT, nullable=False)
-    payment_method = Column(Enum(PaymentMethod))
+    payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
     
     # Información adicional
     notes = Column(Text)
@@ -80,6 +74,7 @@ class Invoice(Base):
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")
+    payment_form = relationship("PaymentForm")
     
     def __repr__(self):
         return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"

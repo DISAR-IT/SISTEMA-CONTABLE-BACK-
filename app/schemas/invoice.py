@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, validator
 from typing import Optional, List, Union
 from datetime import datetime, date
 from decimal import Decimal
-from app.models.invoice import InvoiceStatus, PaymentMethod
+from app.models.invoice import InvoiceStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
@@ -61,7 +61,7 @@ class InvoiceBase(BaseModel):
     issue_date: date = Field(..., description="Fecha de emisión")
     due_date: date = Field(..., description="Fecha de vencimiento")
     payment_date: Optional[date] = None
-    payment_method: Optional[PaymentMethod] = None
+    payment_form_id: Optional[int] = Field(None, description="ID de la forma de pago (catálogo)")
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
@@ -120,7 +120,7 @@ class InvoiceUpdate(BaseModel):
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
-    payment_method: Optional[PaymentMethod] = None
+    payment_form_id: Optional[int] = None
     status: Optional[InvoiceStatus] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
@@ -199,7 +199,6 @@ class InvoiceSearch(BaseModel):
 class InvoiceStatusUpdate(BaseModel):
     status: InvoiceStatus = Field(..., description="Nuevo estado de la factura")
     payment_date: Optional[date] = None
-    payment_method: Optional[PaymentMethod] = None
     notes: Optional[str] = None
 
 

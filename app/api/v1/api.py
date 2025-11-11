@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -32,4 +32,5 @@ api_router.include_router(payables.router, prefix="/payables", tags=["cuentas po
 api_router.include_router(rbac.router, prefix="/rbac", tags=["roles y permisos"])
 api_router.include_router(warehouses.router, prefix="/warehouses", tags=["bodegas"])
 api_router.include_router(inventory.router, prefix="/inventory", tags=["inventario"])
+api_router.include_router(payment_forms.router, prefix="/payment_forms", tags=["formas de pago"])
 
