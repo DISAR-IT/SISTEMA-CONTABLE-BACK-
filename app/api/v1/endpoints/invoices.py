@@ -27,6 +27,30 @@ router = APIRouter()
 
 def invoice_to_dict(invoice):
     """Convertir factura a diccionario para la respuesta"""
+    # Helpers para tomar contacto primario
+    def pick_primary(items, idx):
+        if not items:
+            return None
+        if isinstance(idx, int) and 0 <= idx < len(items):
+            return items[idx]
+        return items[0]
+    
+    # Cliente: compatibilidad con nuevos campos múltiples
+    client_email = None
+    client_phone = None
+    if getattr(invoice, "client", None):
+        client_email = pick_primary(getattr(invoice.client, "emails", None) or [], getattr(invoice.client, "primary_email_index", None)) \
+            or getattr(invoice.client, "email", None)
+        client_phone = pick_primary(getattr(invoice.client, "phones", None) or [], getattr(invoice.client, "primary_phone_index", None)) \
+            or getattr(invoice.client, "phone", None)
+    
+    # Vendedor: nuevos campos múltiples
+    seller_email = None
+    seller_phone = None
+    if getattr(invoice, "seller", None):
+        seller_email = pick_primary(getattr(invoice.seller, "emails", None) or [], getattr(invoice.seller, "primary_email_index", None))
+        seller_phone = pick_primary(getattr(invoice.seller, "phones", None) or [], getattr(invoice.seller, "primary_phone_index", None))
+    
     return {
         "id": invoice.id,
         "company_id": invoice.company_id,
@@ -69,16 +93,16 @@ def invoice_to_dict(invoice):
             "full_name": invoice.client.full_name,
             "business_name": invoice.client.business_name,
             "identification": invoice.client.identification,
-            "email": invoice.client.email,
-            "phone": invoice.client.phone,
+            "email": client_email,
+            "phone": client_phone,
         } if invoice.client else None,
         "seller": {
             "id": invoice.seller.id,
             "full_name": invoice.seller.full_name,
             "business_name": invoice.seller.business_name,
             "identification": invoice.seller.identification,
-            "email": invoice.seller.email,
-            "phone": invoice.seller.phone,
+            "email": seller_email,
+            "phone": seller_phone,
         } if getattr(invoice, "seller", None) else None,
         "created_by_user": {
             "id": invoice.created_by_user.id,
@@ -259,7 +283,14 @@ async def get_signed_invoice_xml(
         "client": {
             "identification": getattr(invoice.client, "identification", ""),
             "full_name": getattr(invoice.client, "full_name", ""),
-            "email": getattr(invoice.client, "email", "")
+            "email": (
+                (invoice.client.emails[invoice.client.primary_email_index]
+                 if getattr(invoice.client, "emails", None)
+                 and isinstance(getattr(invoice.client, "primary_email_index", None), int)
+                 and 0 <= getattr(invoice.client, "primary_email_index") < len(invoice.client.emails)
+                 else (invoice.client.emails[0] if getattr(invoice.client, "emails", None) else None)
+                ) or getattr(invoice.client, "email", "")
+            )
         },
         "items": [
             {
