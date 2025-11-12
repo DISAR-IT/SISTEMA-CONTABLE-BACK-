@@ -24,6 +24,7 @@ class Invoice(Base):
     invoice_number = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     seller_id = Column(Integer, ForeignKey("sellers.id"), nullable=True)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
@@ -72,6 +73,7 @@ class Invoice(Base):
     company = relationship("Company", back_populates="invoices")
     client = relationship("Client", back_populates="invoices")
     seller = relationship("Seller", back_populates="invoices")
+    category = relationship("Category")
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")

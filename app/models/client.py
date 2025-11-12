@@ -17,6 +17,7 @@ class Client(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (ya no es único globalmente)
     client_type = Column(Enum(ClientType), nullable=False)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     full_name = Column(String(255), nullable=False)
     business_name = Column(String(255))  # Para personas jurídicas
     
@@ -56,6 +57,7 @@ class Client(Base):
     # Relaciones
     company = relationship("Company", back_populates="clients")
     invoices = relationship("Invoice", back_populates="client")
+    category = relationship("Category")
     
     def __repr__(self):
         return f"<Client(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"

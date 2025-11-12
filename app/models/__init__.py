@@ -27,6 +27,7 @@ from .payroll import Employee, Payroll, PayrollDetail
 from .fixed_assets import FixedAsset
 from .sales_note import SalesNote, SalesNoteItem, SalesNoteStatus
 from .bank import Bank, ClientBankAccount, ClientBankAccountStatus, AccountType as ClientAccountType
+from .category import Category, CategoryEstado
 
 __all__ = [
     "TaxType",
@@ -91,4 +92,6 @@ __all__ = [
     "AccountPayable",
     "AccountPayablePayment",
     "AccountsPayableStatus",
+    "Category",
+    "CategoryEstado",
 ]
