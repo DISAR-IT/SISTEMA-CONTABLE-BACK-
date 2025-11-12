@@ -8,7 +8,7 @@ from signxml import XMLSigner, methods
 from lxml import etree
 
 
-clave = "2010202501172287917600110010010000000141485213865"
+clave = "1111202501172287917600110010010000000151919351751"
 
 
 def enviar_y_autorizar(clave_acceso, max_intentos=5, espera_seg=10):

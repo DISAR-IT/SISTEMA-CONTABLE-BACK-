@@ -64,7 +64,7 @@ def generar_xml_factura(data):
     etree.SubElement(infoTributaria, "codDoc").text = "01"
     etree.SubElement(infoTributaria, "estab").text = "001"
     etree.SubElement(infoTributaria, "ptoEmi").text = "001"
-    etree.SubElement(infoTributaria, "secuencial").text = "000000014"
+    etree.SubElement(infoTributaria, "secuencial").text = "000000015"
     etree.SubElement(infoTributaria, "dirMatriz").text = "Calle: BALZAR Numero: S16-25 Interseccion: LUIS URDANETA"
 
     # === infoFactura ===
@@ -160,11 +160,11 @@ def consultar_autorizacion(clave_acceso):
 # ===============================================================
 if __name__ == "__main__":
     factura_data = {
-        "issue_date": "2025-10-28",
+        "issue_date": "2025-11-11",
         "discount_amount": "0.00",
         "subtotal_0": "89.99",
         "total_amount": "89.99",
-        "invoice_number": "14",
+        "invoice_number": "15",
         "establishment_id": 1,
         "client": {
             "identification": "1722879176001",

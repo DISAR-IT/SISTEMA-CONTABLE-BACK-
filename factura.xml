@@ -1,0 +1,55 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<factura id="comprobante" version="1.1.0">
+  <infoTributaria>
+    <ambiente>2</ambiente>
+    <tipoEmision>1</tipoEmision>
+    <razonSocial>TATES ASIMBAYA JOEL GABRIEL</razonSocial>
+    <nombreComercial>TATES ASIMBAYA JOEL GABRIEL</nombreComercial>
+    <ruc>1722879176001</ruc>
+    <claveAcceso>1111202501172287917600110010010000000151919351751</claveAcceso>
+    <codDoc>01</codDoc>
+    <estab>001</estab>
+    <ptoEmi>001</ptoEmi>
+    <secuencial>000000015</secuencial>
+    <dirMatriz>Calle: BALZAR Numero: S16-25 Interseccion: LUIS URDANETA</dirMatriz>
+  </infoTributaria>
+  <infoFactura>
+    <fechaEmision>11/11/2025</fechaEmision>
+    <dirEstablecimiento>Guayaquil</dirEstablecimiento>
+    <obligadoContabilidad>SI</obligadoContabilidad>
+    <tipoIdentificacionComprador>04</tipoIdentificacionComprador>
+    <razonSocialComprador>TATES ASIMBAYA JOEL GABRIEL</razonSocialComprador>
+    <identificacionComprador>1722879176001</identificacionComprador>
+    <totalSinImpuestos>89.99</totalSinImpuestos>
+    <totalDescuento>0.00</totalDescuento>
+    <totalConImpuestos>
+      <totalImpuesto>
+        <codigo>2</codigo>
+        <codigoPorcentaje>0</codigoPorcentaje>
+        <baseImponible>89.99</baseImponible>
+        <valor>0.00</valor>
+      </totalImpuesto>
+    </totalConImpuestos>
+    <propina>0.00</propina>
+    <importeTotal>89.99</importeTotal>
+    <moneda>DOLAR</moneda>
+  </infoFactura>
+  <detalles>
+    <detalle>
+      <descripcion>Licencia Office 365</descripcion>
+      <cantidad>1.00</cantidad>
+      <precioUnitario>99.99</precioUnitario>
+      <descuento>10.00</descuento>
+      <precioTotalSinImpuesto>89.99</precioTotalSinImpuesto>
+      <impuestos>
+        <impuesto>
+          <codigo>2</codigo>
+          <codigoPorcentaje>0</codigoPorcentaje>
+          <tarifa>0</tarifa>
+          <baseImponible>89.99</baseImponible>
+          <valor>0.00</valor>
+        </impuesto>
+      </impuestos>
+    </detalle>
+  </detalles>
+</factura>

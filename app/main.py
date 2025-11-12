@@ -98,6 +98,8 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description=settings.APP_DESCRIPTION,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    docs_url=f"{settings.API_V1_STR}/docs",
+    redoc_url=f"{settings.API_V1_STR}/redoc",
     lifespan=lifespan
 )
 
@@ -133,8 +135,8 @@ async def root():
     return {
         "message": "Bienvenido a ContBill API",
         "version": settings.APP_VERSION,
-        "docs": "/docs",
-        "redoc": "/redoc"
+        "docs": "/api/v1/docs",
+        "redoc": "/api/v1/redoc"
     }
 
 

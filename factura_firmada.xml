@@ -1,0 +1,114 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<factura id="comprobante" version="1.1.0">
+  <infoTributaria>
+    <ambiente>2</ambiente>
+    <tipoEmision>1</tipoEmision>
+    <razonSocial>TATES ASIMBAYA JOEL GABRIEL</razonSocial>
+    <nombreComercial>TATES ASIMBAYA JOEL GABRIEL</nombreComercial>
+    <ruc>1722879176001</ruc>
+    <claveAcceso>1111202501172287917600110010010000000151919351751</claveAcceso>
+    <codDoc>01</codDoc>
+    <estab>001</estab>
+    <ptoEmi>001</ptoEmi>
+    <secuencial>000000015</secuencial>
+    <dirMatriz>Calle: BALZAR Numero: S16-25 Interseccion: LUIS URDANETA</dirMatriz>
+  </infoTributaria>
+  <infoFactura>
+    <fechaEmision>11/11/2025</fechaEmision>
+    <dirEstablecimiento>Guayaquil</dirEstablecimiento>
+    <obligadoContabilidad>SI</obligadoContabilidad>
+    <tipoIdentificacionComprador>04</tipoIdentificacionComprador>
+    <razonSocialComprador>TATES ASIMBAYA JOEL GABRIEL</razonSocialComprador>
+    <identificacionComprador>1722879176001</identificacionComprador>
+    <totalSinImpuestos>89.99</totalSinImpuestos>
+    <totalDescuento>0.00</totalDescuento>
+    <totalConImpuestos>
+      <totalImpuesto>
+        <codigo>2</codigo>
+        <codigoPorcentaje>0</codigoPorcentaje>
+        <baseImponible>89.99</baseImponible>
+        <valor>0.00</valor>
+      </totalImpuesto>
+    </totalConImpuestos>
+    <propina>0.00</propina>
+    <importeTotal>89.99</importeTotal>
+    <moneda>DOLAR</moneda>
+  </infoFactura>
+  <detalles>
+    <detalle>
+      <descripcion>Licencia Office 365</descripcion>
+      <cantidad>1.00</cantidad>
+      <precioUnitario>99.99</precioUnitario>
+      <descuento>10.00</descuento>
+      <precioTotalSinImpuesto>89.99</precioTotalSinImpuesto>
+      <impuestos>
+        <impuesto>
+          <codigo>2</codigo>
+          <codigoPorcentaje>0</codigoPorcentaje>
+          <tarifa>0</tarifa>
+          <baseImponible>89.99</baseImponible>
+          <valor>0.00</valor>
+        </impuesto>
+      </impuestos>
+    </detalle>
+  </detalles>
+<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2006/12/xml-c14n11"/><ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/><ds:Reference URI=""><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2006/12/xml-c14n11"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/><ds:DigestValue>AoaNAgVxSbOgfs+WCQxAaEV9nNE=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>dkd5NHXww1pUXLbf30KVf0I4idpfe6FfMbscELgPY5N+7ypT8MAA78qHLJzmVw7PWo/dL+HEE/cs8TsEtkOB9HSLgOjDpqjnAN7irM4PypK+oV/BjUbhhab+DPByGN5hNU4Xsn2oYaRRNaYO3WS7ROr1KHIlsRV94sH/IE9E3/7OP3Z98Ig5HhlZ4MjN7GAP1Qj9ZwtdLjuZZA+Ei5DVSPiHj69QWDAWLnR3Ga2TKM/+ihuJkrvKC3PRhZ1K86ZTQUhwamBmjXRNGiaJWc7Xw9FFawMrBi6p04QVP9gfwKFBpTxRE6YpF0H+mu8W9iPElWaE2sxveLojOut9RLhqQg==</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIILAzCCCOugAwIBAgIMAzkg/U/5PHo+uhP7MA0GCSqGSIb3DQEBCwUAMIG5MRYw
+FAYDVQQFEw0xNzkyNjAxMjE1MDAxMQswCQYDVQQGEwJFQzE2MDQGA1UEChMtQU5G
+QUMgQVVUT1JJREFEIERFIENFUlRJRklDQUNJT04gRUNVQURPUiBDLkEuMSUwIwYD
+VQQLExxBTkYgQXV0b3JpZGFkIGludGVybWVkaWEgIEVDMTMwMQYDVQQDEypBTkYg
+SGlnaCBBc3N1cmFuY2UgRWN1YWRvciBJbnRlcm1lZGlhdGUgQ0EwHhcNMjQxMjIx
+MDIzNTEyWhcNMjUxMjIxMDIzNTEyWjCCAY0xJDAiBgNVBAoMG1RBVEVTIEFTSU1C
+QVlBIEpPRUwgR0FCUklFTDEaMBgGCisGAQQBgqRCCgQMCjE3MjI4NzkxNzYxKzAp
+BgNVBAsMIkNlcnRpZmljYWRvIFBlcnNvbmEgTmF0dXJhbCBSVUMgRUMxFTATBgNV
+BCoMDEpPRUwgR0FCUklFTDEWMBQGA1UEYRMNMTcyMjg3OTE3NjAwMTELMAkGA1UE
+BhMCRUMxEzARBgNVBAUTCjE3MjI4NzkxNzYxFzAVBgNVBAQMDlRBVEVTIEFTSU1C
+QVlBMS8wLQYDVQQDDCYxNzIyODc5MTc2IEpPRUwgR0FCUklFTCBUQVRFUyBBU0lN
+QkFZQTEqMCgGCSqGSIb3DQEJARYbZ2FicmllbGFzaW1iYXlhODJAZ21haWwuY29t
+MTEwLwYDVQQNDChDZXJ0aWZpY2FkbyBwYXJhIFBlcnNvbmEgTmF0dXJhbCBjb24g
+UlVDMRIwEAYDVQQIDAlQSUNISU5DSEExDjAMBgNVBAcMBVFVSVRPMIIBIjANBgkq
+hkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3xBj5LOmGTSax+oVTj6KU08lhifFXwG6
+mXD2lEzPGDIbPrYlO4JWrJjjoComUdUQeS1PTZUSlNET6ZIARpLLU4iN8H5iLpUV
+g3L9bl1QzJr8P5ZE/UmHrRmU2mx8eEIK7YateQyps9OPpA2s2w1i+rOu0o205z11
+17nBvzWbG1vqcGoMvkWpq/x4FD1ADlAv0ntRbNIwygSYvL/JKJj0FcKFlQNwvEKp
+I7ms17PD1bAFJF+yOB8p0Dozy37jBa+tFneXKO2i/D5D5rPuY4s+cn2CQNp1xt+n
+pN5bpplw3kxtqCs4RQiGRqj5pKuW231vfdVm+DDzskRotoDPd+wyMwIDAQABo4IF
+MjCCBS4wHwYDVR0jBBgwFoAUkq7Uy4K0mcbRexFsZerFTWgh+awwHQYDVR0OBBYE
+FNsM7O7T1xzvmzT8ab/y3MPXcu4aMIH6BgNVHREEgfIwge+BG2dhYnJpZWxhc2lt
+YmF5YTgyQGdtYWlsLmNvbaSBzzCBzDEcMBoGCisGAQQBgqRCCgEMDEpPRUwgR0FC
+UklFTDEVMBMGCisGAQQBgqRCCgIMBVRBVEVTMRgwFgYKKwYBBAGCpEIKAwwIQVNJ
+TUJBWUExGjAYBgorBgEEAYKkQgoEDAoxNzIyODc5MTc2MRkwFwYJKwYBBAGBjxwB
+DApBLTIwMTIyMDI0MS8wLQYDVQQDDCYxNzIyODc5MTc2IEpPRUwgR0FCUklFTCBU
+QVRFUyBBU0lNQkFZQTETMBEGA1UEBQwKMTcyMjg3OTE3NjAOBgNVHQ8BAf8EBAMC
+BsAwHQYDVR0lBBYwFAYIKwYBBQUHAwQGCCsGAQUFBwMCMFAGA1UdHwRJMEcwRaBD
+oEGGP2h0dHA6Ly9jcmwuYW5mLmVzL2NybC9BTkZIaWdoQXNzdXJhbmNlRWN1YWRv
+ckludGVybWVkaWF0ZUNBLmNybDCCAQMGA1UdIASB+zCB+DCB3wYMKwYBBAGCpEIC
+BQEDMIHOMCgGCCsGAQUFBwIBFhxodHRwOi8vd3d3LmFuZi5lcy9kb2N1bWVudG9z
+MIGhBggrBgEFBQcCAjCBlAyBkUNlcnRpZmljYWRvIGNvbmZvcm1lIGEgbGEgbGVn
+aXNsYWNpw7NuIGRlIGZpcm1hIGVsZWN0csOzbmljYS4gQW50ZXMgZGUgYWNlcHRh
+cmxvIGNvbXBydWViZSBpbnRlZ3JpZGFkLCBsaW1pdGFjaW9uZXMsIHZpZ2VuY2lh
+IHkgdXNvcyBhdXRvcml6YWRvcy4wCQYHBACL7EABATAJBgdghVQBAwUIMIGbBggr
+BgEFBQcBAQSBjjCBizAnBggrBgEFBQcwAYYbaHR0cDovL29jc3AuYW5mLmVzL3Nw
+YWluL0FWMGAGCCsGAQUFBzAChlRodHRwOi8vd3d3LmFuZi5lcy9lcy9jZXJ0aWZp
+Y2F0ZXMtZG93bmxvYWQvQU5GSGlnaEFzc3VyYW5jZUVjdWFkb3JJbnRlcm1lZGlh
+dGVDQS5jZXIwDAYDVR0TAQH/BAIwADAoBgkrBgEEAYGPHBMEGwwZNjI3NDkzMDUy
+NDE2LTQ4NDY1NjQ3MzQ0MDAVBgorBgEEAYGPHBMCBAcMBTM3NDQyMCkGCisGAQQB
+gqRCEwEEGwwZNDg0NjU2NDczNDQwLTQ3NjgxOTc0NzA5NTAaBgorBgEEAYKkQgMB
+BAwMCjE3MjI4NzkxNzYwKwYKKwYBBAGCpEIDCgQdDBtUQVRFUyBBU0lNQkFZQSBK
+T0VMIEdBQlJJRUwwHQYKKwYBBAGCpEIDCwQPDA0xNzIyODc5MTc2MDAxMBIGCisG
+AQQBgqRCAwwEBAwCRUMwHAYKKwYBBAGCpEIDAgQODAxKT0VMIEdBQlJJRUwwHgYK
+KwYBBAGCpEIDAwQQDA5UQVRFUyBBU0lNQkFZQTAVBgorBgEEAYKkQgMJBAcMBVFV
+SVRPMBcGCisGAQQBgqRCKgEECQwHVUlPLTAwMzATBgorBgEEAYKkQi4BBAUMAzM2
+NTBQBgorBgEEAYKkQi8BBEIMQDI5NDExZWJlYWI2ODAyZGY1ZmQ4MmFhZjBjNmVm
+YjgxYzBkOWQwZmNkOTAxNzQ1YjM4NWY2MDM3ZGI1NWI5ZDgwDQYJKoZIhvcNAQEL
+BQADggIBACyUHTgeOZY+14it6Rqbx0WzqjWccoS4sMn1AhCfhCYqiCzZrbA34nMW
+oX9fW2Fr22EqNMSGd3OlTr+IVIiat44IkavMwCM+xv7vptP0UncFVIYdb0PLxb1Y
+QXPdpO97Gd+OL4M0A9H7MDESJPV5+vb82J6TZBFWkozafwLvajTztKjjLUK5OGgy
+F5ne49z1/mOop7cDxzqvzgEWPw5DbMxdEkzKYh6HYBOi0o7jNh/Jne+kroiYKWZW
+JVPFjuiIrw9iPR8s3ytheR1F5f2H8lgnfXr3N9ONqnyrhP7cxM3LK53CKhEZ9Sae
+8aU+vU3MSVJqRIcuY90CY67CVxfNgcwuHjFNVgm2I29MllAsqt8G+iWpW+0sBctS
+5ngyfMRZauXqDJkDzIanNGwI7iNc8g8nygu2Kw0b3Q2W1M5Z9W05JoEPN6NLGT3M
+SPqRYFdeV/89Sp6IrEKUVXHaTqWoyYI8L8hhIH3rgYbl9O6Twf9f7z+h1MuJjbId
+aMW68TgGWQlxmghkygBsPTYbiu1+e0DHd09+txm5OoV9vxG5uQwPz4BVKPGri3Mj
+ZpbGpBqQ63/7w20da/h3o985aGPtskBZESwAPQvdyzG0Y7N1Sgf4eEfZdidpsW3P
+vHXFtDHy3HtunTCZPW0Dwbg+NA9EfiaKTgOgDmlm9jfrJq2JATnq
+</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature></factura>
