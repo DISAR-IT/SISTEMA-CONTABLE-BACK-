@@ -241,19 +241,16 @@ class InvoiceService:
         self.db.add(invoice)
         await self.db.flush()
         
-        # Crear items con los totales enviados desde el frontend
-        inv_inventory = InventoryService(self.db)
+        # Crear items con los totales enviados desde el frontend (sin afectar stock aún)
         for item_data in invoice_data.items:
-            # Verificar producto o servicio si se especifica
+            # Verificar producto o servicio si se especifica (pertenencia a la empresa)
             if item_data.product_id:
-                # Registrar salida de stock por producto desde la bodega indicada
-                movement = StockMovementCreate(
-                    warehouse_id=invoice_data.warehouse_id,
-                    type="OUTPUT",
-                    quantity=item_data.quantity,
-                    reason=f"Venta factura {invoice_number_to_use}",
+                product_result = await self.db.execute(
+                    select(Product).where(Product.id == item_data.product_id, Product.company_id == company_id)
                 )
-                await inv_inventory.register_stock_movement(company_id, movement, item_data.product_id)
+                product = product_result.scalar_one_or_none()
+                if not product:
+                    raise NotFoundException(f"Producto con ID {item_data.product_id} no encontrado")
             
             if item_data.service_id:
                 service_result = await self.db.execute(
@@ -263,8 +260,6 @@ class InvoiceService:
                 if not service:
                     raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
 
-                
-            
             # Crear item con los totales enviados desde el frontend
             item = InvoiceItem(
                 invoice_id=invoice.id,
@@ -276,7 +271,7 @@ class InvoiceService:
                 discount_percentage=item_data.discount_percentage,
                 subtotal=item_data.subtotal,
                 iva_amount=item_data.iva_amount,
-                ice_amount=item_data.ice_amount,  # Para items es Decimal
+                ice_amount=item_data.ice_amount,
                 irbpnr_amount=item_data.irbpnr_amount,
                 total_amount=item_data.total_amount
             )
@@ -362,6 +357,8 @@ class InvoiceService:
             )
             await self.db.commit()
             await self.db.refresh(invoice)
+            # Recargar la factura con relaciones para evitar lazy loads fuera del contexto async
+            invoice = await self.get_invoice_by_id(invoice_id, company_id)
         
         return invoice
 
@@ -400,18 +397,37 @@ class InvoiceService:
         elif 'status' in update_data and isinstance(update_data['status'], str):
             update_data['status'] = update_data['status'].lower()
         
-        # Si cambia a 'sent', generar access_code y promover a 'authorized' automáticamente
+        # Si cambia a 'sent', registrar salidas de stock y luego generar access_code y promover a 'authorized'
         if update_data.get('status') == InvoiceStatus.SENT.value:
-            try:
-                # Generar access_code si no existe aún
-                if not getattr(invoice, 'access_code', None):
-                    access_code = self._generate_access_code(invoice)
-                    update_data['access_code'] = access_code
-                # Promover estado a authorized automáticamente al contar con access_code
+            if invoice.status == InvoiceStatus.DRAFT:
+                # Construir motivo: FAC {estab}-{pto}-{sec} {access_code}
+                estab = str(invoice.establishment_id).zfill(3)
+                pto_emision = "001"
+                secuencial = str(invoice.invoice_number)[-9:].zfill(9)
+                access_code = getattr(invoice, 'access_code', None) or self._generate_access_code(invoice)
+                reason = f"FAC {estab}-{pto_emision}-{secuencial} {access_code}"
+                # Registrar salida por cada producto
+                inv_inventory = InventoryService(self.db)
+                for item in (invoice.items or []):
+                    if item.product_id:
+                        movement = StockMovementCreate(
+                            warehouse_id=invoice.warehouse_id,
+                            type="OUTPUT",
+                            quantity=item.quantity,
+                            reason=reason,
+                        )
+                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                # Persistir access_code y promover a authorized
+                update_data['access_code'] = access_code
                 update_data['status'] = InvoiceStatus.AUTHORIZED.value
-            except Exception:
-                # No bloquear el cambio de estado si falla la generación; se puede intentar luego
-                pass
+            else:
+                # Evitar doble salida; solo asegurar access_code y promover a authorized si aplica
+                try:
+                    if not getattr(invoice, 'access_code', None):
+                        update_data['access_code'] = self._generate_access_code(invoice)
+                    update_data['status'] = InvoiceStatus.AUTHORIZED.value
+                except Exception:
+                    pass
         if update_data:
             await self.db.execute(
                 update(Invoice)
@@ -433,21 +449,7 @@ class InvoiceService:
         if invoice.status != InvoiceStatus.DRAFT:
             raise ConflictException("Solo se pueden eliminar facturas en estado borrador")
         
-        # Restaurar stock de productos (entrada) antes de eliminar la factura
-        inv_inventory = InventoryService(self.db)
-        for item in invoice.items:
-            if item.product_id:
-                movement = StockMovementCreate(
-                    warehouse_id=invoice.warehouse_id,
-                    type="INPUT",
-                    quantity=item.quantity,
-                    reason=f"Reverso por eliminación de factura {invoice.invoice_number}",
-                )
-                try:
-                    await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
-                except Exception:
-                    # No bloquear eliminación si falla revertir stock; registrar y continuar
-                    pass
+        # No hay movimientos de stock que revertir en borradores
         
         # Eliminar factura permanentemente usando el ORM para respetar cascades en items
         await self.db.delete(invoice)
