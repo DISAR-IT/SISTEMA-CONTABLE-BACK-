@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_company_context, require_admin_or_vendedor
 from app.schemas.common import DataResponse, ListResponse
-from app.schemas.warehouse import WarehouseCreate, WarehouseResponse
+from app.schemas.warehouse import WarehouseCreate, WarehouseResponse, WarehouseWithProductsResponse
 from app.services.warehouse_service import WarehouseService
 
 
@@ -30,6 +30,18 @@ async def list_warehouses(
 ):
     service = WarehouseService(db)
     items = await service.list_warehouses(company_id)
+    total = len(items)
+    return ListResponse(data=items, total=total, page=1, size=total, pages=1)
+
+
+@router.get("/with-products", response_model=ListResponse[WarehouseWithProductsResponse])
+async def list_warehouses_with_products(
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WarehouseService(db)
+    items = await service.list_warehouses_with_products(company_id)
     total = len(items)
     return ListResponse(data=items, total=total, page=1, size=total, pages=1)
 
