@@ -57,6 +57,7 @@ class InvoiceBase(BaseModel):
     client_id: int = Field(..., description="ID del cliente")
     seller_id: Optional[int] = Field(None, description="ID del vendedor (opcional)")
     establishment_id: int = Field(..., description="ID del punto de emisión")
+    warehouse_id: int = Field(..., description="ID de la bodega desde donde salen los productos")
     invoice_number: str = Field(..., min_length=1, max_length=20)
     issue_date: date = Field(..., description="Fecha de emisión")
     due_date: date = Field(..., description="Fecha de vencimiento")
@@ -116,6 +117,7 @@ class InvoiceUpdate(BaseModel):
     client_id: Optional[int] = None
     seller_id: Optional[int] = None
     establishment_id: Optional[int] = None
+    warehouse_id: Optional[int] = None
     invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
     issue_date: Optional[date] = None
     due_date: Optional[date] = None

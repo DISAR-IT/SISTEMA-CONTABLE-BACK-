@@ -26,6 +26,7 @@ class Invoice(Base):
     seller_id = Column(Integer, ForeignKey("sellers.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
     access_code = Column(String(64), unique=True, index=True)
     # Número de autorización (cuando aplique). Campo opcional editable por endpoint dedicado
@@ -75,6 +76,7 @@ class Invoice(Base):
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")
     payment_form = relationship("PaymentForm")
+    warehouse = relationship("Warehouse")
     
     def __repr__(self):
         return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"

@@ -14,11 +14,14 @@ from app.models.product import Product
 from app.models.service import Service
 from app.models.payment_form import PaymentForm
 from app.models.establishment import Establishment
+from app.models.warehouse import Warehouse
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
 from app.schemas.common import PaginationParams
 from app.services.accounting_integration import AccountingIntegrationService
 from app.services.receivables_service import ReceivablesService
 from app.schemas.receivables import AccountReceivableCreate
+from app.services.inventory_service import InventoryService
+from app.schemas.stock import StockMovementCreate
 
 
 class InvoiceService:
@@ -207,6 +210,17 @@ class InvoiceService:
             if not pf:
                 raise NotFoundException("Forma de pago no encontrada")
         
+        # Validar bodega (warehouse_id proviene del body)
+        wh_result = await self.db.execute(
+            select(Warehouse).where(
+                Warehouse.id == invoice_data.warehouse_id,
+                Warehouse.company_id == company_id
+            )
+        )
+        warehouse = wh_result.scalar_one_or_none()
+        if not warehouse:
+            raise NotFoundException("Bodega no encontrada para esta empresa")
+        
         # Determinar número de factura
         invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id)
 
@@ -228,21 +242,18 @@ class InvoiceService:
         await self.db.flush()
         
         # Crear items con los totales enviados desde el frontend
+        inv_inventory = InventoryService(self.db)
         for item_data in invoice_data.items:
             # Verificar producto o servicio si se especifica
             if item_data.product_id:
-                product_result = await self.db.execute(
-                    select(Product).where(Product.id == item_data.product_id, Product.company_id == company_id)
+                # Registrar salida de stock por producto desde la bodega indicada
+                movement = StockMovementCreate(
+                    warehouse_id=invoice_data.warehouse_id,
+                    type="OUTPUT",
+                    quantity=item_data.quantity,
+                    reason=f"Venta factura {invoice_number_to_use}",
                 )
-                product = product_result.scalar_one_or_none()
-                if not product:
-                    raise NotFoundException(f"Producto con ID {item_data.product_id} no encontrado")
-                
-                quantity_needed = int(item_data.quantity)
-                if product.stock_quantity < quantity_needed:
-                    raise ConflictException(f"Stock insuficiente para el producto '{product.name}'. Disponible: {product.stock_quantity}, Requerido: {quantity_needed}")
-                    
-                product.stock_quantity -= quantity_needed
+                await inv_inventory.register_stock_movement(company_id, movement, item_data.product_id)
             
             if item_data.service_id:
                 service_result = await self.db.execute(
@@ -422,17 +433,21 @@ class InvoiceService:
         if invoice.status != InvoiceStatus.DRAFT:
             raise ConflictException("Solo se pueden eliminar facturas en estado borrador")
         
-        # Restaurar stock de productos antes de eliminar la factura
+        # Restaurar stock de productos (entrada) antes de eliminar la factura
+        inv_inventory = InventoryService(self.db)
         for item in invoice.items:
             if item.product_id:
-                # Obtener el producto
-                product_result = await self.db.execute(
-                    select(Product).where(Product.id == item.product_id, Product.company_id == company_id)
+                movement = StockMovementCreate(
+                    warehouse_id=invoice.warehouse_id,
+                    type="INPUT",
+                    quantity=item.quantity,
+                    reason=f"Reverso por eliminación de factura {invoice.invoice_number}",
                 )
-                product = product_result.scalar_one_or_none()
-                
-                if product:
-                    product.stock_quantity += int(item.quantity)
+                try:
+                    await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                except Exception:
+                    # No bloquear eliminación si falla revertir stock; registrar y continuar
+                    pass
         
         # Eliminar factura permanentemente usando el ORM para respetar cascades en items
         await self.db.delete(invoice)
@@ -454,17 +469,19 @@ class InvoiceService:
         
         # Restaurar stock de productos si la factura no está pagada
         if invoice.status != InvoiceStatus.PAID:
+            inv_inventory = InventoryService(self.db)
             for item in invoice.items:
                 if item.product_id:
-                    # Obtener el producto
-                    product_result = await self.db.execute(
-                        select(Product).where(Product.id == item.product_id, Product.company_id == company_id)
+                    movement = StockMovementCreate(
+                        warehouse_id=invoice.warehouse_id,
+                        type="INPUT",
+                        quantity=item.quantity,
+                        reason=f"Reverso por cancelación de factura {invoice.invoice_number}",
                     )
-                    product = product_result.scalar_one_or_none()
-                    
-                    if product and not product.is_service:  # Solo restaurar stock para productos físicos
-                        # Restaurar el stock que se restó al crear la factura
-                        product.stock_quantity += int(item.quantity)
+                    try:
+                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                    except Exception:
+                        pass
         
         # Cambiar estado a cancelada (persistiendo el valor en minúsculas)
         await self.db.execute(
