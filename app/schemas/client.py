@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, validator, EmailStr
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, date
 from app.models.client import ClientType
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
@@ -13,6 +13,7 @@ class ClientBase(BaseModel):
     business_name: Optional[str] = Field(None, max_length=255)
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
+    fecha_nacimiento: Optional[date] = Field(None, description="Fecha de nacimiento (opcional)")
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -69,6 +70,7 @@ class ClientUpdate(BaseModel):
     business_name: Optional[str] = Field(None, max_length=255)
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
+    fecha_nacimiento: Optional[date] = Field(None, description="Fecha de nacimiento (opcional)")
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -109,6 +111,7 @@ class ClientResponse(BaseModel):
     id: int
     category_id: Optional[int] = None
     credit_type_id: Optional[int] = None
+    fecha_nacimiento: Optional[date] = None
     identification: str
     client_type: ClientType
     full_name: str

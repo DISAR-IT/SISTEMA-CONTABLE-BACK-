@@ -43,6 +43,7 @@ class ClientBankAccountService:
             account_number=data.account_number,
             is_interbank=data.is_interbank,
             registration_date=data.registration_date,
+            observaciones=getattr(data, "observaciones", None),
             status=ClientBankAccountStatus.active,  # enforce active for the new one
         )
         self.db.add(account)

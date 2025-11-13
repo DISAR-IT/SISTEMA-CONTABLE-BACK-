@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, DateTime, Enum, ForeignKey, Date, Integer, UniqueConstraint
+from sqlalchemy import Column, String, Boolean, DateTime, Enum, ForeignKey, Date, Integer, UniqueConstraint, Text
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -27,12 +27,6 @@ class ClientBankAccountStatus(str, enum.Enum):
     authorized = "authorized"
     rejected = "rejected"
 
-
-class AccountType(str, enum.Enum):
-    savings = "savings"
-    checking = "checking"
-
-
 class ClientBankAccount(Base):
     __tablename__ = "client_bank_accounts"
 
@@ -41,10 +35,12 @@ class ClientBankAccount(Base):
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
     bank_id = Column(String(36), ForeignKey("banks.id"), nullable=False, index=True)
     bank_interbank_id = Column(String(36), ForeignKey("bank_interbanks.id"), nullable=True, index=True)
-    account_type = Column(Enum(AccountType), nullable=False)
+    # Plain string type for account_type to avoid enum collisions
+    account_type = Column(String(20), nullable=False)
     account_number = Column(String(30), nullable=False, index=True)
     is_interbank = Column(Boolean, default=False, nullable=False)
     registration_date = Column(Date, nullable=False)
+    observaciones = Column(Text)
     status = Column(Enum(ClientBankAccountStatus), default=ClientBankAccountStatus.active, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

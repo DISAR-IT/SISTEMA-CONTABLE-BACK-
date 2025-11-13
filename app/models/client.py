@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON, Date
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -19,6 +19,7 @@ class Client(Base):
     client_type = Column(Enum(ClientType), nullable=False)
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
+    fecha_nacimiento = Column(Date, nullable=True)
     full_name = Column(String(255), nullable=False)
     business_name = Column(String(255))  # Para personas jurídicas
     
