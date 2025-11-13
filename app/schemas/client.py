@@ -12,6 +12,7 @@ class ClientBase(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=255)
     business_name: Optional[str] = Field(None, max_length=255)
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
+    credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -67,6 +68,7 @@ class ClientUpdate(BaseModel):
     full_name: Optional[str] = Field(None, min_length=2, max_length=255)
     business_name: Optional[str] = Field(None, max_length=255)
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
+    credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -106,6 +108,7 @@ class ClientResponse(BaseModel):
     """Esquema de respuesta para clientes sin validación de identificación"""
     id: int
     category_id: Optional[int] = None
+    credit_type_id: Optional[int] = None
     identification: str
     client_type: ClientType
     full_name: str

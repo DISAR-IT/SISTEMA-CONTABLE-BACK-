@@ -13,6 +13,7 @@ from app.models.seller import Seller
 from app.models.product import Product
 from app.models.service import Service
 from app.models.payment_form import PaymentForm
+from app.models.credit_type import CreditType
 from app.models.establishment import Establishment
 from app.models.warehouse import Warehouse
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
@@ -210,6 +211,14 @@ class InvoiceService:
             if not pf:
                 raise NotFoundException("Forma de pago no encontrada")
         
+        # Validar tipo de crédito si se envía
+        if getattr(invoice_data, "credit_type_id", None) is not None:
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == invoice_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
+        
         # Validar bodega (warehouse_id proviene del body)
         wh_result = await self.db.execute(
             select(Warehouse).where(
@@ -335,6 +344,14 @@ class InvoiceService:
             seller = seller_result.scalar_one_or_none()
             if not seller:
                 raise NotFoundException("Vendedor no encontrado")
+        
+        # Validar tipo de crédito si se envía
+        if getattr(invoice_data, "credit_type_id", None) is not None and invoice_data.credit_type_id != getattr(invoice, "credit_type_id", None):
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == invoice_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
         
         # Actualizar campos
         update_data = invoice_data.model_dump(exclude_unset=True)

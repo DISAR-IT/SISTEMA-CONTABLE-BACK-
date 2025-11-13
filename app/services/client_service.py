@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.client import Client, ClientType
+from app.models.credit_type import CreditType
 from app.schemas.client import ClientCreate, ClientUpdate, ClientSearch
 from app.schemas.common import PaginationParams
 
@@ -72,6 +73,14 @@ class ClientService:
         if existing_client:
             raise ConflictException("La identificación ya está registrada en esta empresa")
         
+        # Validar tipo de crédito si se envía
+        if getattr(client_data, "credit_type_id", None) is not None:
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == client_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
+        
         # Crear cliente
         client_data_dict = client_data.dict()
         client_data_dict['company_id'] = company_id
@@ -95,6 +104,14 @@ class ClientService:
             if existing_client:
                 raise ConflictException("La identificación ya está registrada en esta empresa")
         
+        # Validar tipo de crédito si se envía
+        if getattr(client_data, "credit_type_id", None) is not None and client_data.credit_type_id != getattr(client, "credit_type_id", None):
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == client_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
+
         # Actualizar campos
         update_data = client_data.dict(exclude_unset=True)
         if update_data:

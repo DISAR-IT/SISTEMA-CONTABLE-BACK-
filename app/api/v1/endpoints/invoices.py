@@ -58,6 +58,7 @@ def invoice_to_dict(invoice):
         "client_id": invoice.client_id,
         "seller_id": getattr(invoice, "seller_id", None),
         "category_id": getattr(invoice, "category_id", None),
+        "credit_type_id": getattr(invoice, "credit_type_id", None),
         "payment_form_id": getattr(invoice, "payment_form_id", None),
         "client_name": (getattr(invoice.client, "full_name", None) or getattr(invoice.client, "business_name", None)) if getattr(invoice, "client", None) else None,
         "establishment_id": invoice.establishment_id,
