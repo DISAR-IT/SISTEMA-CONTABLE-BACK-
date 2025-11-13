@@ -2,6 +2,7 @@ from typing import Optional, List, Tuple
 from decimal import Decimal
 from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy import select, update, func
 
 from app.core.exceptions import NotFoundException, ConflictException
@@ -22,21 +23,46 @@ class ReceivablesService:
 
     async def get_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
         res = await self.db.execute(
-            select(AccountReceivable).where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice),
+                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
         )
         return res.scalar_one_or_none()
 
-    async def list(self, company_id: int, client_id: Optional[int] = None, status: Optional[AccountsReceivableStatus] = None, page: int = 1, size: int = 10) -> Tuple[List[AccountReceivable], int]:
-        q = select(AccountReceivable).where(AccountReceivable.company_id == company_id).order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+    async def list(self, company_id: int, client_id: Optional[int] = None, status: Optional[AccountsReceivableStatus] = None, page: int = 1, size: int = 10, invoice_id: Optional[int] = None) -> Tuple[List[AccountReceivable], int]:
+        q = (
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice),
+                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(AccountReceivable.company_id == company_id)
+            .order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+        )
         if client_id:
             q = q.where(AccountReceivable.client_id == client_id)
         if status:
             q = q.where(AccountReceivable.status == status)
+        if invoice_id:
+            q = q.where(AccountReceivable.invoice_id == invoice_id)
         count_q = select(func.count()).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
         return res.scalars().all(), total
+
+    async def list_by_invoice(self, company_id: int, invoice_id: int) -> List[AccountReceivable]:
+        res = await self.db.execute(
+            select(AccountReceivable).where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice_id).order_by(AccountReceivable.id.asc())
+        )
+        return res.scalars().all()
 
     async def create(self, company_id: int, data: AccountReceivableCreate) -> AccountReceivable:
         # Validate client and optional links
@@ -79,6 +105,62 @@ class ReceivablesService:
             await self.db.commit()
             await self.db.refresh(rec)
         return rec
+
+    async def update_installment_schedule(self, company_id: int, invoice_id: int, installments: List[dict]) -> List[AccountReceivable]:
+        """Actualiza fechas y montos de cuotas de una factura.
+        - Valida que la suma de montos sea igual al total de la factura.
+        - Valida que ninguna cuota quede por debajo de lo ya pagado.
+        Requiere que installments sea lista de dicts: {id, date_due, amount}
+        """
+        # Cargar factura y cuotas existentes
+        inv = await self.db.scalar(select(Invoice).where(Invoice.id == invoice_id, Invoice.company_id == company_id))
+        if not inv:
+            raise NotFoundException("Factura no encontrada")
+        existing: List[AccountReceivable] = await self.list_by_invoice(company_id, invoice_id)
+        if not existing:
+            raise NotFoundException("No hay cuotas registradas para esta factura")
+        # Mapas auxiliares
+        id_to_rec = {r.id: r for r in existing}
+        # Validar ids
+        update_ids = {int(it['id']) for it in installments}
+        unknown = update_ids.difference(id_to_rec.keys())
+        if unknown:
+            raise ConflictException(f"Existen cuotas desconocidas: {sorted(list(unknown))}")
+        # Suma de pagos aplicados por cuota (sin activar lazy load): agregamos por consulta
+        from decimal import Decimal
+        paid_rows = await self.db.execute(
+            select(AccountReceivablePayment.accounts_receivable_id, func.coalesce(func.sum(AccountReceivablePayment.amount), 0))
+            .where(AccountReceivablePayment.accounts_receivable_id.in_(update_ids))
+            .group_by(AccountReceivablePayment.accounts_receivable_id)
+        )
+        paid_map = {rid: Decimal(str(total)) for rid, total in paid_rows.all()}
+        # Validar montos y acumular total
+        new_total = Decimal('0')
+        for it in installments:
+            rec = id_to_rec[int(it['id'])]
+            amount = Decimal(str(it['amount']))
+            already_paid = paid_map.get(rec.id, Decimal('0'))
+            if amount < already_paid:
+                raise ConflictException(f"La cuota {rec.id} no puede ser menor a lo ya pagado")
+            new_total += amount
+        if new_total != Decimal(str(inv.total_amount)):
+            raise ConflictException("La suma de las cuotas debe ser igual al total de la factura")
+        # Aplicar cambios
+        for it in installments:
+            rec = id_to_rec[int(it['id'])]
+            amount = Decimal(str(it['amount']))
+            due = it['date_due']
+            # Recalcular balance = nuevo total - pagos realizados
+            already_paid = paid_map.get(rec.id, Decimal('0'))
+            new_balance = amount - already_paid
+            await self.db.execute(
+                update(AccountReceivable)
+                .where(AccountReceivable.id == rec.id, AccountReceivable.company_id == company_id)
+                .values(total_amount=amount, balance=new_balance, date_due=due)
+            )
+        await self.db.commit()
+        # Devolver cuotas actualizadas
+        return await self.list_by_invoice(company_id, invoice_id)
 
     async def _get_required_accounts(self, company_id: int) -> dict:
         codes_needed = {

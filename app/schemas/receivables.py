@@ -33,6 +33,21 @@ class AccountReceivableUpdate(BaseModel):
 class AccountReceivableResponse(AccountReceivableBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     journal_id: Optional[int] = None
+    # Campos enriquecidos opcionales
+    client: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
+    journal: Optional[dict] = None
+
+
+class ReceivableInstallmentPatch(BaseModel):
+    id: int = Field(..., description="ID de la cuota (CxC)")
+    date_due: date
+    amount: Decimal = Field(..., gt=0)
+
+
+class ReceivableScheduleUpdate(BaseModel):
+    installments: List[ReceivableInstallmentPatch] = Field(..., min_items=1)
 
 
 class AccountReceivablePaymentBase(BaseModel):

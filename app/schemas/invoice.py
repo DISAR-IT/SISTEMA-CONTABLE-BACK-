@@ -163,12 +163,17 @@ class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     status: InvoiceStatus
     access_code: Optional[str] = None
     client_name: Optional[str] = None
+    seller_name: Optional[str] = None
     items: List[InvoiceItemResponse] = []
     
     # Información del cliente
     client: Optional[dict] = None
     # Información del vendedor
     seller: Optional[dict] = None
+    # Información de catálogos asociados
+    payment_form: Optional[dict] = None
+    category: Optional[dict] = None
+    credit_type: Optional[dict] = None
     
     # Información del usuario que creó la factura
     created_by_user: Optional[dict] = None

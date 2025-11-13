@@ -16,6 +16,7 @@ from app.models.payment_form import PaymentForm
 from app.models.credit_type import CreditType
 from app.models.establishment import Establishment
 from app.models.warehouse import Warehouse
+from app.models.receivables import AccountReceivable
 from app.schemas.invoice import InvoiceCreate, InvoiceUpdate, InvoiceSearch, InvoiceStatusUpdate, InvoiceAuthorizationUpdate
 from app.schemas.common import PaginationParams
 from app.services.accounting_integration import AccountingIntegrationService
@@ -29,22 +30,39 @@ class InvoiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def _get_next_invoice_number(self, company_id: int) -> str:
-        """Obtener el siguiente número secuencial basado en la última factura de la empresa."""
+    async def _get_next_invoice_number(self, company_id: int, establishment_id: int) -> str:
+        """Obtener el siguiente número secuencial formateado por serie.
+        Formato: EEE-PPP-SSSSSSSSS
+        - EEE: establecimiento con 3 dígitos (zfill)
+        - PPP: punto de emisión (por ahora fijo '001')
+        - SSSSSSSSS: secuencial de 9 dígitos
+        El secuencial se incrementa en base a la última factura de la empresa y del establecimiento.
+        """
         result = await self.db.execute(
             select(Invoice)
-            .where(Invoice.company_id == company_id)
+            .where(
+                Invoice.company_id == company_id,
+                Invoice.establishment_id == establishment_id
+            )
             .order_by(Invoice.created_at.desc())
             .limit(1)
         )
         last_invoice = result.scalar_one_or_none()
+        estab_code = str(establishment_id).zfill(3)
+        pto_emision = "001"
         if not last_invoice or not getattr(last_invoice, "invoice_number", None):
-            return "1"
+            next_seq = "000000001"
+            return f"{estab_code}-{pto_emision}-{next_seq}"
         try:
-            return str(int(str(last_invoice.invoice_number)) + 1)
+            last_num_str = str(last_invoice.invoice_number)
+            # Tomar los últimos 9 dígitos del invoice_number (ignorando separadores)
+            digits = "".join(ch for ch in last_num_str if ch.isdigit())
+            last_seq = int(digits[-9:]) if digits else 0
+            next_seq = str(last_seq + 1).zfill(9)
+            return f"{estab_code}-{pto_emision}-{next_seq}"
         except Exception:
-            # Si el último número no es puramente numérico, reiniciar a 1
-            return "1"
+            # Si no se puede parsear, reiniciar secuencia
+            return f"{estab_code}-{pto_emision}-000000001"
     
     def _modulo11(self, digits: str) -> str:
         """Calcula el dígito verificador según módulo 11 (patrón SRI)."""
@@ -87,6 +105,9 @@ class InvoiceService:
             .options(
                 selectinload(Invoice.client),
                 selectinload(Invoice.seller),
+                selectinload(Invoice.category),
+                selectinload(Invoice.credit_type),
+                selectinload(Invoice.payment_form),
                 selectinload(Invoice.created_by_user),
                 selectinload(Invoice.items).selectinload(InvoiceItem.product),
                 selectinload(Invoice.items).selectinload(InvoiceItem.service)
@@ -112,6 +133,9 @@ class InvoiceService:
         query = select(Invoice).options(
             selectinload(Invoice.client),
             selectinload(Invoice.seller),
+            selectinload(Invoice.category),
+            selectinload(Invoice.credit_type),
+            selectinload(Invoice.payment_form),
             selectinload(Invoice.created_by_user),
             selectinload(Invoice.items).selectinload(InvoiceItem.product),
             selectinload(Invoice.items).selectinload(InvoiceItem.service)
@@ -230,8 +254,8 @@ class InvoiceService:
         if not warehouse:
             raise NotFoundException("Bodega no encontrada para esta empresa")
         
-        # Determinar número de factura
-        invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id)
+        # Determinar número de factura (formato serie: EEE-001-SSSSSSSSS)
+        invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id, establishment_id)
 
         # Crear factura
         invoice_dict = invoice_data.model_dump(exclude={'items', 'establishment_id'})
@@ -287,8 +311,9 @@ class InvoiceService:
             self.db.add(item)
         
         await self.db.commit()
+        await self.db.refresh(invoice)
 
-        # Generar asiento contable automático para la venta
+        # Generar asiento contable automático para la venta (se mantiene en creación)
         try:
             integration = AccountingIntegrationService(self.db)
             await integration.create_journal_from_invoice(invoice.id, company_id, user_id)
@@ -296,20 +321,7 @@ class InvoiceService:
             # No bloquear la creación de factura si falla contabilidad; se puede reintentar
             print(f"[WARN] Error generando asiento contable para factura {invoice.id}: {e}")
 
-        # Crear CxC automáticamente
-        try:
-            rec_service = ReceivablesService(self.db)
-            await rec_service.create(company_id, AccountReceivableCreate(
-                client_id=invoice.client_id,
-                invoice_id=invoice.id,
-                sales_note_id=None,
-                date_issue=invoice.issue_date,
-                date_due=invoice.due_date,
-                total_amount=invoice.total_amount,
-                balance=invoice.total_amount,
-            ))
-        except Exception as e:
-            print(f"[WARN] Error creando CxC para factura {invoice.id}: {e}")
+        # Nota: la CxC se generará cuando la factura pase a estado 'sent' (no al crear)
 
         # Obtener la factura creada con sus relaciones
         created_invoice = await self.get_invoice_by_id(invoice.id, company_id)
@@ -434,6 +446,11 @@ class InvoiceService:
                             reason=reason,
                         )
                         await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                # Generar CxC por cuotas (si aplica) al momento de enviar
+                try:
+                    await self._create_receivables_for_invoice(company_id, invoice)
+                except Exception as e:
+                    print(f"[WARN] Error creando plan de CxC para factura {invoice.id}: {e}")
                 # Persistir access_code y promover a authorized
                 update_data['access_code'] = access_code
                 update_data['status'] = InvoiceStatus.AUTHORIZED.value
@@ -453,8 +470,90 @@ class InvoiceService:
             )
             await self.db.commit()
             await self.db.refresh(invoice)
+            # Recargar la factura con relaciones para evitar cargas perezosas fuera del contexto async
+            invoice = await self.get_invoice_by_id(invoice_id, company_id)
         
         return invoice
+
+    async def _create_receivables_for_invoice(self, company_id: int, invoice: Invoice) -> None:
+        """Genera las cuentas por cobrar de una factura al pasar a 'sent' si existe un tipo de crédito.
+        - Si NO hay tipo de crédito: no se crea CxC.
+        - Si hay tipo de crédito y aplica a ventas:
+            * Si cuotas <= 1 → una única CxC por el total.
+            * Si cuotas > 1 → divide equitativamente entre el número de cuotas y distribuye fechas hasta due_date.
+        """
+        # Evitar duplicados: si existen CxC para esta factura, no crear de nuevo
+        try:
+            by_invoice = await self.db.execute(
+                select(AccountReceivable).where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice.id)
+            )
+            if by_invoice.scalars().first():
+                return
+        except Exception:
+            pass
+        
+        # Si no hay tipo de crédito, no se generan CxC al enviar
+        if not getattr(invoice, "credit_type_id", None):
+            return
+
+        # Validar tipo de crédito y uso en ventas
+        ct = (await self.db.execute(
+            select(CreditType).where(CreditType.id == invoice.credit_type_id, CreditType.company_id == company_id)
+        )).scalar_one_or_none()
+        if not ct or not getattr(ct, "aplica_venta", False):
+            return
+
+        rec_service = ReceivablesService(self.db)
+        # Determinar número de cuotas (al menos 1)
+        num_cuotas = int(ct.cuotas or 1)
+        if num_cuotas < 1:
+            num_cuas_placeholder = None  # keep parser happy
+            num_cuotas = 1
+
+        # Calcular montos por cuota
+        from decimal import Decimal, ROUND_HALF_UP
+        total = Decimal(str(invoice.total_amount))
+        if num_cuotas <= 1:
+            await rec_service.create(company_id, AccountReceivableCreate(
+                client_id=invoice.client_id,
+                invoice_id=invoice.id,
+                sales_note_id=None,
+                date_issue=invoice.issue_date,
+                date_due=invoice.due_date,
+                total_amount=total,
+                balance=total,
+            ))
+            return
+
+        base = (total / Decimal(num_cuotas)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        amounts = [base for _ in range(num_cuotas)]
+        # Ajustar diferencia por redondeo en la última cuota
+        diff = total - sum(amounts)
+        if diff != Decimal("0.00"):
+            amounts[-1] = (amounts[-1] + diff).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        # Generar fechas mensuales: primera en due_date, luego mismo día en meses sucesivos
+        from calendar import monthrange
+        from datetime import date as _date
+
+        def add_months_safe(d: _date, months: int) -> _date:
+            year = d.year + ((d.month - 1 + months) // 12)
+            month = ((d.month - 1 + months) % 12) + 1
+            last_day = monthrange(year, month)[1]
+            day = d.day if d.day <= last_day else last_day
+            return _date(year, month, day)
+
+        for i in range(num_cuotas):
+            due = add_months_safe(invoice.due_date, i)
+            await rec_service.create(company_id, AccountReceivableCreate(
+                client_id=invoice.client_id,
+                invoice_id=invoice.id,
+                sales_note_id=None,
+                date_issue=invoice.issue_date,
+                date_due=due,
+                total_amount=amounts[i],
+                balance=amounts[i],
+            ))
     
     async def delete_invoice(self, invoice_id: int, company_id: int) -> bool:
         """Eliminar factura permanentemente"""

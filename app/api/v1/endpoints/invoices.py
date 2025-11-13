@@ -47,9 +47,11 @@ def invoice_to_dict(invoice):
     # Vendedor: nuevos campos múltiples
     seller_email = None
     seller_phone = None
+    seller_name = None
     if getattr(invoice, "seller", None):
         seller_email = pick_primary(getattr(invoice.seller, "emails", None) or [], getattr(invoice.seller, "primary_email_index", None))
         seller_phone = pick_primary(getattr(invoice.seller, "phones", None) or [], getattr(invoice.seller, "primary_phone_index", None))
+        seller_name = getattr(invoice.seller, "full_name", None) or getattr(invoice.seller, "business_name", None)
     
     return {
         "id": invoice.id,
@@ -60,6 +62,27 @@ def invoice_to_dict(invoice):
         "category_id": getattr(invoice, "category_id", None),
         "credit_type_id": getattr(invoice, "credit_type_id", None),
         "payment_form_id": getattr(invoice, "payment_form_id", None),
+        # Nombres/descripcion amigables
+        "seller_name": seller_name,
+        "category": ({
+            "id": getattr(invoice.category, "id", None),
+            "name": getattr(invoice.category, "name", None),
+            "estado": getattr(invoice.category, "estado", None),
+        } if getattr(invoice, "category", None) else None),
+        "credit_type": ({
+            "id": getattr(invoice.credit_type, "id", None),
+            "name": getattr(invoice.credit_type, "name", None),
+            "cuotas": getattr(invoice.credit_type, "cuotas", None),
+            "aplica_compra": getattr(invoice.credit_type, "aplica_compra", None),
+            "aplica_venta": getattr(invoice.credit_type, "aplica_venta", None),
+            "estado": getattr(invoice.credit_type, "estado", None),
+        } if getattr(invoice, "credit_type", None) else None),
+        "payment_form": ({
+            "id": getattr(invoice.payment_form, "id", None),
+            "name": getattr(invoice.payment_form, "name", None),
+            "description": getattr(invoice.payment_form, "description", None),
+            "code": getattr(invoice.payment_form, "code", None),
+        } if getattr(invoice, "payment_form", None) else None),
         "client_name": (getattr(invoice.client, "full_name", None) or getattr(invoice.client, "business_name", None)) if getattr(invoice, "client", None) else None,
         "establishment_id": invoice.establishment_id,
         "warehouse_id": getattr(invoice, "warehouse_id", None),
