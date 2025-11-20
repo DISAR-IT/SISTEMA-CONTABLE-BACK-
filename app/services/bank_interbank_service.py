@@ -53,6 +53,14 @@ class BankInterbankService:
         result = await self.db.execute(query)
         return result.scalars().all()
 
+    async def get_bank_id_by_interbank(self, interbank_id: str) -> Optional[str]:
+        """Dado un interbank_id, devuelve el bank_id correspondiente (si existe)."""
+        res = await self.db.execute(
+            select(BankInterbank.bank_id).where(BankInterbank.interbank_id == interbank_id)
+        )
+        row = res.first()
+        return row[0] if row else None
+
     async def create(self, data: BankInterbankCreate) -> BankInterbank:
         existing = await self.get_by_pair(data.bank_id, data.interbank_id)
         if existing:

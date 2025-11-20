@@ -48,6 +48,19 @@ async def list_relations(
     )
 
 
+@router.get("/resolve_bank", response_model=DataResponse[str])
+async def resolve_bank_id_by_interbank(
+    interbank_id: str = Query(..., description="ID del banco interbancario (interbank_id)"),
+    _: object = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Devuelve el bank_id asociado a un interbank_id."""
+    service = BankInterbankService(db)
+    bank_id = await service.get_bank_id_by_interbank(interbank_id)
+    if not bank_id:
+        return DataResponse(success=False, message="No existe relación para ese interbank_id", data=None)
+    return DataResponse(data=bank_id, message="Bank ID resuelto")
+
 
 
 
