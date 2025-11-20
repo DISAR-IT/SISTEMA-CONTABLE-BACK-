@@ -5,6 +5,8 @@ from datetime import datetime
 class BankBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     type: str = Field(..., min_length=1, max_length=20)
+    type_gestion: str = Field(..., min_length=1, max_length=50)
+    operation: str = Field(..., min_length=1, max_length=50)
     is_active: bool = True
 
 
@@ -16,6 +18,8 @@ class BankCreate(BankBase):
 class BankUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     type: Optional[str] = Field(None, min_length=1, max_length=20)
+    type_gestion: Optional[str] = Field(None, min_length=1, max_length=50)
+    operation: Optional[str] = Field(None, min_length=1, max_length=50)
     is_active: Optional[bool] = None
 
 

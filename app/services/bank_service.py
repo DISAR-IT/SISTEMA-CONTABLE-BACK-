@@ -39,6 +39,8 @@ class BankService:
             id=bank_id,
             name=data.name,
             type=data.type,
+            type_gestion=data.type_gestion,
+            operation=data.operation,
             is_active=data.is_active,
         )
         self.db.add(bank)
