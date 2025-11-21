@@ -20,13 +20,27 @@ class BankService:
         res = await self.db.execute(select(Bank).where(Bank.id == bank_id))
         return res.scalar_one_or_none()
 
-    async def list(self, pagination: PaginationParams, search: Optional[str] = None, only_active: Optional[bool] = None) -> tuple[List[Bank], int]:
+    async def list(
+        self,
+        pagination: PaginationParams,
+        search: Optional[str] = None,
+        only_active: Optional[bool] = None,
+        type: Optional[str] = None,
+        type_gestion: Optional[str] = None,
+        operation: Optional[str] = None,
+    ) -> tuple[List[Bank], int]:
         query = select(Bank)
         if search:
             like = f"%{search}%"
             query = query.where(Bank.name.ilike(like))
         if only_active is not None:
             query = query.where(Bank.is_active == only_active)
+        if type:
+            query = query.where(Bank.type == type)
+        if type_gestion:
+            query = query.where(Bank.type_gestion == type_gestion)
+        if operation:
+            query = query.where(Bank.operation == operation)
         count_query = select(Bank.id).select_from(query.subquery())
         total = len((await self.db.execute(count_query)).fetchall())
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)

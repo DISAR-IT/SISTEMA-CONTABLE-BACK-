@@ -17,12 +17,22 @@ async def list_banks(
     size: int = Query(10, ge=1, le=100, description="Page size"),
     search: Optional[str] = Query(None, description="Search term for name/code"),
     only_active: Optional[bool] = Query(None, description="Filter by active status"),
+    type: Optional[str] = Query(None, description="Filter by type"),
+    type_gestion: Optional[str] = Query(None, description="Filter by type_gestion"),
+    operation: Optional[str] = Query(None, description="Filter by operation"),
     _: object = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = BankService(db)
-    items, total = await service.list(pagination=pagination, search=search, only_active=only_active)
+    items, total = await service.list(
+        pagination=pagination,
+        search=search,
+        only_active=only_active,
+        type=type,
+        type_gestion=type_gestion,
+        operation=operation,
+    )
     pages = (total + size - 1) // size
     return ListResponse(
         data=[BankResponse.model_validate(i) for i in items],
