@@ -27,6 +27,7 @@ def account_to_dict(a: Account):
         "code": a.code,
         "name": a.name,
         "type": a.type,
+        "code_sri": a.code_sri,
         "parent_id": a.parent_id,
         "is_active": a.is_active,
         "created_at": a.created_at,

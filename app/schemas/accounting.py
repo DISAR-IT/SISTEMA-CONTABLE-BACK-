@@ -9,6 +9,7 @@ class AccountBase(BaseModel):
     code: str = Field(..., max_length=50)
     name: str = Field(..., max_length=255)
     type: str = Field(..., pattern="^(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)$")
+    code_sri: Optional[str] = Field(None, max_length=50)
     parent_id: Optional[int] = None
     is_active: bool = True
 
@@ -21,6 +22,7 @@ class AccountUpdate(BaseModel):
     code: Optional[str] = Field(None, max_length=50)
     name: Optional[str] = Field(None, max_length=255)
     type: Optional[str] = Field(None, pattern="^(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)$")
+    code_sri: Optional[str] = Field(None, max_length=50)
     parent_id: Optional[int] = None
     is_active: Optional[bool] = None
 

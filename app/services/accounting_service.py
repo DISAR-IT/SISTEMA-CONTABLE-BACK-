@@ -49,6 +49,7 @@ class AccountingService:
             code=data.code,
             name=data.name,
             type=data.type,  # Enum coerced by SQLAlchemy
+            code_sri=data.code_sri,
             parent_id=data.parent_id,
             is_active=data.is_active,
         )
