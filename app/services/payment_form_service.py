@@ -1,6 +1,7 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.payment_form import PaymentForm
@@ -14,7 +15,9 @@ class PaymentFormService:
     
     async def get_by_id(self, payment_form_id: int, company_id: int) -> Optional[PaymentForm]:
         result = await self.db.execute(
-            select(PaymentForm).where(PaymentForm.id == payment_form_id, PaymentForm.company_id == company_id)
+            select(PaymentForm)
+            .options(selectinload(PaymentForm.payment_form_sri))
+            .where(PaymentForm.id == payment_form_id, PaymentForm.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
@@ -24,7 +27,9 @@ class PaymentFormService:
         pagination: PaginationParams,
         search_params: Optional[PaymentFormSearch] = None
     ) -> tuple[List[PaymentForm], int]:
-        query = select(PaymentForm).where(PaymentForm.company_id == company_id)
+        query = select(PaymentForm).options(
+            selectinload(PaymentForm.payment_form_sri)
+        ).where(PaymentForm.company_id == company_id)
         
         if search_params:
             if search_params.search:

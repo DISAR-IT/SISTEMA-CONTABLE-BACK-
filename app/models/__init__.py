@@ -13,6 +13,7 @@ from .warehouse import Warehouse
 from .product_stock import ProductStock
 from .invoice import Invoice, InvoiceItem, InvoiceStatus
 from .payment_form import PaymentForm
+from .payment_form_sri import PaymentFormSRI
 from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
@@ -57,6 +58,7 @@ __all__ = [
     "InvoiceStatus",
     "CompanyConfig",
     "PaymentForm",
+    "PaymentFormSRI",
     "Establishment",
     "CreditNote",
     "CreditNoteItem",

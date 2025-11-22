@@ -26,8 +26,17 @@ async def list_payment_forms(
     service = PaymentFormService(db)
     items, total = await service.get_list(company_id, pagination, search_params)
     pages = (total + size - 1) // size
+    
+    # Construir respuestas con el nombre del SRI
+    responses = []
+    for item in items:
+        response_data = PaymentFormResponse.model_validate(item)
+        if item.payment_form_sri:
+            response_data.payment_form_sri_name = item.payment_form_sri.name
+        responses.append(response_data)
+    
     return ListResponse(
-        data=[PaymentFormResponse.model_validate(x) for x in items],
+        data=responses,
         total=total, page=page, size=size, pages=pages,
         message="Lista de formas de pago obtenida"
     )
@@ -44,7 +53,13 @@ async def get_payment_form(
     obj = await service.get_by_id(payment_form_id, company_id)
     if not obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Forma de pago no encontrada")
-    return DataResponse(data=PaymentFormResponse.model_validate(obj), message="Forma de pago obtenida")
+    
+    # Construir respuesta con el nombre del SRI
+    response_data = PaymentFormResponse.model_validate(obj)
+    if obj.payment_form_sri:
+        response_data.payment_form_sri_name = obj.payment_form_sri.name
+    
+    return DataResponse(data=response_data, message="Forma de pago obtenida")
 
 
 @router.post("/", response_model=DataResponse[PaymentFormResponse])

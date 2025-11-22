@@ -15,10 +15,14 @@ class PaymentForm(Base):
     code = Column(String(30), nullable=False)  # Código interno
     name = Column(String(100), nullable=False)
     description = Column(Text)
+    payment_form_sri_id = Column(Integer, ForeignKey("payment_form_sri.id"), nullable=True)
+    apply_sell = Column(Boolean, default=True, nullable=False)
+    apply_get = Column(Boolean, default=True, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     company = relationship("Company")
+    payment_form_sri = relationship("PaymentFormSRI", back_populates="payment_forms")
 
 

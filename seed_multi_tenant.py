@@ -23,6 +23,7 @@ from app.models import (
     ProductStockMovement,
     StockMovementType,
     Bank,
+    PaymentFormSRI,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -535,6 +536,55 @@ async def create_sample_data():
             
             await session.commit()
         
+        # Crear formas de pago SRI
+        payment_forms_sri = [
+            PaymentFormSRI(
+                code="01",
+                name="Sin utilización del sistema financiero",
+                is_active=True
+            ),
+            PaymentFormSRI(
+                code="15",
+                name="Compensación de Deudas",
+                is_active=True
+            ),
+            PaymentFormSRI(
+                code="16",
+                name="Tarjeta de Débito",
+                is_active=True
+            ),
+            PaymentFormSRI(
+                code="17",
+                name="Dinero Electrónico",
+                is_active=False
+            ),
+            PaymentFormSRI(
+                code="18",
+                name="Tarjeta de Prepago",
+                is_active=False
+            ),
+            PaymentFormSRI(
+                code="19",
+                name="Tarjeta de Crédito",
+                is_active=True
+            ),
+            PaymentFormSRI(
+                code="20",
+                name="Otros con utilización del sistema financiero",
+                is_active=True
+            ),
+            PaymentFormSRI(
+                code="21",
+                name="Endoso de Títulos",
+                is_active=False
+            )
+        ]
+        
+        for payment_form_sri in payment_forms_sri:
+            session.add(payment_form_sri)
+        
+        await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
@@ -546,6 +596,7 @@ async def create_sample_data():
         print(f"🔧 Servicios creados: {len(services)}")
         if banks:
             print(f"🏦 Bancos creados: {len(banks)} (solo para techcorp)")
+        print(f"💳 Formas de pago SRI creadas: {len(payment_forms_sri)}")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:
