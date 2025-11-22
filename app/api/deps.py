@@ -16,14 +16,40 @@ from sqlalchemy import select
 security = HTTPBearer()
 
 
+# Dependencia mejorada que configura user_id en session.info para auditoría
+async def get_db_with_audit(
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+) -> AsyncSession:
+    """Obtener sesión de base de datos con user_id configurado para auditoría.
+    
+    Configura session.info["user_id"] si está disponible en request.state.
+    Esto permite que los listeners de auditoría accedan al user_id.
+    """
+    # Intentar obtener user_id desde request.state
+    # Se puede configurar en un middleware o en get_current_user
+    user_id = getattr(request.state, "user_id", None)
+    if user_id is not None:
+        db.info["user_id"] = user_id
+    
+    return db
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    request: Optional[Request] = None
 ) -> User:
-    """Obtener usuario actual desde token JWT"""
+    """Obtener usuario actual desde token JWT y configurar user_id para auditoría."""
     auth_service = AuthService(db)
     try:
         user = await auth_service.get_current_user(credentials.credentials)
+        # Configurar user_id en request.state si request está disponible
+        if request is not None:
+            request.state.user_id = user.id
+        # También configurarlo directamente en session.info para auditoría
+        if hasattr(db, 'info') and db.info is not None:
+            db.info["user_id"] = user.id
         return user
     except Exception as e:
         raise CredentialsException(str(e))

@@ -8,6 +8,7 @@ from app.core.database import engine, AsyncSessionLocal
 from app.core.database import Base
 from app.api.v1.api import api_router
 from app.services.rbac_service import RBACService
+from app.core import audit  # Importar listeners de auditoría
 from sqlalchemy import text
 
 
