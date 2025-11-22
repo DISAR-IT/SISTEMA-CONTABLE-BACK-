@@ -36,17 +36,16 @@ async def get_db_with_audit(
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: AsyncSession = Depends(get_db),
-    request: Optional[Request] = None
+    db: AsyncSession = Depends(get_db)
 ) -> User:
     """Obtener usuario actual desde token JWT y configurar user_id para auditoría."""
     auth_service = AuthService(db)
     try:
         user = await auth_service.get_current_user(credentials.credentials)
-        # Configurar user_id en request.state si request está disponible
-        if request is not None:
-            request.state.user_id = user.id
+        # Configurar user_id en request.state para auditoría
+        request.state.user_id = user.id
         # También configurarlo directamente en session.info para auditoría
         if hasattr(db, 'info') and db.info is not None:
             db.info["user_id"] = user.id
