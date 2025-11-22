@@ -29,7 +29,7 @@ async def list_client_bank_accounts(
     items, total = await service.list_by_client(client_id, pagination)
     pages = (total + size - 1) // size
     return ListResponse(
-        data=[ClientBankAccountResponse.model_validate(i) for i in items],
+        data=[ClientBankAccountResponse.from_orm_with_relations(i) for i in items],
         total=total,
         page=page,
         size=size,
@@ -48,7 +48,7 @@ async def get_client_bank_account(
     account = await service.get_by_id(account_id)
     if not account:
         return DataResponse(success=False, message="Client bank account not found", data=None)
-    return DataResponse(data=ClientBankAccountResponse.model_validate(account), message="Client bank account fetched")
+    return DataResponse(data=ClientBankAccountResponse.from_orm_with_relations(account), message="Client bank account fetched")
 
 
 @router.post("/", response_model=DataResponse[ClientBankAccountResponse])
@@ -59,7 +59,12 @@ async def create_client_bank_account(
 ):
     service = ClientBankAccountService(db)
     account = await service.create(body)
-    return DataResponse(data=ClientBankAccountResponse.model_validate(account), message="Client bank account created")
+    # Recargar con relaciones
+    account_with_relations = await service.get_by_id(account.id)
+    return DataResponse(
+        data=ClientBankAccountResponse.from_orm_with_relations(account_with_relations) if account_with_relations else ClientBankAccountResponse.model_validate(account),
+        message="Client bank account created"
+    )
 
 
 @router.put("/{account_id}", response_model=DataResponse[ClientBankAccountResponse])
@@ -71,6 +76,11 @@ async def update_client_bank_account(
 ):
     service = ClientBankAccountService(db)
     account = await service.update(account_id, body)
-    return DataResponse(data=ClientBankAccountResponse.model_validate(account), message="Client bank account updated")
+    # Recargar con relaciones
+    account_with_relations = await service.get_by_id(account.id)
+    return DataResponse(
+        data=ClientBankAccountResponse.from_orm_with_relations(account_with_relations) if account_with_relations else ClientBankAccountResponse.model_validate(account),
+        message="Client bank account updated"
+    )
 
 

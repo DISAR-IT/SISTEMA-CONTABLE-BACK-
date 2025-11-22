@@ -4,9 +4,10 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException
-from app.models.bank import ClientBankAccount, ClientBankAccountStatus
+from app.models.bank import ClientBankAccount, ClientBankAccountStatus, Bank, BankInterbank
 from app.schemas.client_bank_account import ClientBankAccountCreate, ClientBankAccountUpdate
 from app.schemas.common import PaginationParams
 
@@ -16,11 +17,25 @@ class ClientBankAccountService:
         self.db = db
 
     async def get_by_id(self, account_id: str) -> Optional[ClientBankAccount]:
-        res = await self.db.execute(select(ClientBankAccount).where(ClientBankAccount.id == account_id))
+        res = await self.db.execute(
+            select(ClientBankAccount)
+            .options(
+                selectinload(ClientBankAccount.bank),
+                selectinload(ClientBankAccount.bank_interbank)
+            )
+            .where(ClientBankAccount.id == account_id)
+        )
         return res.scalar_one_or_none()
 
     async def list_by_client(self, client_id: int, pagination: PaginationParams) -> tuple[List[ClientBankAccount], int]:
-        query = select(ClientBankAccount).where(ClientBankAccount.client_id == client_id)
+        query = (
+            select(ClientBankAccount)
+            .options(
+                selectinload(ClientBankAccount.bank),
+                selectinload(ClientBankAccount.bank_interbank)
+            )
+            .where(ClientBankAccount.client_id == client_id)
+        )
         count_query = select(ClientBankAccount.id).select_from(query.subquery())
         total = len((await self.db.execute(count_query)).fetchall())
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
