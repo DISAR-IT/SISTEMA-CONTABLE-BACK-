@@ -29,6 +29,7 @@ from app.models import (
     CreditTypeEstado,
     Category,
     CategoryEstado,
+    Seller,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -1575,10 +1576,154 @@ async def create_sample_data():
         
         await session.commit()
         
+        # Refrescar categorías y tipos de crédito para obtener sus IDs
+        for category in categories_list:
+            await session.refresh(category)
+        for credit_type in credit_types:
+            await session.refresh(credit_type)
+        
+        # Crear diccionarios para mapear nombres a IDs
+        category_name_to_id = {cat.name: cat.id for cat in categories_list}
+        credit_type_name_to_id = {ct.name: ct.id for ct in credit_types}
+        
+        # Crear 5 clientes con categorías y tipos de crédito para techcorp
+        new_clients = [
+            Client(
+                company_id=techcorp_company.id,
+                identification="0987654321",
+                client_type=ClientType.PERSONA_NATURAL,
+                full_name="Roberto Martínez",
+                business_name=None,
+                province="Guayas",
+                canton="Guayaquil",
+                parish="Tarqui",
+                addresses=["Av. 9 de Octubre 456, Guayaquil"],
+                phones=["+593 99 234 5678"],
+                emails=["roberto.martinez@email.com"],
+                primary_address_index=0,
+                primary_phone_index=0,
+                primary_email_index=0,
+                category_id=category_name_to_id.get("PRIVADOS"),
+                credit_type_id=credit_type_name_to_id.get("Contado"),  # Efectivo
+                is_taxpayer=True,
+                retention_percentage=0
+            ),
+            Client(
+                company_id=techcorp_company.id,
+                identification="0987654322001",
+                client_type=ClientType.PERSONA_JURIDICA,
+                full_name="Empresa Comercial XYZ S.A.",
+                business_name="Empresa Comercial XYZ S.A.",
+                province="Guayas",
+                canton="Guayaquil",
+                parish="Ximena",
+                addresses=["Calle Principal 789, Guayaquil"],
+                phones=["+593 4 345 6789"],
+                emails=["contacto@xyzcomercial.com"],
+                primary_address_index=0,
+                primary_phone_index=0,
+                primary_email_index=0,
+                category_id=category_name_to_id.get("EMPRESAS"),
+                credit_type_id=credit_type_name_to_id.get("30 Días"),
+                is_taxpayer=True,
+                retention_percentage=0
+            ),
+            Client(
+                company_id=techcorp_company.id,
+                identification="0987654322",
+                client_type=ClientType.PERSONA_NATURAL,
+                full_name="Ana Rodríguez",
+                business_name=None,
+                province="Guayas",
+                canton="Guayaquil",
+                parish="Sauces",
+                addresses=["Av. Francisco de Orellana 123, Guayaquil"],
+                phones=["+593 99 345 6789"],
+                emails=["ana.rodriguez@email.com"],
+                primary_address_index=0,
+                primary_phone_index=0,
+                primary_email_index=0,
+                category_id=category_name_to_id.get("JUBILADOS"),
+                credit_type_id=credit_type_name_to_id.get("30-60 Días"),
+                is_taxpayer=True,
+                retention_percentage=0
+            ),
+            Client(
+                company_id=techcorp_company.id,
+                identification="0987654323",
+                client_type=ClientType.PERSONA_NATURAL,
+                full_name="Carlos Mendoza",
+                business_name=None,
+                province="Guayas",
+                canton="Guayaquil",
+                parish="Kennedy",
+                addresses=["Av. Kennedy 567, Guayaquil"],
+                phones=["+593 99 456 7890"],
+                emails=["carlos.mendoza@email.com"],
+                primary_address_index=0,
+                primary_phone_index=0,
+                primary_email_index=0,
+                category_id=category_name_to_id.get("FUERZAS ARMADAS"),
+                credit_type_id=credit_type_name_to_id.get("6 Meses"),
+                is_taxpayer=True,
+                retention_percentage=0
+            ),
+            Client(
+                company_id=techcorp_company.id,
+                identification="0987654323001",
+                client_type=ClientType.PERSONA_JURIDICA,
+                full_name="Servicios Públicos ABC C.A.",
+                business_name="Servicios Públicos ABC C.A.",
+                province="Guayas",
+                canton="Guayaquil",
+                parish="Centro",
+                addresses=["Av. Olmedo 234, Guayaquil"],
+                phones=["+593 4 456 7890"],
+                emails=["info@serviciosabc.com"],
+                primary_address_index=0,
+                primary_phone_index=0,
+                primary_email_index=0,
+                category_id=category_name_to_id.get("GAD"),
+                credit_type_id=credit_type_name_to_id.get("12 Meses"),
+                is_taxpayer=True,
+                retention_percentage=0
+            )
+        ]
+        
+        for client in new_clients:
+            session.add(client)
+        
+        await session.commit()
+        
+        # Crear 1 vendedor para techcorp
+        seller = Seller(
+            company_id=techcorp_company.id,
+            identification="0987654324",
+            seller_type="persona_natural",
+            full_name="Pedro Vendedor",
+            business_name=None,
+            province="Guayas",
+            canton="Guayaquil",
+            parish="Tarqui",
+            addresses=["Av. 9 de Octubre 890, Guayaquil"],
+            phones=["+593 99 567 8901"],
+            emails=["pedro.vendedor@techcorp.com"],
+            primary_address_index=0,
+            primary_phone_index=0,
+            primary_email_index=0,
+            is_taxpayer=True,
+            retention_percentage=0,
+            is_active=True
+        )
+        
+        session.add(seller)
+        await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
-        print(f"👤 Clientes creados: {len(clients)}")
+        print(f"👤 Clientes creados: {len(clients) + len(new_clients)} ({len(clients)} iniciales + {len(new_clients)} con categorías y créditos)")
+        print(f"👨‍💼 Vendedores creados: 1 (solo para techcorp)")
         print(f"🏢 Establecimientos creados: {len(establishments)} (1 por empresa)")
         print(f"📦 Categorías creadas: {len(categories)}")
         print(f"🛍️ Productos creados: {len(products)}")
