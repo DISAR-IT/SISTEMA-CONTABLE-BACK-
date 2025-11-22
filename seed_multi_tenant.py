@@ -25,6 +25,8 @@ from app.models import (
     Bank,
     PaymentFormSRI,
     PaymentForm,
+    CreditType,
+    CreditTypeEstado,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -1010,6 +1012,348 @@ async def create_sample_data():
         
         await session.commit()
         
+        # Crear tipos de crédito para techcorp
+        credit_types = [
+            CreditType(
+                company_id=techcorp_company.id,
+                name="Contado",
+                cuotas=1,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=10
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="8 Días",
+                cuotas=1,
+                aplica_compra=False,
+                aplica_venta=False,
+                estado=CreditTypeEstado.activo,
+                orden=15
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="15 Días",
+                cuotas=1,
+                aplica_compra=True,
+                aplica_venta=False,
+                estado=CreditTypeEstado.activo,
+                orden=20
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="30 Días",
+                cuotas=1,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=25
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="45 Días",
+                cuotas=1,
+                aplica_compra=True,
+                aplica_venta=False,
+                estado=CreditTypeEstado.activo,
+                orden=30
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="30-60 Días",
+                cuotas=2,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=35
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="30-60-90 Días",
+                cuotas=3,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=40
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="3M - semanal",
+                cuotas=13,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=45
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="4 Meses",
+                cuotas=4,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=50
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="5 Meses",
+                cuotas=5,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=55
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="6 Meses",
+                cuotas=6,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=60
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="6M - semanal",
+                cuotas=25,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=65
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="7 Meses",
+                cuotas=7,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=70
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="8 Meses",
+                cuotas=8,
+                aplica_compra=True,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=75
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="9 Meses",
+                cuotas=9,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=80
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="10 Meses",
+                cuotas=10,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=85
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="11Meses",
+                cuotas=11,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=90
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="12 Meses",
+                cuotas=12,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=95
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="13 Meses",
+                cuotas=13,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=100
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="14 Meses",
+                cuotas=14,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=105
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="15 Meses",
+                cuotas=15,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=110
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="16 Meses",
+                cuotas=16,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=115
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="17 Meses",
+                cuotas=17,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=120
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="18 Meses",
+                cuotas=18,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=125
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="19 Meses",
+                cuotas=19,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=130
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="20 Meses",
+                cuotas=20,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=135
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="21 Meses",
+                cuotas=21,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=140
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="22 Meses",
+                cuotas=22,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=145
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="23 Meses",
+                cuotas=23,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=150
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="24 Meses",
+                cuotas=24,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=155
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="25 Meses",
+                cuotas=25,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=160
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="26 Meses",
+                cuotas=26,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=165
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="27 meses",
+                cuotas=27,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=170
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="28 Meses",
+                cuotas=28,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=175
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="29 Meses",
+                cuotas=29,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=180
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="30 Meses",
+                cuotas=30,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=185
+            ),
+            CreditType(
+                company_id=techcorp_company.id,
+                name="32 Meses",
+                cuotas=32,
+                aplica_compra=False,
+                aplica_venta=True,
+                estado=CreditTypeEstado.activo,
+                orden=186
+            )
+        ]
+        
+        for credit_type in credit_types:
+            session.add(credit_type)
+        
+        await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
@@ -1023,6 +1367,7 @@ async def create_sample_data():
             print(f"🏦 Bancos creados: {len(banks)} (solo para techcorp)")
         print(f"💳 Formas de pago SRI creadas: {len(payment_forms_sri)}")
         print(f"💰 Formas de pago creadas: {len(payment_forms)} (solo para techcorp)")
+        print(f"💳 Tipos de crédito creados: {len(credit_types)} (solo para techcorp)")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:
