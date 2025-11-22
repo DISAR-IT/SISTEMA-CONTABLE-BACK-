@@ -11,7 +11,6 @@ from app.models.invoice import Invoice, InvoiceStatus
 from app.models.debit_note import DebitNote
 from app.models.client import Client
 from app.models.receivables import AccountReceivable
-from app.services.bank_interbank_service import BankInterbankService
 
 
 class AuthorizationService:
@@ -46,18 +45,16 @@ class AuthorizationService:
         
         # Preparar lista de bank_ids válidos según type_gestion
         valid_bank_ids = []
-        interbank_relations_map = {}  # Mapa de interbank_id -> BankInterbank para obtener bce_code
+        interbank_relations_map = {}  # Mapa de bank_id -> BankInterbank para obtener bce_code
         
         if type_gestion.lower() == "propio":
             # Si es propio, solo validar cuentas que coincidan exactamente con el bank_id
             valid_bank_ids = [bank_id]
         elif type_gestion.lower() == "interbancario":
-            # Si es interbancario, obtener todos los bancos interbancarios relacionados
-            interbank_service = BankInterbankService(self.db)
-            # Obtener todas las relaciones interbancarias donde este banco es el origen
+            # Si es interbancario, obtener todas las relaciones interbancarias donde este banco es el origen
             interbank_relations = await self.db.execute(
                 select(BankInterbank).options(
-                    selectinload(BankInterbank.interbank)
+                    selectinload(BankInterbank.bank)
                 ).where(
                     and_(
                         BankInterbank.bank_id == bank_id,
@@ -67,11 +64,10 @@ class AuthorizationService:
             )
             relations = interbank_relations.scalars().all()
             
-            # Construir lista de interbank_id válidos y mapeo para bce_code
+            # Usar el bank_id y mapeo para bce_code
+            valid_bank_ids = [bank_id]
             for relation in relations:
-                if relation.interbank_id:
-                    valid_bank_ids.append(relation.interbank_id)
-                    interbank_relations_map[relation.interbank_id] = relation
+                interbank_relations_map[bank_id] = relation
         else:
             # Por defecto, usar solo el bank_id (lógica actual)
             valid_bank_ids = [bank_id]
@@ -146,7 +142,7 @@ class AuthorizationService:
             
             # Obtener cuentas bancarias del cliente según type_gestion
             # Si es propio, solo buscar cuentas que coincidan con bank_id
-            # Si es interbancario, buscar cuentas que coincidan con alguno de los interbank_id
+            # Si es interbancario, buscar cuentas que coincidan con bank_id
             account_query = select(ClientBankAccount).options(
                 selectinload(ClientBankAccount.bank),
                 selectinload(ClientBankAccount.bank_interbank)
