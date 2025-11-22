@@ -6,11 +6,12 @@ from decimal import Decimal
 from datetime import date, datetime
 
 from app.core.exceptions import NotFoundException
-from app.models.bank import Bank, ClientBankAccount, ClientBankAccountStatus
+from app.models.bank import Bank, ClientBankAccount, ClientBankAccountStatus, BankInterbank
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.debit_note import DebitNote
 from app.models.client import Client
 from app.models.receivables import AccountReceivable
+from app.services.bank_interbank_service import BankInterbankService
 
 
 class AuthorizationService:
@@ -35,10 +36,45 @@ class AuthorizationService:
         if not bank:
             raise NotFoundException("Banco no encontrado")
         
+        # Verificar el type_gestion del banco
+        type_gestion = bank.type_gestion or ""
+        
         # Verificar si el nombre contiene "Pacifico"
         if "Pacifico" not in bank.name and "Pacífico" not in bank.name:
             # Si no es Pacífico, retornar lista vacía
             return []
+        
+        # Preparar lista de bank_ids válidos según type_gestion
+        valid_bank_ids = []
+        interbank_relations_map = {}  # Mapa de interbank_id -> BankInterbank para obtener bce_code
+        
+        if type_gestion.lower() == "propio":
+            # Si es propio, solo validar cuentas que coincidan exactamente con el bank_id
+            valid_bank_ids = [bank_id]
+        elif type_gestion.lower() == "interbancario":
+            # Si es interbancario, obtener todos los bancos interbancarios relacionados
+            interbank_service = BankInterbankService(self.db)
+            # Obtener todas las relaciones interbancarias donde este banco es el origen
+            interbank_relations = await self.db.execute(
+                select(BankInterbank).options(
+                    selectinload(BankInterbank.interbank)
+                ).where(
+                    and_(
+                        BankInterbank.bank_id == bank_id,
+                        BankInterbank.is_active == True
+                    )
+                )
+            )
+            relations = interbank_relations.scalars().all()
+            
+            # Construir lista de interbank_id válidos y mapeo para bce_code
+            for relation in relations:
+                if relation.interbank_id:
+                    valid_bank_ids.append(relation.interbank_id)
+                    interbank_relations_map[relation.interbank_id] = relation
+        else:
+            # Por defecto, usar solo el bank_id (lógica actual)
+            valid_bank_ids = [bank_id]
         
         # Obtener facturas autorizadas en el rango de fechas
         invoice_query = select(Invoice).options(
@@ -108,15 +144,16 @@ class AuthorizationService:
             if not client:
                 continue
             
-            # Obtener cuentas bancarias del cliente para este banco específico (solo activas o autorizadas)
-            # Asegurarse de que coincida exactamente con el bank_id pasado como parámetro
+            # Obtener cuentas bancarias del cliente según type_gestion
+            # Si es propio, solo buscar cuentas que coincidan con bank_id
+            # Si es interbancario, buscar cuentas que coincidan con alguno de los interbank_id
             account_query = select(ClientBankAccount).options(
                 selectinload(ClientBankAccount.bank),
                 selectinload(ClientBankAccount.bank_interbank)
             ).where(
                 and_(
                     ClientBankAccount.client_id == client.id,
-                    ClientBankAccount.bank_id == bank_id,  # Debe coincidir exactamente con el bank_id del parámetro
+                    ClientBankAccount.bank_id.in_(valid_bank_ids),  # Buscar en los bank_ids válidos
                     ClientBankAccount.status.in_([
                         ClientBankAccountStatus.active,
                         ClientBankAccountStatus.authorized
@@ -134,9 +171,15 @@ class AuthorizationService:
                     # El campo account_number es obligatorio en el modelo, así que debe existir
                     account_number = str(account.account_number).strip() if account.account_number else ""
                     
-                    # Obtener código del banco desde bank_interbank si existe
+                    # Obtener código del banco (bce_code)
                     bank_code = ""
-                    if account.bank_interbank:
+                    # Si es interbancario, obtener el bce_code desde la relación interbancaria
+                    if type_gestion.lower() == "interbancario" and account.bank_id in interbank_relations_map:
+                        relation = interbank_relations_map[account.bank_id]
+                        if relation and relation.bce_code:
+                            bank_code = str(relation.bce_code).strip()
+                    # Si no, intentar obtenerlo desde bank_interbank de la cuenta
+                    elif account.bank_interbank:
                         bce_code = getattr(account.bank_interbank, 'bce_code', None)
                         if bce_code:
                             bank_code = str(bce_code).strip()

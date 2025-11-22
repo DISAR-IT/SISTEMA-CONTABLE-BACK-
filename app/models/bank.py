@@ -13,8 +13,8 @@ class Bank(Base):
     id = Column(String(36), primary_key=True, index=True)
     name = Column(String(100), nullable=False)
     type = Column(String(20), nullable=False)  # plain string type
-    type_gestion = Column(String(50), nullable=False)
-    operation = Column(String(50), nullable=False)
+    type_gestion = Column(String(50), nullable=True)
+    operation = Column(String(50), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
