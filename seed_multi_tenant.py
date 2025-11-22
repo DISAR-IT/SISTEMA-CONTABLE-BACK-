@@ -27,6 +27,8 @@ from app.models import (
     PaymentForm,
     CreditType,
     CreditTypeEstado,
+    Category,
+    CategoryEstado,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -1354,6 +1356,225 @@ async def create_sample_data():
         
         await session.commit()
         
+        # Crear categorías para techcorp
+        categories_list = [
+            Category(
+                company_id=techcorp_company.id,
+                name="CESANTE",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="CESANTE INCOBRABLE",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DESCUENTO - INCUMPLIMIENTO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="FUERZAS ARMADAS",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="FUERZAS ARMADAS-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="GAD",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="GAD-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="INCOBRABLES",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="JUBILADOS",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="JUBILADOS-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MEDIACION- BANCO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MEDIACION-BANCO-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MINISTERIO DE SALUD",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MINISTERIO DE SALUD-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MINISTERIOS",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MINISTERIOS-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="PRIVADOS",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="PRIVADOS-CANDADO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="REFIN - BANCO",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="ROL",
+                cash=True,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="COLABORADORES",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="CONTADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DEPOSITO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DEPOSITO-CANDADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DEPOSITO-DESCUENTO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DEPOSITO-DESCUENTO-CANDADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DESCUENTO-BANCO-CANDADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="DESCUENTOS-BANCO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="EMPRESAS",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MEDIACION",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MEDIACION- REFINANCIAMIENTO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="MEDIACION-CANDADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="REF UNIFICADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="REFI- MEDIACION-CANDADO",
+                cash=False,
+                estado=CategoryEstado.activo
+            ),
+            Category(
+                company_id=techcorp_company.id,
+                name="REFINANCIAMIENTO",
+                cash=False,
+                estado=CategoryEstado.activo
+            )
+        ]
+        
+        for category in categories_list:
+            session.add(category)
+        
+        await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
@@ -1368,6 +1589,7 @@ async def create_sample_data():
         print(f"💳 Formas de pago SRI creadas: {len(payment_forms_sri)}")
         print(f"💰 Formas de pago creadas: {len(payment_forms)} (solo para techcorp)")
         print(f"💳 Tipos de crédito creados: {len(credit_types)} (solo para techcorp)")
+        print(f"📁 Categorías creadas: {len(categories_list)} (solo para techcorp)")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:
