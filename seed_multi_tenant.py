@@ -4,6 +4,7 @@ Script para crear datos iniciales de prueba con soporte multi-tenant
 """
 
 import asyncio
+import uuid
 from app.core.database import AsyncSessionLocal
 from app.models import (
     Company,
@@ -21,6 +22,7 @@ from app.models import (
     ProductStock,
     ProductStockMovement,
     StockMovementType,
+    Bank,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -406,10 +408,12 @@ async def create_sample_data():
         # Crear servicios para cada empresa
         services = []
         for company in companies:
+            # Crear códigos cortos para evitar exceder el límite de 20 caracteres
+            slug_short = company.slug[:8] if len(company.slug) > 8 else company.slug  # Limitar slug a 8 caracteres
             services.extend([
                 Service(
                     company_id=company.id,
-                    code=f"CONS001_{company.slug}",
+                    code=f"CONS001_{slug_short}",
                     name="Consultoría IT",
                     description="Servicios de consultoría en tecnologías de información",
                     category=ServiceCategory.CONSULTORIA,
@@ -423,7 +427,7 @@ async def create_sample_data():
                 ),
                 Service(
                     company_id=company.id,
-                    code=f"DES001_{company.slug}",
+                    code=f"DES001_{slug_short}",
                     name="Desarrollo Web",
                     description="Desarrollo de aplicaciones web personalizadas",
                     category=ServiceCategory.DESARROLLO,
@@ -437,7 +441,7 @@ async def create_sample_data():
                 ),
                 Service(
                     company_id=company.id,
-                    code=f"MANT001_{company.slug}",
+                    code=f"MANT001_{slug_short}",
                     name="Mantenimiento de Sistemas",
                     description="Servicios de mantenimiento y soporte técnico",
                     category=ServiceCategory.MANTENIMIENTO,
@@ -456,6 +460,81 @@ async def create_sample_data():
         
         await session.commit()
         
+        # Crear bancos solo para la empresa techcorp
+        techcorp_company = next((c for c in companies if c.slug == "techcorp"), None)
+        banks = []
+        if techcorp_company:
+            banks = [
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Machala - Interbancario",
+                    type_gestion="Interbancario",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Pacífico",
+                    type_gestion="Propio",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Pacífico - Interbancario",
+                    type_gestion="Interbancario",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Internacional",
+                    type_gestion="Propio",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Pichincha",
+                    type_gestion="Propio",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash BanEcuador",
+                    type_gestion="Propio",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Pacífico - Autorizaciones",
+                    type_gestion="Interbancario",
+                    operation="Autorización",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Guayaquil - Interbancario",
+                    type_gestion="Interbancario",
+                    operation="Cobro",
+                    is_active=True
+                ),
+                Bank(
+                    id=str(uuid.uuid4()),
+                    name="Cash Guayaquil",
+                    type_gestion="Propio",
+                    operation="Cobro",
+                    is_active=True
+                )
+            ]
+            
+            for bank in banks:
+                session.add(bank)
+            
+            await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
@@ -465,6 +544,8 @@ async def create_sample_data():
         print(f"🛍️ Productos creados: {len(products)}")
         print(f"🏬 Bodegas creadas: {len(all_warehouses)} (2 por empresa)")
         print(f"🔧 Servicios creados: {len(services)}")
+        if banks:
+            print(f"🏦 Bancos creados: {len(banks)} (solo para techcorp)")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:
