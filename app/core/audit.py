@@ -2,7 +2,24 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from sqlalchemy.inspection import inspect
+from decimal import Decimal
 from app.models.audit_log import AuditLog
+
+
+def serialize_value(value):
+    """Serializa un valor a un tipo compatible con JSON."""
+    if value is None:
+        return None
+    # Decimal (de campos Numeric)
+    if isinstance(value, Decimal):
+        return float(value)
+    # datetime, date
+    if hasattr(value, 'isoformat'):
+        return value.isoformat()
+    # Enums u otros objetos
+    if hasattr(value, '__dict__'):
+        return str(value)
+    return value
 
 
 def get_state(obj):
@@ -12,11 +29,7 @@ def get_state(obj):
         try:
             value = getattr(obj, c.key)
             # Serializar tipos especiales
-            if hasattr(value, 'isoformat'):  # datetime, date
-                value = value.isoformat()
-            elif hasattr(value, '__dict__'):  # Enums u otros objetos
-                value = str(value)
-            state[c.key] = value
+            state[c.key] = serialize_value(value)
         except Exception:
             # Si hay error obteniendo el valor, lo saltamos
             pass
@@ -49,21 +62,11 @@ def save_audit(session: Session, action: str, target):
             if history.has_changes():
                 if history.deleted:
                     old_val = history.deleted[0]
-                    # Serializar tipos especiales
-                    if hasattr(old_val, 'isoformat'):
-                        old_val = old_val.isoformat()
-                    elif hasattr(old_val, '__dict__'):
-                        old_val = str(old_val)
-                    old_values[attr.key] = old_val
+                    old_values[attr.key] = serialize_value(old_val)
                 
                 if history.added:
                     new_val = history.added[0]
-                    # Serializar tipos especiales
-                    if hasattr(new_val, 'isoformat'):
-                        new_val = new_val.isoformat()
-                    elif hasattr(new_val, '__dict__'):
-                        new_val = str(new_val)
-                    new_values[attr.key] = new_val
+                    new_values[attr.key] = serialize_value(new_val)
         
         # Si no hay cambios reales, no crear log
         if not old_values and not new_values:

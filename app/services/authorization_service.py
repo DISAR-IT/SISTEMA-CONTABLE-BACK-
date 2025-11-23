@@ -1,6 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, or_
 from sqlalchemy.orm import selectinload
 from decimal import Decimal
 from datetime import date, datetime
@@ -43,9 +43,10 @@ class AuthorizationService:
             # Si no es Pacífico, retornar lista vacía
             return []
         
-        # Preparar lista de bank_ids válidos según type_gestion
+        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
         valid_bank_ids = []
-        interbank_relations_map = {}  # Mapa de bank_id -> BankInterbank para obtener bce_code
+        valid_bank_interbank_ids = []
+        interbank_relations_map = {}  # Mapa de bank_interbank_id -> BankInterbank para obtener bce_code
         
         if type_gestion.lower() == "propio":
             # Si es propio, solo validar cuentas que coincidan exactamente con el bank_id
@@ -64,10 +65,11 @@ class AuthorizationService:
             )
             relations = interbank_relations.scalars().all()
             
-            # Usar el bank_id y mapeo para bce_code
+            # Usar el bank_id y también los bank_interbank_ids relacionados
             valid_bank_ids = [bank_id]
             for relation in relations:
-                interbank_relations_map[bank_id] = relation
+                valid_bank_interbank_ids.append(relation.id)
+                interbank_relations_map[relation.id] = relation
         else:
             # Por defecto, usar solo el bank_id (lógica actual)
             valid_bank_ids = [bank_id]
@@ -142,20 +144,38 @@ class AuthorizationService:
             
             # Obtener cuentas bancarias del cliente según type_gestion
             # Si es propio, solo buscar cuentas que coincidan con bank_id
-            # Si es interbancario, buscar cuentas que coincidan con bank_id
+            # Si es interbancario, buscar cuentas que coincidan con bank_id o bank_interbank_id
+            account_conditions = [
+                ClientBankAccount.client_id == client.id,
+                ClientBankAccount.status.in_([
+                    ClientBankAccountStatus.active,
+                    ClientBankAccountStatus.authorized
+                ])
+            ]
+            
+            # Construir condiciones de búsqueda según type_gestion
+            if type_gestion.lower() == "propio":
+                # Solo buscar por bank_id
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            elif type_gestion.lower() == "interbancario":
+                # Buscar por bank_id O por bank_interbank_id
+                if valid_bank_interbank_ids:
+                    account_conditions.append(
+                        or_(
+                            ClientBankAccount.bank_id.in_(valid_bank_ids),
+                            ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
+                        )
+                    )
+                else:
+                    account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            else:
+                # Por defecto, buscar solo por bank_id
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            
             account_query = select(ClientBankAccount).options(
                 selectinload(ClientBankAccount.bank),
                 selectinload(ClientBankAccount.bank_interbank)
-            ).where(
-                and_(
-                    ClientBankAccount.client_id == client.id,
-                    ClientBankAccount.bank_id.in_(valid_bank_ids),  # Buscar en los bank_ids válidos
-                    ClientBankAccount.status.in_([
-                        ClientBankAccountStatus.active,
-                        ClientBankAccountStatus.authorized
-                    ])
-                )
-            )
+            ).where(and_(*account_conditions))
             
             account_result = await self.db.execute(account_query)
             accounts = account_result.scalars().all()
@@ -170,11 +190,18 @@ class AuthorizationService:
                     # Obtener código del banco (bce_code)
                     bank_code = ""
                     # Si es interbancario, obtener el bce_code desde la relación interbancaria
-                    if type_gestion.lower() == "interbancario" and account.bank_id in interbank_relations_map:
-                        relation = interbank_relations_map[account.bank_id]
-                        if relation and relation.bce_code:
-                            bank_code = str(relation.bce_code).strip()
-                    # Si no, intentar obtenerlo desde bank_interbank de la cuenta
+                    if type_gestion.lower() == "interbancario":
+                        # Si la cuenta tiene bank_interbank_id, buscar en el mapa
+                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                            relation = interbank_relations_map[account.bank_interbank_id]
+                            if relation and relation.bce_code:
+                                bank_code = str(relation.bce_code).strip()
+                        # Si no, intentar obtenerlo desde bank_interbank de la cuenta
+                        elif account.bank_interbank:
+                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                            if bce_code:
+                                bank_code = str(bce_code).strip()
+                    # Si no es interbancario, intentar obtenerlo desde bank_interbank de la cuenta
                     elif account.bank_interbank:
                         bce_code = getattr(account.bank_interbank, 'bce_code', None)
                         if bce_code:
@@ -202,21 +229,7 @@ class AuthorizationService:
                     )
                     if line:
                         authorization_lines.append(line)
-            else:
-                # Si no hay cuentas bancarias, generar línea con valores por defecto
-                line = self._generate_authorization_line(
-                    invoice=invoice,
-                    client=client,
-                    account_number="",  # Sin número de cuenta
-                    account_type="00",
-                    bank_code="",
-                    debit_notes=debits_by_invoice.get(invoice.id, []),
-                    receivables=receivables_by_invoice.get(invoice.id, []),
-                    fecha_desde=fecha_desde,
-                    fecha_hasta=fecha_hasta
-                )
-                if line:
-                    authorization_lines.append(line)
+            # Si no hay cuentas bancarias, NO generar línea (solo generar cuando hay cuentas)
         
         return authorization_lines
     
