@@ -438,9 +438,277 @@ class CollectionService:
         fecha_hasta: date,
         company_id: int
     ) -> List[str]:
-        """Genera las líneas de cobro para Banco Pichincha"""
-        # TODO: Implementar funcionalidad para Banco Pichincha
-        return []
+        """Genera las líneas de cobro para Banco Pichincha según formato CM SHORT"""
+        
+        # Verificar el type_gestion del banco
+        type_gestion = bank.type_gestion or ""
+        
+        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
+        valid_bank_ids = []
+        valid_bank_interbank_ids = []
+        interbank_relations_map = {}  # Mapa de bank_interbank_id -> BankInterbank para obtener bce_code
+        
+        if type_gestion.lower() == "propio":
+            valid_bank_ids = [bank_id]
+        elif type_gestion.lower() == "interbancario":
+            interbank_relations = await self.db.execute(
+                select(BankInterbank).options(
+                    selectinload(BankInterbank.bank)
+                ).where(
+                    and_(
+                        BankInterbank.bank_id == bank_id,
+                        BankInterbank.is_active == True
+                    )
+                )
+            )
+            relations = interbank_relations.scalars().all()
+            
+            valid_bank_ids = [bank_id]
+            for relation in relations:
+                valid_bank_interbank_ids.append(relation.id)
+                interbank_relations_map[relation.id] = relation
+        else:
+            valid_bank_ids = [bank_id]
+        
+        # Obtener facturas autorizadas en el rango de fechas
+        invoice_query = select(Invoice).options(
+            selectinload(Invoice.client),
+            selectinload(Invoice.items)
+        ).where(
+            and_(
+                Invoice.company_id == company_id,
+                Invoice.status == InvoiceStatus.AUTHORIZED,
+                Invoice.issue_date >= fecha_desde,
+                Invoice.issue_date <= fecha_hasta
+            )
+        )
+        
+        invoice_result = await self.db.execute(invoice_query)
+        invoices = invoice_result.scalars().all()
+        
+        # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
+        receivables_query = select(AccountReceivable).where(
+            and_(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.date_due >= fecha_desde,
+                AccountReceivable.date_due <= fecha_hasta
+            )
+        )
+        receivables_result = await self.db.execute(receivables_query)
+        receivables = receivables_result.scalars().all()
+        
+        # Crear diccionario de cuotas por invoice_id
+        receivables_by_invoice = {}
+        for rec in receivables:
+            if rec.invoice_id:
+                if rec.invoice_id not in receivables_by_invoice:
+                    receivables_by_invoice[rec.invoice_id] = []
+                receivables_by_invoice[rec.invoice_id].append(rec)
+        
+        collection_lines = []
+        
+        # Procesar cada factura
+        for invoice in invoices:
+            # Obtener cliente
+            client = invoice.client
+            
+            if not client:
+                continue
+            
+            # Obtener cuentas bancarias del cliente según type_gestion
+            account_conditions = [
+                ClientBankAccount.client_id == client.id,
+                ClientBankAccount.status.in_([
+                    ClientBankAccountStatus.active,
+                    ClientBankAccountStatus.authorized
+                ])
+            ]
+            
+            # Construir condiciones de búsqueda según type_gestion
+            if type_gestion.lower() == "propio":
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            elif type_gestion.lower() == "interbancario":
+                if valid_bank_interbank_ids:
+                    account_conditions.append(
+                        or_(
+                            ClientBankAccount.bank_id.in_(valid_bank_ids),
+                            ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
+                        )
+                    )
+                else:
+                    account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            else:
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            
+            account_query = select(ClientBankAccount).options(
+                selectinload(ClientBankAccount.bank),
+                selectinload(ClientBankAccount.bank_interbank)
+            ).where(and_(*account_conditions))
+            
+            account_result = await self.db.execute(account_query)
+            accounts = account_result.scalars().all()
+            
+            # Si hay cuentas bancarias, generar una línea por cada cuenta
+            if accounts:
+                for account in accounts:
+                    # Obtener número de cuenta
+                    account_number = str(account.account_number).strip() if account.account_number else ""
+                    
+                    # Obtener código del banco (bce_code) si es interbancario
+                    bank_code = ""
+                    if type_gestion.lower() == "interbancario":
+                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                            relation = interbank_relations_map[account.bank_interbank_id]
+                            if relation and relation.bce_code:
+                                bank_code = str(relation.bce_code).strip()
+                        elif account.bank_interbank:
+                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                            if bce_code:
+                                bank_code = str(bce_code).strip()
+                    elif account.bank_interbank:
+                        bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                        if bce_code:
+                            bank_code = str(bce_code).strip()
+                    
+                    # Mapear tipo de cuenta
+                    account_type = "CTE"  # Por defecto Cuenta Corriente
+                    if account.account_type:
+                        account_type_lower = str(account.account_type).lower().strip()
+                        if "ahorro" in account_type_lower or "savings" in account_type_lower:
+                            account_type = "AHO"
+                        elif "corriente" in account_type_lower or "checking" in account_type_lower:
+                            account_type = "CTE"
+                        elif "virtual" in account_type_lower:
+                            account_type = "VIR"
+                    
+                    # Calcular valores de IVA y bases imponibles
+                    receivables = receivables_by_invoice.get(invoice.id, [])
+                    
+                    # Cargar items de la factura si no están cargados
+                    if not invoice.items:
+                        items_result = await self.db.execute(
+                            select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
+                        )
+                        items = items_result.scalars().all()
+                    else:
+                        items = invoice.items
+                    
+                    line = self._generate_pichincha_collection_line(
+                        invoice=invoice,
+                        client=client,
+                        account_number=account_number,
+                        account_type=account_type,
+                        receivables=receivables,
+                        items=items
+                    )
+                    if line:
+                        collection_lines.append(line)
+        
+        return collection_lines
+
+    def _generate_pichincha_collection_line(
+        self,
+        invoice: Invoice,
+        client: Client,
+        account_number: str,
+        account_type: str,
+        receivables: List[AccountReceivable],
+        items: List[InvoiceItem]
+    ) -> Optional[str]:
+        """Genera una línea de cobro para Banco Pichincha según formato CM SHORT (174 caracteres)"""
+        
+        # Calcular el valor total
+        # Si hay cuotas, usar el balance de las cuotas, sino usar el total de la factura
+        total_amount = Decimal("0")
+        if receivables:
+            for rec in receivables:
+                total_amount += rec.balance or Decimal("0")
+        else:
+            total_amount = invoice.total_amount or Decimal("0")
+        
+        # Si el monto es 0 o negativo, no generar línea
+        if total_amount <= 0:
+            return None
+        
+        # Calcular base imponible (suma de subtotales de todos los items)
+        base_imponible = Decimal("0")
+        for item in items:
+            base_imponible += item.subtotal or Decimal("0")
+        
+        # Si no hay base imponible, usar el valor total
+        if base_imponible <= 0:
+            base_imponible = total_amount
+        
+        # 1-2: Código Orientación (Siempre "CO" para Cobro)
+        codigo_orientacion = "CO"
+        
+        # 3-22: Contrapartida (20 caracteres) - Usar invoice_number
+        contrapartida = (invoice.invoice_number[:20] if invoice.invoice_number else "").ljust(20)
+        
+        # 23-25: Moneda (Siempre "USD")
+        moneda = "USD"
+        
+        # 26-38: Valor (13 caracteres: 11 enteros + 2 decimales sin separador)
+        valor = self._format_amount_11_2(total_amount)
+        
+        # 39-41: Forma de Cobro (Siempre "CTA" para Débito Cuenta)
+        forma_cobro = "CTA"
+        
+        # 42-44: Tipo de Cuenta ("CTE", "AHO", o "VIR")
+        tipo_cuenta = account_type
+        
+        # 45-64: Número de Cuenta (20 caracteres)
+        numero_cuenta = (account_number[:20] if account_number else "").ljust(20)
+        
+        # 65-104: Referencia (40 caracteres) - Opcional, usar invoice_number
+        referencia = (invoice.invoice_number[:40] if invoice.invoice_number else "").ljust(40)
+        
+        # 105-105: Tipo ID Cliente (1 carácter: C, R, P, N)
+        tipo_id = "R"  # Por defecto RUC
+        if client.client_type and client.client_type.value == "persona_natural":
+            # Para persona natural, verificar si es cédula o pasaporte
+            identification = client.identification or ""
+            if len(identification) == 10:
+                tipo_id = "C"
+            elif len(identification) > 10:
+                tipo_id = "P"
+            else:
+                tipo_id = "N"
+        elif not client.identification:
+            tipo_id = "N"
+        
+        # 106-119: Número ID Cliente (14 caracteres)
+        numero_id = (client.identification[:14] if client.identification else "").ljust(14)
+        
+        # 120-160: Nombre del Cliente (41 caracteres)
+        nombre_cliente = ""
+        if client.business_name:
+            nombre_cliente = client.business_name[:41]
+        else:
+            nombre_cliente = client.full_name[:41]
+        nombre_cliente = nombre_cliente.ljust(41)
+        
+        # 161-173: Base Imponible (13 caracteres: 11 enteros + 2 decimales sin separador)
+        # Campo obligatorio para cobros con débito a cuenta
+        base_imponible_str = self._format_amount_11_2(base_imponible)
+        
+        # Construir la línea completa (174 caracteres)
+        line = (
+            codigo_orientacion +
+            contrapartida +
+            moneda +
+            valor +
+            forma_cobro +
+            tipo_cuenta +
+            numero_cuenta +
+            referencia +
+            tipo_id +
+            numero_id +
+            nombre_cliente +
+            base_imponible_str
+        )
+        
+        return line
 
     def _format_amount_13_2(self, amount: Decimal) -> str:
         """Formatea el monto como 13 enteros + 2 decimales sin separadores"""
@@ -465,4 +733,12 @@ class CollectionService:
         amount_str = amount_str.replace("-", "")
         amount_str = amount_str.zfill(10)
         return amount_str[:10]
+
+    def _format_amount_11_2(self, amount: Decimal) -> str:
+        """Formatea el monto como 11 enteros + 2 decimales sin separadores (13 caracteres total)"""
+        amount_str = f"{amount:.2f}"
+        amount_str = amount_str.replace(".", "")
+        amount_str = amount_str.replace("-", "")
+        amount_str = amount_str.zfill(13)
+        return amount_str[:13]
 
