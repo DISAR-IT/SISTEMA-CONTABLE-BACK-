@@ -4,7 +4,6 @@ from sqlalchemy.orm import relationship
 import enum
 
 from app.core.database import Base
-from app.models.common import PaymentMethod
 
 
 class AccountsReceivableStatus(str, enum.Enum):
@@ -38,29 +37,6 @@ class AccountReceivable(Base):
     client = relationship("Client")
     invoice = relationship("Invoice")
     sales_note = relationship("SalesNote")
-    journal_entry = relationship("JournalEntry")
-    payments = relationship("AccountReceivablePayment", back_populates="receivable", cascade="all, delete-orphan")
-
-
-class AccountReceivablePayment(Base):
-    __tablename__ = "accounts_receivable_payments"
-
-    id = Column(Integer, primary_key=True, index=True)
-    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
-    accounts_receivable_id = Column(Integer, ForeignKey("accounts_receivable.id"), nullable=False)
-    date = Column(Date, nullable=False)
-    amount = Column(Numeric(14, 2), nullable=False)
-    payment_method = Column(Enum(PaymentMethod), nullable=True)
-    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
-    cash_movement_id = Column(Integer, ForeignKey("cash_movements.id"), nullable=True)
-    journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
-
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-    company = relationship("Company")
-    receivable = relationship("AccountReceivable", back_populates="payments")
-    bank_account = relationship("BankAccount")
-    cash_movement = relationship("CashMovement")
     journal_entry = relationship("JournalEntry")
 
 

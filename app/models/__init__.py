@@ -22,7 +22,7 @@ from .establishment import Establishment
 from .ice_item import ICEItem, RateType
 from .accounting import Account, JournalEntry, JournalLine, Tax, Retention, AccountType, JournalOrigin
 from .treasury import BankAccount, CashMovement, BankAccountType, CashMovementType
-from .receivables import AccountReceivable, AccountReceivablePayment, AccountsReceivableStatus
+from .receivables import AccountReceivable, AccountsReceivableStatus
 from .payables import AccountPayable, AccountPayablePayment, AccountsPayableStatus
 from .payroll import Employee, Payroll, PayrollDetail
 from .fixed_assets import FixedAsset
@@ -90,7 +90,6 @@ __all__ = [
     "SalesNoteItem",
     "SalesNoteStatus",
     "AccountReceivable",
-    "AccountReceivablePayment",
     "AccountsReceivableStatus",
     "AccountPayable",
     "AccountPayablePayment",

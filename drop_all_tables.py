@@ -41,7 +41,6 @@ from app.models import (
     BankAccount,
     CashMovement,
     AccountReceivable,
-    AccountReceivablePayment,
     AccountPayable,
     AccountPayablePayment,
     Employee,

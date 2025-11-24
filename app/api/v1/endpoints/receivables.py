@@ -8,8 +8,6 @@ from app.schemas.receivables import (
     AccountReceivableCreate,
     AccountReceivableUpdate,
     AccountReceivableResponse,
-    AccountReceivablePaymentCreate,
-    AccountReceivablePaymentResponse,
     ReceivableScheduleUpdate,
 )
 from app.models.receivables import AccountsReceivableStatus
@@ -126,23 +124,6 @@ async def update_receivable(
         service = ReceivablesService(db)
         rec = await service.update(receivable_id, company_id, body)
         return DataResponse(data=AccountReceivableResponse.model_validate(receivable_to_dict(rec)), message="Cuenta por cobrar actualizada")
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@router.post("/payments", response_model=DataResponse[AccountReceivableResponse])
-async def register_receivable_payment(
-    body: AccountReceivablePaymentCreate,
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    try:
-        service = ReceivablesService(db)
-        rec = await service.register_payment(company_id, current_user.id, body)
-        return DataResponse(data=AccountReceivableResponse.model_validate(receivable_to_dict(rec)), message="Cobro registrado")
     except HTTPException:
         raise
     except Exception as e:
