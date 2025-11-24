@@ -1,6 +1,6 @@
-from typing import List, Optional
+from typing import List, Optional, Dict, Tuple, Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, or_
+from sqlalchemy import select, and_, or_, func
 from sqlalchemy.orm import selectinload
 from decimal import Decimal
 from datetime import date
@@ -10,6 +10,7 @@ from app.models.bank import Bank, ClientBankAccount, ClientBankAccountStatus, Ba
 from app.models.invoice import Invoice, InvoiceStatus, InvoiceItem
 from app.models.client import Client
 from app.models.receivables import AccountReceivable
+from app.models.category import Category
 
 
 class CollectionService:
@@ -22,8 +23,8 @@ class CollectionService:
         fecha_desde: date,
         fecha_hasta: date,
         company_id: int
-    ) -> List[str]:
-        """Genera las líneas de cobro según el banco especificado"""
+    ) -> Dict[str, Any]:
+        """Genera las líneas de cobro según el banco especificado y calcula categorías"""
         
         # Obtener el banco
         bank_result = await self.db.execute(
@@ -37,8 +38,9 @@ class CollectionService:
         bank_name_lower = bank.name.lower()
         
         # Determinar qué método usar según el nombre del banco
+        collection_lines = []
         if "pacifico" in bank_name_lower or "pacífico" in bank_name_lower:
-            return await self._get_pacifico_collections(
+            collection_lines = await self._get_pacifico_collections(
                 bank_id=bank_id,
                 bank=bank,
                 fecha_desde=fecha_desde,
@@ -46,7 +48,7 @@ class CollectionService:
                 company_id=company_id
             )
         elif "banecuador" in bank_name_lower:
-            return await self._get_banecuador_collections(
+            collection_lines = await self._get_banecuador_collections(
                 bank_id=bank_id,
                 bank=bank,
                 fecha_desde=fecha_desde,
@@ -54,7 +56,7 @@ class CollectionService:
                 company_id=company_id
             )
         elif "guayaquil" in bank_name_lower:
-            return await self._get_guayaquil_collections(
+            collection_lines = await self._get_guayaquil_collections(
                 bank_id=bank_id,
                 bank=bank,
                 fecha_desde=fecha_desde,
@@ -62,16 +64,25 @@ class CollectionService:
                 company_id=company_id
             )
         elif "pichincha" in bank_name_lower:
-            return await self._get_pichincha_collections(
+            collection_lines = await self._get_pichincha_collections(
                 bank_id=bank_id,
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
                 company_id=company_id
             )
-        else:
-            # Si no coincide con ningún banco conocido, retornar lista vacía
-            return []
+        
+        # Calcular categorías con totales
+        categories = await self._calculate_categories_totals(
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+            company_id=company_id
+        )
+        
+        return {
+            "lines": collection_lines,
+            "categories": categories
+        }
 
     async def _get_pacifico_collections(
         self,
@@ -741,4 +752,121 @@ class CollectionService:
         amount_str = amount_str.replace("-", "")
         amount_str = amount_str.zfill(13)
         return amount_str[:13]
+
+    async def _calculate_categories_totals(
+        self,
+        fecha_desde: date,
+        fecha_hasta: date,
+        company_id: int
+    ) -> List[Dict[str, Any]]:
+        """Calcula el total adeudado por categoría de clientes en el rango de fechas
+        Usa la misma lógica que las líneas de cobro: facturas con issue_date en el rango
+        y calcula el valor usando receivables si existen, o el total de la factura"""
+        
+        # Obtener facturas autorizadas en el rango de fechas (misma lógica que las líneas)
+        # con información del cliente y su categoría
+        invoice_query = select(
+            Invoice,
+            Client,
+            Category.id.label('category_id'),
+            Category.name.label('category_name')
+        ).join(
+            Client, Invoice.client_id == Client.id
+        ).outerjoin(
+            Category, Client.category_id == Category.id
+        ).where(
+            and_(
+                Invoice.company_id == company_id,
+                Invoice.status == InvoiceStatus.AUTHORIZED,
+                Invoice.issue_date >= fecha_desde,
+                Invoice.issue_date <= fecha_hasta
+            )
+        )
+        
+        invoice_result = await self.db.execute(invoice_query)
+        invoices_data = invoice_result.all()
+        
+        # Obtener todas las cuotas (AccountReceivable) relacionadas con estas facturas
+        # Usamos date_due en el rango para obtener las cuotas relevantes
+        receivables_query = select(AccountReceivable).where(
+            and_(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.date_due >= fecha_desde,
+                AccountReceivable.date_due <= fecha_hasta,
+                AccountReceivable.invoice_id.isnot(None)
+            )
+        )
+        receivables_result = await self.db.execute(receivables_query)
+        receivables = receivables_result.scalars().all()
+        
+        # Crear diccionario de cuotas por invoice_id
+        receivables_by_invoice = {}
+        for rec in receivables:
+            if rec.invoice_id:
+                if rec.invoice_id not in receivables_by_invoice:
+                    receivables_by_invoice[rec.invoice_id] = []
+                receivables_by_invoice[rec.invoice_id].append(rec)
+        
+        # Agrupar por categoría y sumar los valores
+        # Usar un diccionario que mapea category_id a un dict con total y un set de client_ids únicos
+        categories_totals: Dict[int, Dict[str, Any]] = {}
+        
+        for row in invoices_data:
+            invoice = row[0]
+            client = row[1]
+            category_db_id = row[2]  # category_id de la tabla Category
+            category_name = row[3]  # category_name
+            
+            if not client:
+                continue
+            
+            # Obtener categoría del cliente
+            if category_db_id is None:
+                category_id = 0
+                category_name = "Sin categoría"
+            else:
+                category_id = category_db_id
+            
+            # Calcular el valor total usando la misma lógica que las líneas de cobro
+            # Si hay cuotas, usar el balance de las cuotas, sino usar el total de la factura
+            receivables = receivables_by_invoice.get(invoice.id, [])
+            total_amount = Decimal("0")
+            if receivables:
+                for rec in receivables:
+                    total_amount += rec.balance or Decimal("0")
+            else:
+                total_amount = invoice.total_amount or Decimal("0")
+            
+            # Si el monto es 0 o negativo, no contar
+            if total_amount <= 0:
+                continue
+            
+            # Inicializar la categoría si no existe
+            if category_id not in categories_totals:
+                categories_totals[category_id] = {
+                    "category_id": category_id,
+                    "category_name": category_name,
+                    "total": Decimal("0"),
+                    "client_ids": set()  # Set para rastrear clientes únicos
+                }
+            
+            # Sumar el valor de la factura
+            categories_totals[category_id]["total"] += total_amount
+            
+            # Agregar el cliente al set de clientes únicos de esta categoría
+            categories_totals[category_id]["client_ids"].add(client.id)
+        
+        # Convertir el diccionario a lista, calcular client_count y ordenar por total descendente
+        categories_list = []
+        for cat_data in categories_totals.values():
+            categories_list.append({
+                "category_id": cat_data["category_id"],
+                "category_name": cat_data["category_name"],
+                "total": cat_data["total"],
+                "client_count": len(cat_data["client_ids"])
+            })
+        
+        categories_list.sort(key=lambda x: x["total"], reverse=True)
+        
+        return categories_list
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -34,6 +34,7 @@ api_router.include_router(warehouses.router, prefix="/warehouses", tags=["bodega
 api_router.include_router(inventory.router, prefix="/inventory", tags=["inventario"])
 api_router.include_router(payment_forms.router, prefix="/payment_forms", tags=["formas de pago"])
 api_router.include_router(payment_form_sri.router, prefix="/payment-form-sri", tags=["formas de pago SRI"])
+api_router.include_router(payment_receipts.router, prefix="/payment_receipts", tags=["recibos de cobro"])
 api_router.include_router(banks.router, prefix="/banks", tags=["bancos"])
 api_router.include_router(client_bank_accounts.router, prefix="/client_bank_accounts", tags=["cuentas bancarias de clientes"])
 api_router.include_router(bank_interbanks.router, prefix="/bank-interbanks", tags=["bancos interbancarios"])

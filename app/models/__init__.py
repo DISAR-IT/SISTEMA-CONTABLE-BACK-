@@ -31,6 +31,7 @@ from .bank import Bank, ClientBankAccount, ClientBankAccountStatus
 from .category import Category, CategoryEstado
 from .credit_type import CreditType, CreditTypeEstado
 from .audit_log import AuditLog
+from .payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptMethod
 
 __all__ = [
     "TaxType",
@@ -99,4 +100,7 @@ __all__ = [
     "CreditType",
     "CreditTypeEstado",
     "AuditLog",
+    "PaymentReceipt",
+    "PaymentReceiptItem",
+    "PaymentReceiptMethod",
 ]
