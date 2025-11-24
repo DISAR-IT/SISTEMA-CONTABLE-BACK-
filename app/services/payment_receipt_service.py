@@ -177,17 +177,22 @@ class PaymentReceiptService:
 
             # Actualizar balance y status de la CxC
             receivable = next(r for r in receivables_list if r.id == item_data.accounts_receivable_id)
-            new_balance = receivable.balance - Decimal(str(item_data.amount))
+            item_amount = Decimal(str(item_data.amount))
+            new_balance = receivable.balance - item_amount
             
-            # Determinar nuevo status
+            # Determinar nuevo status basado en el balance restante
+            # Si el balance llega a 0 o menos, la cuenta está completamente pagada
             if new_balance <= 0:
                 new_status = AccountsReceivableStatus.PAID
                 new_balance = Decimal('0')
-            elif new_balance < receivable.total_amount:
+            # Si el balance es menor al total_amount pero mayor a 0, está parcialmente pagada
+            elif new_balance > 0 and new_balance < receivable.total_amount:
                 new_status = AccountsReceivableStatus.PARTIAL
+            # Si el balance es igual al total_amount, sigue pendiente (no debería pasar si se validó correctamente)
             else:
                 new_status = AccountsReceivableStatus.PENDING
 
+            # Actualizar la cuenta por cobrar con el nuevo balance y status
             await self.db.execute(
                 update(AccountReceivable)
                 .where(AccountReceivable.id == receivable.id)

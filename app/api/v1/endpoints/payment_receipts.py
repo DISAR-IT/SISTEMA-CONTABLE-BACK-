@@ -10,9 +10,13 @@ from app.schemas.payment_receipt import (
     PaymentReceiptResponse,
     PaymentReceiptItemResponse,
     PaymentReceiptMethodResponse,
+    PaymentReceiptListResponse,
 )
+from app.schemas.receivables import AccountReceivableResponse
 from app.models.user import User
+from app.models.receivables import AccountsReceivableStatus
 from app.services.payment_receipt_service import PaymentReceiptService
+from app.services.receivables_service import ReceivablesService
 
 router = APIRouter()
 
@@ -114,7 +118,7 @@ async def create_payment_receipt(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
 
-@router.get("/", response_model=ListResponse[PaymentReceiptResponse])
+@router.get("/", response_model=ListResponse[PaymentReceiptListResponse])
 async def list_payment_receipts(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
@@ -123,17 +127,97 @@ async def list_payment_receipts(
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
-    """Listar recibos de cobro con paginación"""
+    """Listar recibos de cobro con paginación
+    
+    Retorna información simplificada:
+    - Nombre del cliente
+    - Identificación del cliente
+    - Fecha de registro del cobro
+    - Estado
+    - Valor del cobro
+    """
     service = PaymentReceiptService(db)
     items, total = await service.list(company_id, client_id=client_id, page=page, size=size)
     pages = (total + size - 1) // size
-    responses = [PaymentReceiptResponse.model_validate(receipt_to_dict(item)) for item in items]
+    
+    # Convertir a formato simplificado para el listado
+    responses = []
+    for item in items:
+        client = item.client
+        client_name = ""
+        if client:
+            # Usar business_name si es persona jurídica, sino full_name
+            if client.business_name:
+                client_name = client.business_name
+            else:
+                client_name = client.full_name or ""
+        
+        client_identification = client.identification if client else ""
+        
+        responses.append(PaymentReceiptListResponse(
+            id=item.id,
+            client_name=client_name,
+            client_identification=client_identification,
+            registration_date=item.created_at,
+            status="activo",  # Por defecto activo, ya que no hay campo de estado en el modelo
+            total_amount=item.total_amount
+        ))
+    
     return ListResponse(
         data=responses,
         total=total,
         page=page,
         size=size,
         pages=pages
+    )
+
+
+@router.get("/available-receivables", response_model=ListResponse[AccountReceivableResponse])
+async def get_available_receivables(
+    client_id: int = Query(..., description="ID del cliente"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener cuentas por cobrar disponibles (no pagadas) para un cliente
+    
+    Retorna solo las cuentas por cobrar que tienen balance > 0 y status != PAID.
+    Esto permite identificar cuáles cuentas ya están pagadas al crear un recibo de cobro.
+    """
+    from app.api.v1.endpoints.receivables import receivable_to_dict
+    
+    receivables_service = ReceivablesService(db)
+    
+    # Obtener todas las cuentas por cobrar del cliente
+    # Filtrar solo las que tienen balance > 0 (no están completamente pagadas)
+    items, total = await receivables_service.list(
+        company_id=company_id,
+        client_id=client_id,
+        status=None,  # No filtrar por status aquí, lo haremos manualmente
+        page=1,
+        size=1000  # Obtener todas para filtrar
+    )
+    
+    # Filtrar solo las que tienen balance > 0 (disponibles para cobro)
+    available_items = [
+        item for item in items 
+        if item.balance and item.balance > 0 and item.status != AccountsReceivableStatus.PAID
+    ]
+    
+    # Ordenar por fecha de vencimiento
+    available_items.sort(key=lambda x: (x.date_due, x.id))
+    
+    responses = [
+        AccountReceivableResponse.model_validate(receivable_to_dict(item)) 
+        for item in available_items
+    ]
+    
+    return ListResponse(
+        data=responses,
+        total=len(responses),
+        page=1,
+        size=len(responses),
+        pages=1
     )
 
 
