@@ -38,3 +38,4 @@ async def get_authorizations(
         message="Autorizaciones generadas exitosamente" if authorization_lines else "No se encontraron autorizaciones para el banco especificado"
     )
 
+

@@ -35,3 +35,4 @@ class PaymentFormSRISearch(BaseModel):
     search: Optional[str] = None
     is_active: Optional[bool] = None
 
+

@@ -35,20 +35,35 @@ class AuthService:
         self.db = db
         self.user_service = UserService(db)
     
-    async def authenticate_user(self, email: str, password: str, company_id: Optional[int] = None) -> Optional[User]:
-        """Autenticar usuario con email y contraseña"""
-        user = await self.user_service.get_user_by_email(email, company_id)
+    async def authenticate_user(self, email: Optional[str] = None, username: Optional[str] = None, password: str = "", company_id: Optional[int] = None) -> Optional[User]:
+        """Autenticar usuario con email o nombre de usuario y contraseña"""
+        user = None
+        
+        # Intentar buscar por email primero si está presente
+        if email:
+            user = await self.user_service.get_user_by_email(email, company_id)
+        
+        # Si no se encontró por email, intentar por username
+        if not user and username:
+            user = await self.user_service.get_user_by_username(username, company_id)
+        
         if not user:
             return None
+        
         if not verify_password(password, user.hashed_password):
             return None
+        
         return user
     
     async def login(self, user_credentials: UserLogin) -> LoginExtendedResponse:
         """Iniciar sesión y generar tokens"""
-        user = await self.authenticate_user(user_credentials.email, user_credentials.password)
+        user = await self.authenticate_user(
+            email=user_credentials.email,
+            username=user_credentials.username,
+            password=user_credentials.password
+        )
         if not user:
-            raise CredentialsException("Email o contraseña incorrectos")
+            raise CredentialsException("Email/nombre de usuario o contraseña incorrectos")
         
         if not user.is_active:
             raise CredentialsException("Usuario inactivo")

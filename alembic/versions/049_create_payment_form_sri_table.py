@@ -45,3 +45,4 @@ def downgrade():
     op.drop_index(op.f('ix_payment_form_sri_id'), table_name='payment_form_sri')
     op.drop_table('payment_form_sri')
 
+

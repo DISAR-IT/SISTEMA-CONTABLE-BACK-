@@ -43,3 +43,4 @@ class PaymentFormSRIService:
         items = result.scalars().all()
         return items, total
 
+

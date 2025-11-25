@@ -26,3 +26,4 @@ def downgrade():
     op.drop_column('payment_forms', 'apply_get')
     op.drop_column('payment_forms', 'apply_sell')
 
+
