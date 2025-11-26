@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional, List
+from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_company_context, get_db, require_admin_or_vendedor
@@ -9,6 +10,7 @@ from app.schemas.receivables import (
     AccountReceivableUpdate,
     AccountReceivableResponse,
     ReceivableScheduleUpdate,
+    ClientAccountStatementResponse,
 )
 from app.models.receivables import AccountsReceivableStatus
 from app.models.user import User
@@ -77,6 +79,129 @@ async def list_receivables(
     pages = (total + size - 1) // size
     responses = [AccountReceivableResponse.model_validate(receivable_to_dict(i)) for i in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages)
+
+
+@router.get("/client-account-statement", response_model=ListResponse[ClientAccountStatementResponse])
+async def get_client_account_statement(
+    client_id: int = Query(..., description="ID del cliente"),
+    fecha_desde: Optional[date] = Query(None, description="Fecha desde (YYYY-MM-DD)"),
+    fecha_hasta: Optional[date] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
+    only_pending: bool = Query(False, description="Si es True, solo retorna cuentas pendientes de pago"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Obtiene el estado de cuenta del cliente agrupado por factura.
+    Agrupa las cuentas por cobrar por factura, mostrando el número total de cuotas
+    y el número de cuotas pendientes de pago.
+    """
+    from decimal import Decimal
+    from collections import defaultdict
+    
+    service = ReceivablesService(db)
+    
+    # Obtener todas las cuentas por cobrar del cliente con los filtros aplicados
+    receivables = await service.get_client_account_statement(
+        company_id=company_id,
+        client_id=client_id,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        only_pending=only_pending
+    )
+    
+    # Agrupar por factura (invoice_id) o sales_note_id
+    grouped = defaultdict(list)
+    for rec in receivables:
+        # Usar invoice_id como clave, o sales_note_id si no hay invoice_id
+        key = rec.invoice_id if rec.invoice_id else f"sn_{rec.sales_note_id}" if rec.sales_note_id else f"none_{rec.id}"
+        grouped[key].append(rec)
+    
+    # Construir la respuesta agrupada
+    result = []
+    for key, installments in grouped.items():
+        if not installments:
+            continue
+        
+        # Ordenar cuotas por fecha de vencimiento
+        installments.sort(key=lambda x: x.date_due or date.max)
+        
+        # Calcular totales
+        total_amount = sum(Decimal(str(inst.total_amount)) for inst in installments)
+        total_balance = sum(Decimal(str(inst.balance or 0)) for inst in installments)
+        
+        # Contar cuotas pendientes (balance > 0 y status != PAID)
+        pending_count = sum(
+            1 for inst in installments 
+            if inst.balance and Decimal(str(inst.balance)) > 0 and inst.status != AccountsReceivableStatus.PAID
+        )
+        
+        # Determinar estado general
+        if pending_count == 0:
+            status_str = "paid"
+        elif pending_count == len(installments):
+            status_str = "pending"
+        else:
+            status_str = "partial"
+        
+        # Obtener la primera factura para datos comunes
+        first_rec = installments[0]
+        
+        # Fecha de vencimiento de la próxima cuota pendiente
+        next_due_date = None
+        for inst in installments:
+            if inst.balance and Decimal(str(inst.balance)) > 0 and inst.status != AccountsReceivableStatus.PAID:
+                next_due_date = inst.date_due
+                break
+        
+        # Convertir cuotas a AccountReceivableResponse
+        installment_responses = [
+            AccountReceivableResponse.model_validate(receivable_to_dict(inst))
+            for inst in installments
+        ]
+        
+        # Construir respuesta agrupada
+        grouped_response = {
+            "invoice_id": first_rec.invoice_id,
+            "sales_note_id": first_rec.sales_note_id,
+            "date_issue": first_rec.date_issue,
+            "date_due": next_due_date,
+            "total_amount": total_amount,
+            "total_balance": total_balance,
+            "currency": first_rec.currency or "USD",
+            "total_installments": len(installments),
+            "pending_installments": pending_count,
+            "status": status_str,
+            "client": ({
+                "id": getattr(first_rec.client, "id", None),
+                "full_name": getattr(first_rec.client, "full_name", None),
+                "business_name": getattr(first_rec.client, "business_name", None),
+                "identification": getattr(first_rec.client, "identification", None),
+            } if getattr(first_rec, "client", None) else None),
+            "invoice": ({
+                "id": getattr(first_rec.invoice, "id", None),
+                "invoice_number": getattr(first_rec.invoice, "invoice_number", None),
+            } if getattr(first_rec, "invoice", None) else None),
+            "sales_note": ({
+                "id": getattr(first_rec.sales_note, "id", None),
+                "total": getattr(first_rec.sales_note, "total", None),
+                "status": getattr(first_rec.sales_note, "status", None),
+            } if getattr(first_rec, "sales_note", None) else None),
+            "installments": installment_responses,
+        }
+        
+        result.append(ClientAccountStatementResponse.model_validate(grouped_response))
+    
+    # Ordenar por fecha de emisión descendente
+    result.sort(key=lambda x: x.date_issue, reverse=True)
+    
+    return ListResponse(
+        data=result,
+        total=len(result),
+        page=1,
+        size=len(result),
+        pages=1
+    )
 
 
 @router.get("/{receivable_id}", response_model=DataResponse[AccountReceivableResponse])

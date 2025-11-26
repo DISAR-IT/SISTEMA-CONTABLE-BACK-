@@ -49,3 +49,23 @@ class ReceivableScheduleUpdate(BaseModel):
     installments: List[ReceivableInstallmentPatch] = Field(..., min_items=1)
 
 
+class ClientAccountStatementResponse(BaseSchema):
+    """Respuesta agrupada por factura para estado de cuenta del cliente"""
+    invoice_id: Optional[int] = None
+    sales_note_id: Optional[int] = None
+    date_issue: date
+    date_due: Optional[date] = None  # Fecha de vencimiento de la próxima cuota pendiente
+    total_amount: Decimal = Field(..., ge=0)  # Suma total de todas las cuotas de la factura
+    total_balance: Decimal = Field(..., ge=0)  # Suma del balance pendiente de todas las cuotas
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    total_installments: int = Field(..., ge=1, description="Número total de cuotas de la factura")
+    pending_installments: int = Field(..., ge=0, description="Número de cuotas pendientes de pago")
+    status: str = Field(..., description="Estado general: 'paid' si todas están pagadas, 'partial' si algunas, 'pending' si todas pendientes")
+    # Campos enriquecidos
+    client: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
+    # Lista de cuotas individuales
+    installments: List[AccountReceivableResponse] = Field(default_factory=list, description="Lista de todas las cuotas de esta factura")
+
+

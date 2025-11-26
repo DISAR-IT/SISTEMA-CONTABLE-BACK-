@@ -147,3 +147,46 @@ class ReceivablesService:
         # Devolver cuotas actualizadas
         return await self.list_by_invoice(company_id, invoice_id)
 
+    async def get_client_account_statement(
+        self,
+        company_id: int,
+        client_id: int,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+        only_pending: bool = False
+    ) -> List[AccountReceivable]:
+        """Obtiene todas las cuentas por cobrar de un cliente, con filtros opcionales.
+        Retorna todas las cuotas para que el endpoint las agrupe por factura.
+        """
+        q = (
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice),
+                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.client_id == client_id
+            )
+        )
+        
+        # Filtro por fechas (fecha de emisión)
+        if fecha_desde:
+            q = q.where(AccountReceivable.date_issue >= fecha_desde)
+        if fecha_hasta:
+            q = q.where(AccountReceivable.date_issue <= fecha_hasta)
+        
+        # Filtro por pendientes (solo las que tienen balance > 0)
+        if only_pending:
+            q = q.where(
+                AccountReceivable.balance > 0,
+                AccountReceivable.status != AccountsReceivableStatus.PAID
+            )
+        
+        q = q.order_by(AccountReceivable.date_issue.desc(), AccountReceivable.invoice_id.asc(), AccountReceivable.id.asc())
+        
+        res = await self.db.execute(q)
+        return res.scalars().all()
+
