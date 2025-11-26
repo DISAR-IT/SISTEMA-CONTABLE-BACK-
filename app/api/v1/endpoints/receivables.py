@@ -136,13 +136,34 @@ async def get_client_account_statement(
             if inst.balance and Decimal(str(inst.balance)) > 0 and inst.status != AccountsReceivableStatus.PAID
         )
         
-        # Determinar estado general
-        if pending_count == 0:
-            status_str = "paid"
-        elif pending_count == len(installments):
-            status_str = "pending"
-        else:
-            status_str = "partial"
+        # Contar cuotas cobradas (balance = 0 o status = PAID)
+        paid_count = sum(
+            1 for inst in installments 
+            if (inst.balance is None or Decimal(str(inst.balance or 0)) == 0) or inst.status == AccountsReceivableStatus.PAID
+        )
+        
+        # Calcular valor pagado (suma de total_amount de cuotas pagadas)
+        paid_amount = sum(
+            Decimal(str(inst.total_amount)) for inst in installments 
+            if (inst.balance is None or Decimal(str(inst.balance or 0)) == 0) or inst.status == AccountsReceivableStatus.PAID
+        )
+        
+        # Contar cuotas vencidas (date_due < hoy y balance > 0)
+        today = date.today()
+        overdue_count = 0
+        last_overdue_date = None
+        for inst in installments:
+            if inst.date_due and inst.date_due < today:
+                inst_balance = Decimal(str(inst.balance or 0))
+                if inst_balance > 0 and inst.status != AccountsReceivableStatus.PAID:
+                    overdue_count += 1
+                    if last_overdue_date is None or inst.date_due > last_overdue_date:
+                        last_overdue_date = inst.date_due
+        
+        # Calcular días vencidos de la última cuota vencida
+        days_overdue = None
+        if last_overdue_date:
+            days_overdue = (today - last_overdue_date).days
         
         # Obtener la primera factura para datos comunes
         first_rec = installments[0]
@@ -153,12 +174,6 @@ async def get_client_account_statement(
             if inst.balance and Decimal(str(inst.balance)) > 0 and inst.status != AccountsReceivableStatus.PAID:
                 next_due_date = inst.date_due
                 break
-        
-        # Convertir cuotas a AccountReceivableResponse
-        installment_responses = [
-            AccountReceivableResponse.model_validate(receivable_to_dict(inst))
-            for inst in installments
-        ]
         
         # Construir respuesta agrupada
         grouped_response = {
@@ -171,7 +186,10 @@ async def get_client_account_statement(
             "currency": first_rec.currency or "USD",
             "total_installments": len(installments),
             "pending_installments": pending_count,
-            "status": status_str,
+            "paid_installments": paid_count,
+            "overdue_installments": overdue_count,
+            "days_overdue": days_overdue,
+            "paid_amount": paid_amount,
             "client": ({
                 "id": getattr(first_rec.client, "id", None),
                 "full_name": getattr(first_rec.client, "full_name", None),
@@ -181,13 +199,18 @@ async def get_client_account_statement(
             "invoice": ({
                 "id": getattr(first_rec.invoice, "id", None),
                 "invoice_number": getattr(first_rec.invoice, "invoice_number", None),
+                "seller_id": getattr(first_rec.invoice, "seller_id", None),
+                "seller_name": (
+                    getattr(first_rec.invoice.seller, "full_name", None) 
+                    if getattr(first_rec.invoice, "seller", None) 
+                    else None
+                ),
             } if getattr(first_rec, "invoice", None) else None),
             "sales_note": ({
                 "id": getattr(first_rec.sales_note, "id", None),
                 "total": getattr(first_rec.sales_note, "total", None),
                 "status": getattr(first_rec.sales_note, "status", None),
             } if getattr(first_rec, "sales_note", None) else None),
-            "installments": installment_responses,
         }
         
         result.append(ClientAccountStatementResponse.model_validate(grouped_response))

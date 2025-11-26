@@ -158,11 +158,13 @@ class ReceivablesService:
         """Obtiene todas las cuentas por cobrar de un cliente, con filtros opcionales.
         Retorna todas las cuotas para que el endpoint las agrupe por factura.
         """
+        from app.models import Invoice
+        
         q = (
             select(AccountReceivable)
             .options(
                 selectinload(AccountReceivable.client),
-                selectinload(AccountReceivable.invoice),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note),
                 selectinload(AccountReceivable.journal_entry),
             )
