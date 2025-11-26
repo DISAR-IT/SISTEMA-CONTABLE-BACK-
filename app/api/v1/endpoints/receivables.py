@@ -42,10 +42,16 @@ def receivable_to_dict(r):
             "business_name": getattr(r.client, "business_name", None),
             "identification": getattr(r.client, "identification", None),
         } if getattr(r, "client", None) else None),
-        # Del invoice: id y invoice_number
+        # Del invoice: id, invoice_number, seller_id y seller_name
         "invoice": ({
             "id": getattr(r.invoice, "id", None),
             "invoice_number": getattr(r.invoice, "invoice_number", None),
+            "seller_id": getattr(r.invoice, "seller_id", None),
+            "seller_name": (
+                getattr(r.invoice.seller, "full_name", None) 
+                if getattr(r.invoice, "seller", None) 
+                else None
+            ),
         } if getattr(r, "invoice", None) else None),
         # Sales note (si existe, datos mínimos)
         "sales_note": ({
@@ -70,12 +76,23 @@ async def list_receivables(
     client_id: Optional[int] = Query(None),
     status: Optional[AccountsReceivableStatus] = Query(None),
     invoice_id: Optional[int] = Query(None),
+    fecha_desde: Optional[date] = Query(None, description="Fecha desde (YYYY-MM-DD)"),
+    fecha_hasta: Optional[date] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = ReceivablesService(db)
-    items, total = await service.list(company_id, client_id=client_id, status=status, page=page, size=size, invoice_id=invoice_id)
+    items, total = await service.list(
+        company_id, 
+        client_id=client_id, 
+        status=status, 
+        page=page, 
+        size=size, 
+        invoice_id=invoice_id,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta
+    )
     pages = (total + size - 1) // size
     responses = [AccountReceivableResponse.model_validate(receivable_to_dict(i)) for i in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages)

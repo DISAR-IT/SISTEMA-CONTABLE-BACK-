@@ -32,12 +32,24 @@ class ReceivablesService:
         )
         return res.scalar_one_or_none()
 
-    async def list(self, company_id: int, client_id: Optional[int] = None, status: Optional[AccountsReceivableStatus] = None, page: int = 1, size: int = 10, invoice_id: Optional[int] = None) -> Tuple[List[AccountReceivable], int]:
+    async def list(
+        self, 
+        company_id: int, 
+        client_id: Optional[int] = None, 
+        status: Optional[AccountsReceivableStatus] = None, 
+        page: int = 1, 
+        size: int = 10, 
+        invoice_id: Optional[int] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None
+    ) -> Tuple[List[AccountReceivable], int]:
+        from app.models import Invoice
+        
         q = (
             select(AccountReceivable)
             .options(
                 selectinload(AccountReceivable.client),
-                selectinload(AccountReceivable.invoice),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note),
                 selectinload(AccountReceivable.journal_entry),
             )
@@ -50,6 +62,11 @@ class ReceivablesService:
             q = q.where(AccountReceivable.status == status)
         if invoice_id:
             q = q.where(AccountReceivable.invoice_id == invoice_id)
+        # Filtro por fechas (fecha de emisión)
+        if fecha_desde:
+            q = q.where(AccountReceivable.date_issue >= fecha_desde)
+        if fecha_hasta:
+            q = q.where(AccountReceivable.date_issue <= fecha_hasta)
         count_q = select(func.count()).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
