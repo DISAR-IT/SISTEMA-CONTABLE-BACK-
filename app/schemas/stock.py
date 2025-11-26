@@ -46,3 +46,65 @@ class StockAdjustmentRequest(BaseModel):
     reason: Optional[str] = None
 
 
+class ProductDetail(BaseModel):
+    """Información detallada del producto"""
+    id: int
+    code: str
+    name: str
+    description: Optional[str] = None
+    unit_price: Decimal
+    cost_price: Optional[Decimal] = None
+    unit_measure: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class WarehouseDetail(BaseModel):
+    """Información detallada de la bodega"""
+    id: int
+    name: str
+    location: Optional[str] = None
+    is_active: bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class KardexTotalResponse(BaseModel):
+    """Respuesta del kardex total con información detallada de producto y bodega"""
+    id: int
+    product_id: int
+    warehouse_id: Optional[int]
+    type: str
+    quantity: Decimal
+    balance_after: Optional[Decimal]
+    cost_unit: Optional[Decimal]
+    cost_total: Optional[Decimal]
+    reference: Optional[str] = None
+    note: Optional[str] = None
+    created_at: datetime
+    product: ProductDetail
+    warehouse: Optional[WarehouseDetail] = None
+
+    class Config:
+        from_attributes = True
+
+
+class KardexReportResponse(BaseModel):
+    """Respuesta del reporte consolidado de kardex por producto y bodega"""
+    product_id: int
+    warehouse_id: Optional[int]
+    total_entradas: Decimal  # Suma de INPUT
+    total_salidas: Decimal   # Suma de OUTPUT
+    total_ajustes: Decimal    # Suma de ADJUSTMENT
+    stock_final: Decimal      # Stock final calculado (entradas - salidas + ajustes)
+    product: ProductDetail
+    warehouse: Optional[WarehouseDetail] = None
+
+    class Config:
+        from_attributes = True
+
+

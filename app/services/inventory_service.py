@@ -1,7 +1,8 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional
+from sqlalchemy import select, or_, and_, func, case
+from typing import Optional, List
 from decimal import Decimal
+from datetime import date, datetime
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.product import Product, ProductStockMovement, StockMovementType
@@ -214,5 +215,249 @@ class InventoryService:
         await self.db.commit()
         await self.db.refresh(stock)
         return stock, warehouse.name or ""
+
+    async def list_total_kardex(
+        self,
+        company_id: int,
+        warehouse_ids: Optional[List[int]] = None,
+        product_ids: Optional[List[int]] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+    ):
+        """
+        Lista el kardex total de todos los productos por bodega con filtros opcionales.
+        
+        Args:
+            company_id: ID de la empresa
+            warehouse_ids: Lista opcional de IDs de bodegas. Si es None, muestra todas.
+            product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
+            fecha_desde: Fecha de inicio para filtrar (considera movimientos y creación de productos)
+            fecha_hasta: Fecha de fin para filtrar (considera movimientos y creación de productos)
+        
+        Returns:
+            Lista de tuplas (ProductStockMovement, Product, Warehouse)
+        """
+        # Construir la consulta base con joins
+        stmt = (
+            select(ProductStockMovement, Product, Warehouse)
+            .join(Product, ProductStockMovement.product_id == Product.id)
+            .outerjoin(Warehouse, ProductStockMovement.warehouse_id == Warehouse.id)
+            .where(ProductStockMovement.company_id == company_id)
+        )
+        
+        # Filtrar por bodegas
+        if warehouse_ids:
+            stmt = stmt.where(ProductStockMovement.warehouse_id.in_(warehouse_ids))
+        
+        # Filtrar por productos
+        if product_ids:
+            stmt = stmt.where(ProductStockMovement.product_id.in_(product_ids))
+        
+        # Filtrar por fechas
+        # Consideramos la fecha del movimiento y también la fecha de creación del producto
+        # para incluir productos creados en el rango aunque no tengan movimientos en ese rango
+        if fecha_desde or fecha_hasta:
+            conditions = []
+            
+            # Condición para movimientos dentro del rango de fechas
+            if fecha_desde and fecha_hasta:
+                movement_condition = and_(
+                    ProductStockMovement.created_at >= datetime.combine(fecha_desde, datetime.min.time()),
+                    ProductStockMovement.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+                )
+            elif fecha_desde:
+                movement_condition = ProductStockMovement.created_at >= datetime.combine(fecha_desde, datetime.min.time())
+            elif fecha_hasta:
+                movement_condition = ProductStockMovement.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+            else:
+                movement_condition = None
+            
+            # Condición para productos creados en el rango de fechas
+            if fecha_desde and fecha_hasta:
+                product_created_condition = and_(
+                    Product.created_at >= datetime.combine(fecha_desde, datetime.min.time()),
+                    Product.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+                )
+            elif fecha_desde:
+                product_created_condition = Product.created_at >= datetime.combine(fecha_desde, datetime.min.time())
+            elif fecha_hasta:
+                product_created_condition = Product.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+            else:
+                product_created_condition = None
+            
+            # Combinar condiciones con OR: movimientos en el rango O productos creados en el rango
+            if movement_condition and product_created_condition:
+                stmt = stmt.where(or_(movement_condition, product_created_condition))
+            elif movement_condition:
+                stmt = stmt.where(movement_condition)
+            elif product_created_condition:
+                stmt = stmt.where(product_created_condition)
+        
+        # Ordenar por fecha de creación del movimiento
+        stmt = stmt.order_by(ProductStockMovement.created_at.desc())
+        
+        result = await self.db.execute(stmt)
+        return result.all()  # List[Tuple[ProductStockMovement, Product, Warehouse]]
+
+    async def get_kardex_report(
+        self,
+        company_id: int,
+        warehouse_ids: Optional[List[int]] = None,
+        product_ids: Optional[List[int]] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+    ):
+        """
+        Obtiene un reporte consolidado del kardex agrupado por producto y bodega.
+        Calcula totales de entradas, salidas, ajustes y stock final.
+        
+        Args:
+            company_id: ID de la empresa
+            warehouse_ids: Lista opcional de IDs de bodegas. Si es None, muestra todas.
+            product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
+            fecha_desde: Fecha de inicio para filtrar
+            fecha_hasta: Fecha de fin para filtrar
+        
+        Returns:
+            Lista de tuplas con datos agregados: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, Product, Warehouse)
+        """
+        # Construir condiciones base
+        base_conditions = [ProductStockMovement.company_id == company_id]
+        
+        # Filtrar por bodegas
+        if warehouse_ids:
+            base_conditions.append(ProductStockMovement.warehouse_id.in_(warehouse_ids))
+        
+        # Filtrar por productos
+        if product_ids:
+            base_conditions.append(ProductStockMovement.product_id.in_(product_ids))
+        
+        # Filtrar por fechas (solo movimientos, no productos creados)
+        if fecha_desde:
+            base_conditions.append(
+                ProductStockMovement.created_at >= datetime.combine(fecha_desde, datetime.min.time())
+            )
+        if fecha_hasta:
+            base_conditions.append(
+                ProductStockMovement.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+            )
+        
+        # Consulta agregada: agrupar por producto y bodega, calcular totales
+        # Usamos una subconsulta para obtener el balance_after del último movimiento
+        stmt = (
+            select(
+                ProductStockMovement.product_id,
+                ProductStockMovement.warehouse_id,
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (ProductStockMovement.type == StockMovementType.INPUT, ProductStockMovement.quantity),
+                            else_=0
+                        )
+                    ),
+                    0
+                ).label("total_entradas"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (ProductStockMovement.type == StockMovementType.OUTPUT, ProductStockMovement.quantity),
+                            else_=0
+                        )
+                    ),
+                    0
+                ).label("total_salidas"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (ProductStockMovement.type == StockMovementType.ADJUSTMENT, ProductStockMovement.quantity),
+                            else_=0
+                        )
+                    ),
+                    0
+                ).label("total_ajustes"),
+            )
+            .where(and_(*base_conditions))
+            .group_by(ProductStockMovement.product_id, ProductStockMovement.warehouse_id)
+        )
+        
+        result = await self.db.execute(stmt)
+        aggregated_data = result.all()
+        
+        # Obtener el balance_after del último movimiento para cada producto/bodega
+        # Aplicar los mismos filtros de fecha para obtener el balance al final del período
+        stock_final_map = {}
+        for row in aggregated_data:
+            last_movement_conditions = [
+                ProductStockMovement.product_id == row.product_id,
+                ProductStockMovement.warehouse_id == row.warehouse_id,
+                ProductStockMovement.company_id == company_id
+            ]
+            # Aplicar filtros de fecha si existen
+            if fecha_desde:
+                last_movement_conditions.append(
+                    ProductStockMovement.created_at >= datetime.combine(fecha_desde, datetime.min.time())
+                )
+            if fecha_hasta:
+                last_movement_conditions.append(
+                    ProductStockMovement.created_at <= datetime.combine(fecha_hasta, datetime.max.time())
+                )
+            
+            last_movement_stmt = (
+                select(ProductStockMovement.balance_after)
+                .where(and_(*last_movement_conditions))
+                .order_by(ProductStockMovement.created_at.desc())
+                .limit(1)
+            )
+            last_movement_result = await self.db.execute(last_movement_stmt)
+            balance_after = last_movement_result.scalar_one_or_none()
+            # Si no hay balance_after en el período, calcularlo: entradas - salidas + ajustes
+            if balance_after is None:
+                balance_after = Decimal(str(row.total_entradas)) - Decimal(str(row.total_salidas)) + Decimal(str(row.total_ajustes))
+            stock_final_map[(row.product_id, row.warehouse_id)] = balance_after if balance_after is not None else Decimal("0")
+        
+        # Obtener información de productos y bodegas
+        product_ids_list = list(set(row.product_id for row in aggregated_data))
+        warehouse_ids_list = list(set(row.warehouse_id for row in aggregated_data if row.warehouse_id))
+        
+        # Cargar productos
+        products_stmt = select(Product).where(
+            Product.company_id == company_id,
+            Product.id.in_(product_ids_list) if product_ids_list else True
+        )
+        products_result = await self.db.execute(products_stmt)
+        products = {p.id: p for p in products_result.scalars().all()}
+        
+        # Cargar bodegas
+        warehouses = {}
+        if warehouse_ids_list:
+            warehouses_stmt = select(Warehouse).where(
+                Warehouse.company_id == company_id,
+                Warehouse.id.in_(warehouse_ids_list)
+            )
+            warehouses_result = await self.db.execute(warehouses_stmt)
+            warehouses = {w.id: w for w in warehouses_result.scalars().all()}
+        
+        # Construir resultado con información completa
+        results = []
+        for row in aggregated_data:
+            product = products.get(row.product_id)
+            warehouse = warehouses.get(row.warehouse_id) if row.warehouse_id else None
+            
+            if product:  # Solo incluir si el producto existe
+                # Obtener stock final del último movimiento
+                stock_final = stock_final_map.get((row.product_id, row.warehouse_id), Decimal("0"))
+                
+                results.append((
+                    row.product_id,
+                    row.warehouse_id,
+                    Decimal(str(row.total_entradas)),
+                    Decimal(str(row.total_salidas)),
+                    Decimal(str(row.total_ajustes)),
+                    stock_final,
+                    product,
+                    warehouse
+                ))
+        
+        return results
 
 
