@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
@@ -38,6 +39,7 @@ def product_to_dict(product):
         "min_stock": product.min_stock,
         "max_stock": product.max_stock,
         "unit_measure": product.unit_measure,
+        "peso": product.peso,
         "is_active": product.is_active,
         "created_at": product.created_at,
         "updated_at": product.updated_at,
@@ -87,6 +89,27 @@ async def get_products(
     for product in products:
         data = product_to_dict(product)
         data["total_stock"] = totals_map.get(product.id, 0)
+        # Incluir precios si existen
+        if hasattr(product, 'prices') and product.prices:
+            from app.schemas.price_type import ProductPriceResponse
+            data["prices"] = [ProductPriceResponse.model_validate({
+                "id": p.id,
+                "product_id": p.product_id,
+                "price_type_id": p.price_type_id,
+                "price": p.price,
+                "currency": p.currency,
+                "created_at": p.created_at,
+                "updated_at": p.updated_at,
+                "price_type": {
+                    "id": p.price_type.id,
+                    "company_id": p.price_type.company_id,
+                    "name": p.price_type.name,
+                    "description": p.price_type.description,
+                    "is_active": p.price_type.is_active,
+                    "created_at": p.price_type.created_at,
+                    "updated_at": p.price_type.updated_at
+                } if p.price_type else None
+            }) for p in product.prices]
         product_responses.append(ProductResponse.model_validate(data))
     
     return ListResponse(
@@ -124,6 +147,27 @@ async def get_product(
     total_stock = row.scalar() or 0
     data = product_to_dict(product)
     data["total_stock"] = total_stock
+    # Incluir precios si existen
+    if hasattr(product, 'prices') and product.prices:
+        from app.schemas.price_type import ProductPriceResponse
+        data["prices"] = [ProductPriceResponse.model_validate({
+            "id": p.id,
+            "product_id": p.product_id,
+            "price_type_id": p.price_type_id,
+            "price": p.price,
+            "currency": p.currency,
+            "created_at": p.created_at,
+            "updated_at": p.updated_at,
+            "price_type": {
+                "id": p.price_type.id,
+                "company_id": p.price_type.company_id,
+                "name": p.price_type.name,
+                "description": p.price_type.description,
+                "is_active": p.price_type.is_active,
+                "created_at": p.price_type.created_at,
+                "updated_at": p.price_type.updated_at
+            } if p.price_type else None
+        }) for p in product.prices]
     return DataResponse(data=ProductResponse.model_validate(data), message="Producto obtenido")
 
 
@@ -228,6 +272,69 @@ async def activate_product(
     return DataResponse(
         data=ProductResponse.model_validate(product_to_dict(product)),
         message="Producto activado exitosamente"
+    )
+
+
+@router.get("/{product_id}/prices", response_model=ListResponse)
+async def get_product_prices(
+    product_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener todos los precios de un producto"""
+    from app.models.price_type import ProductPrice
+    from app.schemas.price_type import ProductPriceResponse
+    
+    # Verificar que el producto existe y pertenece a la empresa
+    product_service = ProductService(db)
+    product = await product_service.get_product_by_id(product_id, company_id)
+    
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Producto no encontrado"
+        )
+    
+    # Obtener todos los precios del producto con sus tipos de precios
+    result = await db.execute(
+        select(ProductPrice)
+        .options(selectinload(ProductPrice.price_type))
+        .where(ProductPrice.product_id == product_id)
+        .order_by(ProductPrice.price_type_id)
+    )
+    product_prices = result.scalars().all()
+    
+    # Convertir a respuesta
+    prices_data = []
+    for pp in product_prices:
+        price_dict = {
+            "id": pp.id,
+            "product_id": pp.product_id,
+            "price_type_id": pp.price_type_id,
+            "price": pp.price,
+            "currency": pp.currency,
+            "created_at": pp.created_at,
+            "updated_at": pp.updated_at,
+            "price_type": {
+                "id": pp.price_type.id,
+                "company_id": pp.price_type.company_id,
+                "name": pp.price_type.name,
+                "description": pp.price_type.description,
+                "is_active": pp.price_type.is_active,
+                "created_at": pp.price_type.created_at,
+                "updated_at": pp.price_type.updated_at
+            } if pp.price_type else None
+        }
+        prices_data.append(ProductPriceResponse.model_validate(price_dict))
+    
+    return ListResponse(
+        data=prices_data,
+        total=len(prices_data),
+        page=1,
+        size=len(prices_data),
+        pages=1,
+        message=f"Precios del producto {product_id} obtenidos exitosamente"
     )
 
 

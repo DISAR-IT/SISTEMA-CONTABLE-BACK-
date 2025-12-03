@@ -16,9 +16,13 @@ class ProductService:
     
     async def get_product_by_id(self, product_id: int, company_id: int) -> Optional[Product]:
         """Obtener producto por ID y empresa"""
+        from app.models.price_type import ProductPrice
         result = await self.db.execute(
             select(Product)
-            .options(selectinload(Product.category))
+            .options(
+                selectinload(Product.category),
+                selectinload(Product.prices).selectinload(ProductPrice.price_type)
+            )
             .where(Product.id == product_id, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
@@ -44,7 +48,11 @@ class ProductService:
         search_params: Optional[ProductSearch] = None
     ) -> tuple[List[Product], int]:
         """Obtener lista de productos con paginación filtrados por empresa"""
-        query = select(Product).options(selectinload(Product.category)).where(Product.company_id == company_id)
+        from app.models.price_type import ProductPrice
+        query = select(Product).options(
+            selectinload(Product.category),
+            selectinload(Product.prices).selectinload(ProductPrice.price_type)
+        ).where(Product.company_id == company_id)
         
         # Aplicar filtros
         if search_params:

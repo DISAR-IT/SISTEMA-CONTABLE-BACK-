@@ -16,8 +16,13 @@ class ServiceService:
     
     async def get_service_by_id(self, service_id: int, company_id: int) -> Optional[Service]:
         """Obtener servicio por ID y empresa"""
+        from app.models.price_type import ServicePrice
         result = await self.db.execute(
-            select(Service).where(Service.id == service_id, Service.company_id == company_id)
+            select(Service)
+            .options(
+                selectinload(Service.prices).selectinload(ServicePrice.price_type)
+            )
+            .where(Service.id == service_id, Service.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
@@ -35,7 +40,10 @@ class ServiceService:
         search_params: Optional[ServiceSearch] = None
     ) -> tuple[List[Service], int]:
         """Obtener lista de servicios con paginación filtrados por empresa"""
-        query = select(Service).where(Service.company_id == company_id)
+        from app.models.price_type import ServicePrice
+        query = select(Service).options(
+            selectinload(Service.prices).selectinload(ServicePrice.price_type)
+        ).where(Service.company_id == company_id)
         
         # Aplicar filtros
         if search_params:

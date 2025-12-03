@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, ForwardRef
+from typing import Optional, ForwardRef, List
 from decimal import Decimal
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.common import TaxType
@@ -72,6 +72,7 @@ class ProductBase(BaseModel):
     min_stock: int = Field(0, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)
     unit_measure: str = Field("UN", max_length=20)
+    peso: Optional[Decimal] = Field(None, ge=0, description="Peso del producto")
     is_active: bool = True
 
 
@@ -99,12 +100,14 @@ class ProductUpdate(BaseModel):
     min_stock: Optional[int] = Field(None, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)
     unit_measure: Optional[str] = Field(None, max_length=20)
+    peso: Optional[Decimal] = Field(None, ge=0)
     is_active: Optional[bool] = None
 
 
 class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
     category: Optional[dict] = None
     total_stock: Optional[Decimal] = None
+    prices: Optional[List['ProductPriceResponse']] = None
     
     class Config:
         from_attributes = True
@@ -116,6 +119,9 @@ class ProductSearch(BaseModel):
     is_active: Optional[bool] = None
     needs_restock: Optional[bool] = None
 
+
+# Importar ProductPriceResponse para evitar referencias circulares
+from app.schemas.price_type import ProductPriceResponse
 
 # Actualizar las referencias circulares
 ProductResponse.model_rebuild()

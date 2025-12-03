@@ -32,6 +32,7 @@ from .category import Category, CategoryEstado
 from .credit_type import CreditType, CreditTypeEstado
 from .audit_log import AuditLog
 from .payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptMethod
+from .price_type import PriceType, ProductPrice, ServicePrice
 
 __all__ = [
     "TaxType",
@@ -103,4 +104,7 @@ __all__ = [
     "PaymentReceipt",
     "PaymentReceiptItem",
     "PaymentReceiptMethod",
+    "PriceType",
+    "ProductPrice",
+    "ServicePrice",
 ]

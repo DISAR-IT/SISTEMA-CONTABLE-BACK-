@@ -55,6 +55,9 @@ class Product(Base):
     max_stock = Column(Integer)  # Stock máximo
     unit_measure = Column(String(20), default="UN", nullable=False)  # Unidad de medida
     
+    # Peso
+    peso = Column(Numeric(10, 2))  # Peso del producto
+    
     # Configuración
     is_active = Column(Boolean, default=True, nullable=False)
     
@@ -69,6 +72,7 @@ class Product(Base):
     invoice_items = relationship("InvoiceItem", back_populates="product")
     stock_movements = relationship("ProductStockMovement", back_populates="product")
     stocks = relationship("ProductStock", back_populates="product", cascade="all, delete-orphan")
+    prices = relationship("ProductPrice", back_populates="product", cascade="all, delete-orphan")
     
     def __repr__(self):
         return f"<Product(id={self.id}, code='{self.code}', name='{self.name}')>"

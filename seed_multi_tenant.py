@@ -30,6 +30,9 @@ from app.models import (
     Category,
     CategoryEstado,
     Seller,
+    PriceType,
+    ProductPrice,
+    ServicePrice,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
@@ -1719,6 +1722,138 @@ async def create_sample_data():
         session.add(seller)
         await session.commit()
         
+        # Crear tipos de precios para cada empresa
+        price_types = []
+        for company in companies:
+            company_price_types = [
+                PriceType(
+                    company_id=company.id,
+                    name="Contado",
+                    description="Precio de contado",
+                    is_active=True
+                ),
+                PriceType(
+                    company_id=company.id,
+                    name="Crédito",
+                    description="Precio a crédito",
+                    is_active=True
+                ),
+                PriceType(
+                    company_id=company.id,
+                    name="3 Meses",
+                    description="Precio a 3 meses",
+                    is_active=True
+                ),
+                PriceType(
+                    company_id=company.id,
+                    name="6 Meses",
+                    description="Precio a 6 meses",
+                    is_active=True
+                ),
+            ]
+            price_types.extend(company_price_types)
+            for pt in company_price_types:
+                session.add(pt)
+        
+        await session.commit()
+        
+        # Refrescar los tipos de precios para obtener sus IDs
+        for pt in price_types:
+            await session.refresh(pt)
+        
+        # Crear diccionario para mapear nombres de tipos de precios a IDs por empresa
+        price_type_map = {}
+        for pt in price_types:
+            if pt.company_id not in price_type_map:
+                price_type_map[pt.company_id] = {}
+            price_type_map[pt.company_id][pt.name] = pt.id
+        
+        # Asociar precios a algunos productos de ejemplo
+        product_prices = []
+        for product in products:
+            company_price_types = price_type_map.get(product.company_id, {})
+            if company_price_types:
+                # Precio contado (mismo que unit_price)
+                if "Contado" in company_price_types:
+                    product_prices.append(ProductPrice(
+                        product_id=product.id,
+                        price_type_id=company_price_types["Contado"],
+                        price=product.unit_price,
+                        currency=product.currency
+                    ))
+                # Precio crédito (10% más caro)
+                if "Crédito" in company_price_types:
+                    product_prices.append(ProductPrice(
+                        product_id=product.id,
+                        price_type_id=company_price_types["Crédito"],
+                        price=product.unit_price * 1.10,
+                        currency=product.currency
+                    ))
+                # Precio 3 meses (15% más caro)
+                if "3 Meses" in company_price_types:
+                    product_prices.append(ProductPrice(
+                        product_id=product.id,
+                        price_type_id=company_price_types["3 Meses"],
+                        price=product.unit_price * 1.15,
+                        currency=product.currency
+                    ))
+                # Precio 6 meses (20% más caro)
+                if "6 Meses" in company_price_types:
+                    product_prices.append(ProductPrice(
+                        product_id=product.id,
+                        price_type_id=company_price_types["6 Meses"],
+                        price=product.unit_price * 1.20,
+                        currency=product.currency
+                    ))
+        
+        for pp in product_prices:
+            session.add(pp)
+        
+        await session.commit()
+        
+        # Asociar precios a algunos servicios de ejemplo
+        service_prices = []
+        for service in services:
+            company_price_types = price_type_map.get(service.company_id, {})
+            if company_price_types:
+                # Precio contado (mismo que unit_price)
+                if "Contado" in company_price_types:
+                    service_prices.append(ServicePrice(
+                        service_id=service.id,
+                        price_type_id=company_price_types["Contado"],
+                        price=service.unit_price,
+                        currency=service.currency
+                    ))
+                # Precio crédito (10% más caro)
+                if "Crédito" in company_price_types:
+                    service_prices.append(ServicePrice(
+                        service_id=service.id,
+                        price_type_id=company_price_types["Crédito"],
+                        price=service.unit_price * 1.10,
+                        currency=service.currency
+                    ))
+                # Precio 3 meses (15% más caro)
+                if "3 Meses" in company_price_types:
+                    service_prices.append(ServicePrice(
+                        service_id=service.id,
+                        price_type_id=company_price_types["3 Meses"],
+                        price=service.unit_price * 1.15,
+                        currency=service.currency
+                    ))
+                # Precio 6 meses (20% más caro)
+                if "6 Meses" in company_price_types:
+                    service_prices.append(ServicePrice(
+                        service_id=service.id,
+                        price_type_id=company_price_types["6 Meses"],
+                        price=service.unit_price * 1.20,
+                        currency=service.currency
+                    ))
+        
+        for sp in service_prices:
+            session.add(sp)
+        
+        await session.commit()
+        
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
@@ -1735,6 +1870,9 @@ async def create_sample_data():
         print(f"💰 Formas de pago creadas: {len(payment_forms)} (solo para techcorp)")
         print(f"💳 Tipos de crédito creados: {len(credit_types)} (solo para techcorp)")
         print(f"📁 Categorías creadas: {len(categories_list)} (solo para techcorp)")
+        print(f"💰 Tipos de precios creados: {len(price_types)} ({len(price_types) // len(companies)} por empresa)")
+        print(f"💵 Precios de productos creados: {len(product_prices)}")
+        print(f"💵 Precios de servicios creados: {len(service_prices)}")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:

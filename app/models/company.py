@@ -62,6 +62,7 @@ class Company(Base):
     # Activos fijos
     fixed_assets = relationship("FixedAsset", back_populates="company")
     sales_notes = relationship("SalesNote", back_populates="company")
+    price_types = relationship("PriceType", back_populates="company")
     
     def __repr__(self):
         return f"<Company(id={self.id}, name='{self.name}', slug='{self.slug}')>"
