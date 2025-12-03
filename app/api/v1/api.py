@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, company_config, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -43,4 +43,5 @@ api_router.include_router(credit_types.router, prefix="/credit_types", tags=["ti
 api_router.include_router(autorizations.router, prefix="/autorizations", tags=["autorizaciones"])
 api_router.include_router(collections.router, prefix="/collections", tags=["collections"])
 api_router.include_router(audit_logs.router, prefix="/audit-logs", tags=["logs de auditoría"])
+api_router.include_router(bank_file_processor.router, prefix="/bank-file-processor", tags=["procesador de archivos bancarios"])
 
