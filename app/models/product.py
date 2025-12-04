@@ -70,6 +70,7 @@ class Product(Base):
     category = relationship("ProductCategory", back_populates="products")
     ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="product")
+    sales_note_items = relationship("SalesNoteItem", back_populates="product")
     stock_movements = relationship("ProductStockMovement", back_populates="product")
     stocks = relationship("ProductStock", back_populates="product", cascade="all, delete-orphan")
     prices = relationship("ProductPrice", back_populates="product", cascade="all, delete-orphan")

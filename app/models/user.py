@@ -33,6 +33,7 @@ class User(Base):
     company = relationship("Company", back_populates="users")
     user_companies = relationship("UserCompany", back_populates="user", cascade="all, delete-orphan")
     invoices_created = relationship("Invoice", back_populates="created_by_user")
+    sales_notes_created = relationship("SalesNote", back_populates="created_by_user")
     purchase_settlements_created = relationship("PurchaseSettlement", back_populates="created_by_user")
     
     def __repr__(self):

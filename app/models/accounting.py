@@ -66,6 +66,7 @@ class JournalEntry(Base):
 
     # Backrefs to documents (nullable FKs on docs)
     invoices = relationship("Invoice", back_populates="journal_entry")
+    sales_notes = relationship("SalesNote", back_populates="journal_entry")
     credit_notes = relationship("CreditNote", back_populates="journal_entry")
     debit_notes = relationship("DebitNote", back_populates="journal_entry")
     retentions = relationship("Retention", back_populates="journal_entry")

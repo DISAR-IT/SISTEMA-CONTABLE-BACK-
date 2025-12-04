@@ -59,6 +59,7 @@ class Client(Base):
     # Relaciones
     company = relationship("Company", back_populates="clients")
     invoices = relationship("Invoice", back_populates="client")
+    sales_notes = relationship("SalesNote", back_populates="client")
     category = relationship("Category")
     credit_type = relationship("CreditType")
     

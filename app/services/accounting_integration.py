@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 
 from app.core.exceptions import NotFoundException
 from app.models.invoice import Invoice
+from app.models.sales_note import SalesNote
 from app.models.accounting import JournalEntry, JournalLine, JournalOrigin, Account
 from app.models.payroll import Payroll, PayrollStatus
 from app.models.fixed_assets import FixedAsset
@@ -78,6 +79,74 @@ class AccountingIntegrationService:
         # Enlazar con factura
         await self.db.execute(
             update(Invoice).where(Invoice.id == invoice.id).values(journal_id=journal.id)
+        )
+
+        await self.db.commit()
+        return journal
+
+    async def create_journal_from_sales_note(self, sales_note_id: int, company_id: int, user_id: int) -> JournalEntry:
+        sales_note_result = await self.db.execute(
+            select(SalesNote).where(SalesNote.id == sales_note_id, SalesNote.company_id == company_id)
+        )
+        sales_note = sales_note_result.scalar_one_or_none()
+        if not sales_note:
+            raise NotFoundException("Nota de venta no encontrada")
+
+        # Si ya tiene journal, retornar existente
+        if getattr(sales_note, 'journal_id', None):
+            existing = await self.db.execute(
+                select(JournalEntry).where(JournalEntry.id == sales_note.journal_id, JournalEntry.company_id == company_id)
+            )
+            return existing.scalar_one()
+
+        # Identificar cuentas principales (placeholder: por ahora se asume códigos estándar)
+        # En producción, estas podrían venir de configuración de compañía
+        accounts_map = await self._get_required_accounts(company_id)
+
+        total_iva = (sales_note.iva_amount_15 or 0) + (sales_note.iva_amount_5 or 0)
+        subtotal = (sales_note.subtotal_15 or 0) + (sales_note.subtotal_5 or 0) + (sales_note.subtotal_0 or 0) + (sales_note.subtotal_objeto or 0) + (sales_note.subtotal_exento or 0)
+        total = (sales_note.total_amount or 0)
+
+        # Asiento de venta típico:
+        #   Debit: Cliente (total)
+        #   Credit: Ingresos (subtotal)
+        #   Credit: IVA ventas (IVA)
+
+        lines = [
+            {"account_id": accounts_map["accounts_receivable"], "description": f"Nota de venta {sales_note.sales_note_number}", "debit": total, "credit": Decimal('0')},
+            {"account_id": accounts_map["revenue"], "description": "Ingresos por ventas", "debit": Decimal('0'), "credit": subtotal},
+        ]
+        if Decimal(str(total_iva)) > 0:
+            lines.append({"account_id": accounts_map["iva_output"], "description": "IVA ventas", "debit": Decimal('0'), "credit": total_iva})
+
+        total_debit = sum(Decimal(str(l["debit"])) for l in lines)
+        total_credit = sum(Decimal(str(l["credit"])) for l in lines)
+
+        journal = JournalEntry(
+            company_id=company_id,
+            date=sales_note.issue_date or date.today(),
+            description=f"Asiento por nota de venta {sales_note.sales_note_number}",
+            reference_id=sales_note.id,
+            origin=JournalOrigin.SALE,
+            total_debit=total_debit,
+            total_credit=total_credit,
+            created_by=user_id,
+        )
+        self.db.add(journal)
+        await self.db.flush()
+
+        for l in lines:
+            self.db.add(JournalLine(
+                journal_id=journal.id,
+                account_id=l["account_id"],
+                description=l.get("description"),
+                debit=l["debit"],
+                credit=l["credit"],
+            ))
+
+        # Enlazar con nota de venta
+        await self.db.execute(
+            update(SalesNote).where(SalesNote.id == sales_note.id).values(journal_id=journal.id)
         )
 
         await self.db.commit()

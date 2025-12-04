@@ -45,6 +45,7 @@ class Seller(Base):
     # Relaciones
     company = relationship("Company", back_populates="sellers")
     invoices = relationship("Invoice", back_populates="seller")
+    sales_notes = relationship("SalesNote", back_populates="seller")
     
     def __repr__(self):
         return f"<Seller(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"
