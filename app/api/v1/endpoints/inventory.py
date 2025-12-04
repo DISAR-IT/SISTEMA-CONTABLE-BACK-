@@ -288,3 +288,102 @@ async def get_kardex_total_with_prices(
     )
 
 
+@router.get("/kardex-total-by-warehouse-name", response_model=ListResponse[KardexReportWithPricesResponse])
+async def get_kardex_total_by_warehouse_name(
+    warehouse_name: Optional[str] = Query(None, description="Nombre de la bodega para filtrar (búsqueda parcial)"),
+    product_ids: Optional[List[int]] = Query(None, description="Lista de IDs de productos para filtrar"),
+    fecha_desde: Optional[date] = Query(None, description="Fecha de inicio (YYYY-MM-DD)"),
+    fecha_hasta: Optional[date] = Query(None, description="Fecha de fin (YYYY-MM-DD)"),
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    current_seller: Seller = Depends(get_current_active_seller),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Obtiene un reporte consolidado del kardex total de todos los productos por bodega con precios,
+    filtrando por nombre de bodega.
+    Este endpoint está diseñado para vendedores y permite buscar bodegas por nombre.
+    
+    Filtros disponibles:
+    - warehouse_name: Nombre de la bodega para filtrar (búsqueda parcial, case-insensitive). Si no se envía, muestra todas las bodegas.
+    - product_ids: Si no se envía, muestra todos los productos. Si se envía, filtra solo por esos productos.
+    - fecha_desde/fecha_hasta: Filtra movimientos por rango de fechas.
+    """
+    company_id = current_seller.company_id
+    service = InventoryService(db)
+    results = await service.get_kardex_report_with_prices_by_warehouse_name(
+        company_id=company_id,
+        warehouse_name=warehouse_name,
+        product_ids=product_ids,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+    )
+    
+    # Convertir los resultados a la respuesta con información detallada y precios
+    items = []
+    for product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse, prices_list in results:
+        # Construir ProductDetail
+        product_detail = ProductDetail(
+            id=product.id,
+            code=product.code,
+            name=product.name,
+            description=product.description,
+            unit_price=product.unit_price,
+            cost_price=product.cost_price,
+            unit_measure=product.unit_measure,
+            created_at=product.created_at,
+        )
+        
+        # Construir WarehouseDetail si existe
+        warehouse_detail = None
+        if warehouse:
+            warehouse_detail = WarehouseDetail(
+                id=warehouse.id,
+                name=warehouse.name,
+                location=warehouse.location,
+                is_active=warehouse.is_active,
+                created_at=warehouse.created_at,
+            )
+        
+        # Construir lista de precios
+        prices_info = [
+            PriceTypeInfo(
+                id=price["id"],
+                name=price["name"],
+                price=price["price"],
+                currency=price["currency"]
+            )
+            for price in prices_list
+        ]
+        
+        # Construir KardexReportWithPricesResponse
+        kardex_item = KardexReportWithPricesResponse(
+            product_id=product_id,
+            warehouse_id=warehouse_id,
+            total_entradas=total_entradas,
+            total_salidas=total_salidas,
+            total_ajustes=total_ajustes,
+            stock_final=stock_final,
+            product=product_detail,
+            warehouse=warehouse_detail,
+            prices=prices_info,
+        )
+        items.append(kardex_item)
+    
+    # Paginación
+    total = len(items)
+    start = (page - 1) * size
+    end = start + size
+    paginated_items = items[start:end]
+    pages = (total + size - 1) // size
+    
+    return ListResponse(
+        data=paginated_items,
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Reporte de kardex con precios obtenido exitosamente"
+    )
+
+

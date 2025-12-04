@@ -539,4 +539,49 @@ class InventoryService:
         
         return results
 
+    async def get_kardex_report_with_prices_by_warehouse_name(
+        self,
+        company_id: int,
+        warehouse_name: Optional[str] = None,
+        product_ids: Optional[List[int]] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+    ):
+        """
+        Obtiene un reporte consolidado del kardex agrupado por producto y bodega con precios,
+        filtrando por nombre de bodega.
+        
+        Args:
+            company_id: ID de la empresa
+            warehouse_name: Nombre de la bodega para filtrar (búsqueda parcial, case-insensitive)
+            product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
+            fecha_desde: Fecha de inicio para filtrar
+            fecha_hasta: Fecha de fin para filtrar
+        
+        Returns:
+            Lista de tuplas con datos agregados y precios: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse, prices_list)
+        """
+        # Si se proporciona nombre de bodega, buscar las bodegas que coincidan
+        warehouse_ids = None
+        if warehouse_name:
+            warehouses_stmt = select(Warehouse.id).where(
+                Warehouse.company_id == company_id,
+                Warehouse.name.ilike(f"%{warehouse_name}%")
+            )
+            warehouses_result = await self.db.execute(warehouses_stmt)
+            warehouse_ids = [w.id for w in warehouses_result.scalars().all()]
+            
+            # Si no se encontraron bodegas con ese nombre, retornar lista vacía
+            if not warehouse_ids:
+                return []
+        
+        # Usar el método existente con los warehouse_ids encontrados
+        return await self.get_kardex_report_with_prices(
+            company_id=company_id,
+            warehouse_ids=warehouse_ids,
+            product_ids=product_ids,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+        )
+
 
