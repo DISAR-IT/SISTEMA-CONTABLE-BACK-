@@ -5,12 +5,13 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_current_active_seller
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
+from app.models.seller import Seller
 from app.services.product_service import ProductService
  
 
@@ -339,6 +340,77 @@ async def get_product_prices(
 
 
  
+
+@router.get("/seller/products", response_model=ListResponse[ProductResponse])
+async def get_products_for_seller(
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    search: Optional[str] = Query(None, description="Término de búsqueda"),
+    current_seller: Seller = Depends(get_current_active_seller),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Obtener lista de productos de la empresa del vendedor.
+    Este endpoint está diseñado para vendedores y usa autenticación por token de vendedor.
+    """
+    company_id = current_seller.company_id
+    pagination = PaginationParams(page=page, size=size, search=search)
+    search_params = ProductSearch(search=search) if search else None
+    
+    product_service = ProductService(db)
+    products, total = await product_service.get_products(company_id, pagination, search_params)
+
+    # Calcular total_stock por lote para evitar N+1
+    from app.models.product_stock import ProductStock
+    ids = [p.id for p in products]
+    totals_map = {}
+    if ids:
+        rows = await db.execute(
+            select(ProductStock.product_id, func.coalesce(func.sum(ProductStock.quantity), 0))
+            .where(ProductStock.product_id.in_(ids))
+            .group_by(ProductStock.product_id)
+        )
+        totals_map = {pid: qty for pid, qty in rows.all()}
+    
+    pages = (total + size - 1) // size
+    
+    # Convertir productos a respuesta usando la función helper
+    product_responses = []
+    for product in products:
+        data = product_to_dict(product)
+        data["total_stock"] = totals_map.get(product.id, 0)
+        # Incluir precios si existen
+        if hasattr(product, 'prices') and product.prices:
+            from app.schemas.price_type import ProductPriceResponse
+            data["prices"] = [ProductPriceResponse.model_validate({
+                "id": p.id,
+                "product_id": p.product_id,
+                "price_type_id": p.price_type_id,
+                "price": p.price,
+                "currency": p.currency,
+                "created_at": p.created_at,
+                "updated_at": p.updated_at,
+                "price_type": {
+                    "id": p.price_type.id,
+                    "company_id": p.price_type.company_id,
+                    "name": p.price_type.name,
+                    "description": p.price_type.description,
+                    "is_active": p.price_type.is_active,
+                    "created_at": p.price_type.created_at,
+                    "updated_at": p.price_type.updated_at
+                } if p.price_type else None
+            }) for p in product.prices]
+        product_responses.append(ProductResponse.model_validate(data))
+    
+    return ListResponse(
+        data=product_responses,
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Lista de productos obtenida"
+    )
+
 
 @router.get("/categories/", response_model=ListResponse)
 async def get_product_categories(
