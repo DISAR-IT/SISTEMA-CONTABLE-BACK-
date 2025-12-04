@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db, get_auth_service
 from app.core.database import get_db
 from app.schemas.user import UserLogin, UserToken, UserCreate, UserResponse, LoginExtendedResponse
+from app.schemas.seller import SellerLogin, SellerLoginResponse
 from app.schemas.common import DataResponse
 from app.services.auth_service import AuthService
 
@@ -63,5 +64,24 @@ async def register(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+
+
+@router.post("/seller/login", response_model=DataResponse[SellerLoginResponse])
+async def seller_login(
+    seller_credentials: SellerLogin,
+    auth_service: AuthService = Depends(get_auth_service)
+):
+    """Iniciar sesión como vendedor usando email e identificación"""
+    try:
+        token_data = await auth_service.seller_login(seller_credentials)
+        return DataResponse(
+            data=token_data,
+            message="Inicio de sesión exitoso"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e)
         )

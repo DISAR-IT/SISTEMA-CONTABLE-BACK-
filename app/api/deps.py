@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.exceptions import CredentialsException, PermissionDeniedException
 from app.models.user import User, UserRole
+from app.models.seller import Seller
 from app.services.auth_service import AuthService
 from app.services.user_service import UserService
 from app.services.rbac_service import RBACService
@@ -169,6 +170,32 @@ async def get_establishment_context(request: Request) -> int:
 
 async def get_rbac_service(db: AsyncSession = Depends(get_db)) -> RBACService:
     return RBACService(db)
+
+
+async def get_current_seller(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db)
+) -> Seller:
+    """Obtener vendedor actual desde token JWT"""
+    auth_service = AuthService(db)
+    try:
+        seller = await auth_service.get_current_seller(credentials.credentials)
+        # Configurar seller_id en request.state para auditoría si es necesario
+        request.state.seller_id = seller.id
+        request.state.company_id = seller.company_id
+        return seller
+    except Exception as e:
+        raise CredentialsException(str(e))
+
+
+async def get_current_active_seller(
+    current_seller: Seller = Depends(get_current_seller)
+) -> Seller:
+    """Obtener vendedor actual activo"""
+    if not current_seller.is_active:
+        raise CredentialsException("Vendedor inactivo")
+    return current_seller
 
 
 async def permission_guard(

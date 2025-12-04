@@ -108,3 +108,30 @@ class KardexReportResponse(BaseModel):
         from_attributes = True
 
 
+class PriceTypeInfo(BaseModel):
+    """Información de un tipo de precio"""
+    id: int
+    name: str
+    price: Decimal
+    currency: str
+
+    class Config:
+        from_attributes = True
+
+
+class KardexReportWithPricesResponse(BaseModel):
+    """Respuesta del reporte consolidado de kardex por producto y bodega con precios"""
+    product_id: int
+    warehouse_id: Optional[int]
+    total_entradas: Decimal  # Suma de INPUT
+    total_salidas: Decimal   # Suma de OUTPUT
+    total_ajustes: Decimal    # Suma de ADJUSTMENT
+    stock_final: Decimal      # Stock final calculado (entradas - salidas + ajustes)
+    product: ProductDetail
+    warehouse: Optional[WarehouseDetail] = None
+    prices: list[PriceTypeInfo] = []  # Lista de precios por tipo de precio
+
+    class Config:
+        from_attributes = True
+
+

@@ -16,6 +16,7 @@ from app.core.exceptions import CredentialsException, NotFoundException
 from app.models.user import User, UserCompany
 from app.models.company import Company
 from app.models.establishment import Establishment
+from app.models.seller import Seller
 from app.schemas.user import (
     UserCreate,
     UserLogin,
@@ -28,12 +29,15 @@ from app.schemas.user import (
 )
 from app.services.user_service import UserService
 from app.services.rbac_service import RBACService
+from app.services.seller_service import SellerService
+from app.schemas.seller import SellerLogin, SellerLoginResponse, SellerSummary, SellerToken
 
 
 class AuthService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.user_service = UserService(db)
+        self.seller_service = SellerService(db)
     
     async def authenticate_user(self, email: Optional[str] = None, username: Optional[str] = None, password: str = "", company_id: Optional[int] = None) -> Optional[User]:
         """Autenticar usuario con email o nombre de usuario y contraseña"""
@@ -233,3 +237,97 @@ class AuthService:
         await self.db.refresh(user)
         
         return user
+    
+    async def authenticate_seller(self, email: str, password: str, company_id: Optional[int] = None) -> Optional[Seller]:
+        """Autenticar vendedor con email y contraseña (identificación)"""
+        # Buscar vendedor por email
+        seller = await self.seller_service.get_seller_by_email(email, company_id)
+        
+        if not seller:
+            return None
+        
+        # Verificar que esté activo
+        if not seller.is_active:
+            return None
+        
+        # Verificar que la contraseña sea la identificación
+        if password != seller.identification:
+            return None
+        
+        return seller
+    
+    async def seller_login(self, seller_credentials: SellerLogin, company_id: Optional[int] = None) -> SellerLoginResponse:
+        """Iniciar sesión de vendedor y generar tokens"""
+        seller = await self.authenticate_seller(
+            email=seller_credentials.email,
+            password=seller_credentials.password,
+            company_id=company_id
+        )
+        
+        if not seller:
+            raise CredentialsException("Email o contraseña incorrectos")
+        
+        if not seller.is_active:
+            raise CredentialsException("Vendedor inactivo")
+        
+        # Generar tokens con información del vendedor
+        access_token = create_access_token(
+            data={
+                "sub": f"seller_{seller.id}",
+                "email": seller_credentials.email,
+                "role": "SELLER",
+                "company_id": seller.company_id,
+                "seller_id": seller.id
+            }
+        )
+        refresh_token = create_refresh_token(
+            data={
+                "sub": f"seller_{seller.id}",
+                "email": seller_credentials.email,
+                "role": "SELLER",
+                "company_id": seller.company_id,
+                "seller_id": seller.id
+            }
+        )
+        
+        # Construir respuesta
+        seller_summary = SellerSummary(
+            id=seller.id,
+            identification=seller.identification,
+            full_name=seller.full_name,
+            business_name=seller.business_name,
+            company_id=seller.company_id,
+            is_active=seller.is_active,
+            emails=seller.emails if seller.emails else []
+        )
+        
+        return SellerLoginResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            seller=seller_summary
+        )
+    
+    async def get_current_seller(self, token: str) -> Seller:
+        """Obtener vendedor actual desde token"""
+        payload = verify_token(token)
+        if not payload or payload.get("type") != "access":
+            raise CredentialsException("Token de acceso inválido")
+        
+        seller_id_str = payload.get("sub")
+        if not seller_id_str or not seller_id_str.startswith("seller_"):
+            raise CredentialsException("Token inválido para vendedor")
+        
+        try:
+            seller_id = int(seller_id_str.replace("seller_", ""))
+        except ValueError:
+            raise CredentialsException("Token inválido")
+        
+        seller = await self.seller_service.get_seller_by_id(seller_id, payload.get("company_id"))
+        if not seller:
+            raise NotFoundException("Vendedor no encontrado")
+        
+        if not seller.is_active:
+            raise CredentialsException("Vendedor inactivo")
+        
+        return seller

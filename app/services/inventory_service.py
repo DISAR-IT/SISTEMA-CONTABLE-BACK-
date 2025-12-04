@@ -8,6 +8,7 @@ from app.core.exceptions import NotFoundException, ConflictException
 from app.models.product import Product, ProductStockMovement, StockMovementType
 from app.models.warehouse import Warehouse
 from app.models.product_stock import ProductStock
+from app.models.price_type import ProductPrice, PriceType
 
 
 class InventoryService:
@@ -457,6 +458,84 @@ class InventoryService:
                     product,
                     warehouse
                 ))
+        
+        return results
+
+    async def get_kardex_report_with_prices(
+        self,
+        company_id: int,
+        warehouse_ids: Optional[List[int]] = None,
+        product_ids: Optional[List[int]] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+    ):
+        """
+        Obtiene un reporte consolidado del kardex agrupado por producto y bodega con precios.
+        Similar a get_kardex_report pero incluye los precios por tipo de precio.
+        
+        Args:
+            company_id: ID de la empresa
+            warehouse_ids: Lista opcional de IDs de bodegas. Si es None, muestra todas.
+            product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
+            fecha_desde: Fecha de inicio para filtrar
+            fecha_hasta: Fecha de fin para filtrar
+        
+        Returns:
+            Lista de tuplas con datos agregados y precios: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse, prices_list)
+        """
+        # Primero obtener el reporte base
+        base_results = await self.get_kardex_report(
+            company_id=company_id,
+            warehouse_ids=warehouse_ids,
+            product_ids=product_ids,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+        )
+        
+        # Obtener todos los IDs de productos para cargar precios
+        product_ids_list = list(set(row[0] for row in base_results))
+        
+        # Cargar todos los precios de los productos de una vez
+        prices_stmt = (
+            select(ProductPrice, PriceType)
+            .join(PriceType, ProductPrice.price_type_id == PriceType.id)
+            .where(
+                ProductPrice.product_id.in_(product_ids_list) if product_ids_list else True,
+                PriceType.company_id == company_id,
+                PriceType.is_active == True
+            )
+        )
+        prices_result = await self.db.execute(prices_stmt)
+        prices_data = prices_result.all()
+        
+        # Organizar precios por product_id
+        prices_by_product = {}
+        for product_price, price_type in prices_data:
+            if product_price.product_id not in prices_by_product:
+                prices_by_product[product_price.product_id] = []
+            prices_by_product[product_price.product_id].append({
+                "id": price_type.id,
+                "name": price_type.name,
+                "price": product_price.price,
+                "currency": product_price.currency
+            })
+        
+        # Construir resultado con precios
+        results = []
+        for row in base_results:
+            product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse = row
+            prices_list = prices_by_product.get(product_id, [])
+            results.append((
+                product_id,
+                warehouse_id,
+                total_entradas,
+                total_salidas,
+                total_ajustes,
+                stock_final,
+                product,
+                warehouse,
+                prices_list
+            ))
         
         return results
 

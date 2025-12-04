@@ -26,6 +26,51 @@ class SellerService:
         )
         return result.scalar_one_or_none()
     
+    async def get_seller_by_email(self, email: str, company_id: Optional[int] = None) -> Optional[Seller]:
+        """Obtener vendedor por email (busca en el array JSON de emails)"""
+        from sqlalchemy import func, cast, String
+        from sqlalchemy.dialects.postgresql import JSONB, array
+        
+        query = select(Seller)
+        
+        # Filtrar por company_id si se proporciona
+        if company_id:
+            query = query.where(Seller.company_id == company_id)
+        
+        # Intentar usar búsqueda JSON nativa si es PostgreSQL
+        # Para SQLite o si falla, haremos la búsqueda en Python
+        try:
+            # Verificar si estamos usando PostgreSQL
+            from app.core.database import engine
+            if engine.url.drivername == "postgresql+asyncpg":
+                # PostgreSQL: usar operador @> para buscar en array JSON
+                # Convertir email a lowercase para comparación
+                email_lower = email.lower()
+                # Buscar en el array JSON usando JSONB
+                query = query.where(
+                    func.lower(cast(Seller.emails, String)).contains(email_lower)
+                )
+            else:
+                # Para SQLite u otras bases de datos, cargar todos y filtrar en Python
+                pass
+        except Exception:
+            # Si hay algún error, continuar con búsqueda en Python
+            pass
+        
+        result = await self.db.execute(query)
+        sellers = result.scalars().all()
+        
+        # Filtrar en Python para asegurar compatibilidad y búsqueda case-insensitive
+        email_lower = email.lower()
+        for seller in sellers:
+            if seller.emails and isinstance(seller.emails, list):
+                # Normalizar emails para comparación (lowercase)
+                seller_emails = [str(e).lower() for e in seller.emails]
+                if email_lower in seller_emails:
+                    return seller
+        
+        return None
+    
     async def get_sellers(
         self, 
         company_id: int,

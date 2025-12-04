@@ -149,3 +149,37 @@ class SellerSearch(BaseModel):
     is_taxpayer: Optional[bool] = None
     is_active: Optional[bool] = None
 
+
+class SellerLogin(BaseModel):
+    """Schema para login de vendedores"""
+    email: EmailStr
+    password: str  # La contraseña será la identificación del vendedor
+
+
+class SellerToken(BaseModel):
+    """Schema para tokens de vendedores"""
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class SellerSummary(BaseModel):
+    """Resumen del vendedor para respuesta de login"""
+    id: int
+    identification: str
+    full_name: str
+    business_name: Optional[str] = None
+    company_id: int
+    is_active: bool
+    emails: List[EmailStr] = []
+
+
+class SellerLoginResponse(BaseModel):
+    """Respuesta completa del login de vendedores"""
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    seller: SellerSummary
+
