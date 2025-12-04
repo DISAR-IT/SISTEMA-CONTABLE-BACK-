@@ -24,8 +24,8 @@ class ReceivablesService:
             select(AccountReceivable)
             .options(
                 selectinload(AccountReceivable.client),
-                selectinload(AccountReceivable.invoice),
-                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
             .where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
@@ -40,6 +40,7 @@ class ReceivablesService:
         page: int = 1, 
         size: int = 10, 
         invoice_id: Optional[int] = None,
+        sales_note_id: Optional[int] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None
     ) -> Tuple[List[AccountReceivable], int]:
@@ -50,7 +51,7 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
-                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
             .where(AccountReceivable.company_id == company_id)
@@ -62,6 +63,8 @@ class ReceivablesService:
             q = q.where(AccountReceivable.status == status)
         if invoice_id:
             q = q.where(AccountReceivable.invoice_id == invoice_id)
+        if sales_note_id:
+            q = q.where(AccountReceivable.sales_note_id == sales_note_id)
         # Filtro por fechas (fecha de emisión)
         if fecha_desde:
             q = q.where(AccountReceivable.date_issue >= fecha_desde)
@@ -75,7 +78,27 @@ class ReceivablesService:
 
     async def list_by_invoice(self, company_id: int, invoice_id: int) -> List[AccountReceivable]:
         res = await self.db.execute(
-            select(AccountReceivable).where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice_id).order_by(AccountReceivable.id.asc())
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+            )
+            .where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice_id)
+            .order_by(AccountReceivable.id.asc())
+        )
+        return res.scalars().all()
+
+    async def list_by_sales_note(self, company_id: int, sales_note_id: int) -> List[AccountReceivable]:
+        res = await self.db.execute(
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+            )
+            .where(AccountReceivable.company_id == company_id, AccountReceivable.sales_note_id == sales_note_id)
+            .order_by(AccountReceivable.id.asc())
         )
         return res.scalars().all()
 
@@ -164,6 +187,49 @@ class ReceivablesService:
         # Devolver cuotas actualizadas
         return await self.list_by_invoice(company_id, invoice_id)
 
+    async def update_sales_note_installment_schedule(self, company_id: int, sales_note_id: int, installments: List[dict]) -> List[AccountReceivable]:
+        """Actualiza fechas y montos de cuotas de una nota de venta.
+        - Valida que la suma de montos sea igual al total de la nota de venta.
+        Requiere que installments sea lista de dicts: {id, date_due, amount}
+        """
+        # Cargar nota de venta y cuotas existentes
+        sn = await self.db.scalar(select(SalesNote).where(SalesNote.id == sales_note_id, SalesNote.company_id == company_id))
+        if not sn:
+            raise NotFoundException("Nota de venta no encontrada")
+        existing: List[AccountReceivable] = await self.list_by_sales_note(company_id, sales_note_id)
+        if not existing:
+            raise NotFoundException("No hay cuotas registradas para esta nota de venta")
+        # Mapas auxiliares
+        id_to_rec = {r.id: r for r in existing}
+        # Validar ids
+        update_ids = {int(it['id']) for it in installments}
+        unknown = update_ids.difference(id_to_rec.keys())
+        if unknown:
+            raise ConflictException(f"Existen cuotas desconocidas: {sorted(list(unknown))}")
+        # Validar montos y acumular total
+        from decimal import Decimal
+        new_total = Decimal('0')
+        for it in installments:
+            amount = Decimal(str(it['amount']))
+            new_total += amount
+        if new_total != Decimal(str(sn.total_amount)):
+            raise ConflictException("La suma de las cuotas debe ser igual al total de la nota de venta")
+        # Aplicar cambios
+        for it in installments:
+            rec = id_to_rec[int(it['id'])]
+            amount = Decimal(str(it['amount']))
+            due = it['date_due']
+            # Recalcular balance = nuevo total (sin considerar pagos previos)
+            new_balance = amount
+            await self.db.execute(
+                update(AccountReceivable)
+                .where(AccountReceivable.id == rec.id, AccountReceivable.company_id == company_id)
+                .values(total_amount=amount, balance=new_balance, date_due=due)
+            )
+        await self.db.commit()
+        # Devolver cuotas actualizadas
+        return await self.list_by_sales_note(company_id, sales_note_id)
+
     async def get_client_account_statement(
         self,
         company_id: int,
@@ -182,7 +248,7 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
-                selectinload(AccountReceivable.sales_note),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
             .where(

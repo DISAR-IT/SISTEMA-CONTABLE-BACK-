@@ -53,11 +53,18 @@ def receivable_to_dict(r):
                 else None
             ),
         } if getattr(r, "invoice", None) else None),
-        # Sales note (si existe, datos mínimos)
+        # Sales note (si existe, datos completos)
         "sales_note": ({
             "id": getattr(r.sales_note, "id", None),
-            "total": getattr(r.sales_note, "total", None),
+            "sales_note_number": getattr(r.sales_note, "sales_note_number", None),
+            "total_amount": getattr(r.sales_note, "total_amount", None),
             "status": getattr(r.sales_note, "status", None),
+            "seller_id": getattr(r.sales_note, "seller_id", None),
+            "seller_name": (
+                getattr(r.sales_note.seller, "full_name", None) 
+                if getattr(r.sales_note, "seller", None) 
+                else None
+            ),
         } if getattr(r, "sales_note", None) else None),
         # Asiento contable (si existe)
         "journal": ({
@@ -76,6 +83,7 @@ async def list_receivables(
     client_id: Optional[int] = Query(None),
     status: Optional[AccountsReceivableStatus] = Query(None),
     invoice_id: Optional[int] = Query(None),
+    sales_note_id: Optional[int] = Query(None, description="ID de la nota de venta para filtrar"),
     fecha_desde: Optional[date] = Query(None, description="Fecha desde (YYYY-MM-DD)"),
     fecha_hasta: Optional[date] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
     current_user: User = Depends(require_admin_or_vendedor),
@@ -90,6 +98,7 @@ async def list_receivables(
         page=page, 
         size=size, 
         invoice_id=invoice_id,
+        sales_note_id=sales_note_id,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta
     )
@@ -109,9 +118,10 @@ async def get_client_account_statement(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Obtiene el estado de cuenta del cliente agrupado por factura.
-    Agrupa las cuentas por cobrar por factura, mostrando el número total de cuotas
+    Obtiene el estado de cuenta del cliente agrupado por factura o nota de venta.
+    Agrupa las cuentas por cobrar por factura o nota de venta, mostrando el número total de cuotas
     y el número de cuotas pendientes de pago.
+    Soporta tanto facturas (invoices) como notas de venta (sales notes) con desglose por meses.
     """
     from decimal import Decimal
     from collections import defaultdict
@@ -225,8 +235,15 @@ async def get_client_account_statement(
             } if getattr(first_rec, "invoice", None) else None),
             "sales_note": ({
                 "id": getattr(first_rec.sales_note, "id", None),
-                "total": getattr(first_rec.sales_note, "total", None),
+                "sales_note_number": getattr(first_rec.sales_note, "sales_note_number", None),
+                "total_amount": getattr(first_rec.sales_note, "total_amount", None),
                 "status": getattr(first_rec.sales_note, "status", None),
+                "seller_id": getattr(first_rec.sales_note, "seller_id", None),
+                "seller_name": (
+                    getattr(first_rec.sales_note.seller, "full_name", None) 
+                    if getattr(first_rec.sales_note, "seller", None) 
+                    else None
+                ),
             } if getattr(first_rec, "sales_note", None) else None),
         }
         
@@ -308,6 +325,58 @@ async def update_receivable_schedule(
         updated = await service.update_installment_schedule(company_id, invoice_id, [i.model_dump() for i in body.installments])
         responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in updated]
         return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1, message="Plan de cuotas actualizado")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/invoices/{invoice_id}/installments", response_model=ListResponse[AccountReceivableResponse])
+async def get_invoice_installments(
+    invoice_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtiene todas las cuotas (installments) de una factura"""
+    service = ReceivablesService(db)
+    installments = await service.list_by_invoice(company_id, invoice_id)
+    responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in installments]
+    return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1)
+
+
+@router.get("/sales-notes/{sales_note_id}/installments", response_model=ListResponse[AccountReceivableResponse])
+async def get_sales_note_installments(
+    sales_note_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtiene todas las cuotas (installments) de una nota de venta"""
+    service = ReceivablesService(db)
+    installments = await service.list_by_sales_note(company_id, sales_note_id)
+    responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in installments]
+    return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1)
+
+
+@router.put("/sales-notes/{sales_note_id}/schedule", response_model=ListResponse[AccountReceivableResponse])
+async def update_sales_note_receivable_schedule(
+    sales_note_id: int,
+    body: ReceivableScheduleUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Actualiza el plan de cuotas de una nota de venta.
+    Permite modificar las fechas de vencimiento y montos de las cuotas.
+    La suma de los montos debe ser igual al total de la nota de venta.
+    """
+    try:
+        service = ReceivablesService(db)
+        updated = await service.update_sales_note_installment_schedule(company_id, sales_note_id, [i.model_dump() for i in body.installments])
+        responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in updated]
+        return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1, message="Plan de cuotas de nota de venta actualizado")
     except HTTPException:
         raise
     except Exception as e:

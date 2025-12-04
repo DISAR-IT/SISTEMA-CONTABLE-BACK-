@@ -420,7 +420,7 @@ class SalesNoteService:
         elif 'status' in update_data and isinstance(update_data['status'], str):
             update_data['status'] = update_data['status'].lower()
         
-        # Si cambia a 'sent', registrar salidas de stock y promover a 'authorized'
+        # Si cambia a 'sent', registrar salidas de stock y luego generar receivables y promover a 'authorized'
         # NOTA: NO se genera access_code para notas de venta
         if update_data.get('status') == SalesNoteStatus.SENT.value:
             if sales_note.status == SalesNoteStatus.DRAFT:
@@ -448,7 +448,12 @@ class SalesNoteService:
                 # Promover a authorized (sin generar access_code)
                 update_data['status'] = SalesNoteStatus.AUTHORIZED.value
             else:
-                # Evitar doble salida; solo promover a authorized si aplica
+                # Evitar doble salida de stock; pero asegurar que se creen receivables si no existen
+                try:
+                    await self._create_receivables_for_sales_note(company_id, sales_note)
+                except Exception as e:
+                    print(f"[WARN] Error creando plan de CxC para nota de venta {sales_note.id}: {e}")
+                # Promover a authorized
                 update_data['status'] = SalesNoteStatus.AUTHORIZED.value
         
         if update_data:
