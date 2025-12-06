@@ -12,6 +12,8 @@ from app.models.client import Client
 from app.models.receivables import AccountReceivable
 from app.models.category import Category
 from app.models.sales_note import SalesNote
+from app.models.treasury import BankAccount
+from app.models.company import Company
 
 
 class CollectionService:
@@ -66,6 +68,14 @@ class CollectionService:
             )
         elif "pichincha" in bank_name_lower:
             collection_lines = await self._get_pichincha_collections(
+                bank_id=bank_id,
+                bank=bank,
+                fecha_desde=fecha_desde,
+                fecha_hasta=fecha_hasta,
+                company_id=company_id
+            )
+        elif "internacional" in bank_name_lower:
+            collection_lines = await self._get_internacional_collections(
                 bank_id=bank_id,
                 bank=bank,
                 fecha_desde=fecha_desde,
@@ -669,6 +679,401 @@ class CollectionService:
         
         # Construir la línea completa separada por |
         line = f"{valor_str}|{cuenta_ban}|{cod_band}|{relleno}|{n_fac_ultimos_9}|{nombre_cliente}|{cedula}|{numeracion_cuotas}"
+        
+        return line
+
+    async def _get_internacional_collections(
+        self,
+        bank_id: str,
+        bank: Bank,
+        fecha_desde: date,
+        fecha_hasta: date,
+        company_id: int
+    ) -> List[str]:
+        """Genera las líneas de cobro para Banco Internacional
+        Formato separado por tabs: CO	CTA EMPRESA	SECUENCIAL	SECUENCIAL DE FC/NV	CEDULA		USD	VALOR	CTA	COD. BANC	AHORRO O CORRIENTE	CUENTA		CEDULA (C) RUC (R) PASAPORTE(P)		CED, RUC, PAS	NOMBRE	DIRECCION	TELF	CIUDAD	NUM FAC / NV	NUM FAC / NV	VALOR	NA	NA	NA	0	NA	NA
+        """
+        
+        # Obtener la empresa para obtener la cuenta bancaria
+        company_result = await self.db.execute(
+            select(Company).where(Company.id == company_id)
+        )
+        company = company_result.scalar_one_or_none()
+        if not company:
+            raise NotFoundException("Company not found")
+        
+        # Obtener la cuenta bancaria de la empresa para este banco
+        # Buscar por bank_name que coincida con el nombre del banco
+        bank_account_result = await self.db.execute(
+            select(BankAccount).where(
+                and_(
+                    BankAccount.company_id == company_id,
+                    BankAccount.bank_name.ilike(f"%{bank.name}%")
+                )
+            ).limit(1)
+        )
+        company_bank_account = bank_account_result.scalar_one_or_none()
+        company_account_number = company_bank_account.account_number if company_bank_account else ""
+        
+        # Verificar el type_gestion del banco
+        type_gestion = bank.type_gestion or ""
+        
+        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
+        valid_bank_ids = []
+        valid_bank_interbank_ids = []
+        interbank_relations_map = {}
+        
+        if type_gestion.lower() == "propio":
+            valid_bank_ids = [bank_id]
+        elif type_gestion.lower() == "interbancario":
+            interbank_relations = await self.db.execute(
+                select(BankInterbank).options(
+                    selectinload(BankInterbank.bank)
+                ).where(
+                    and_(
+                        BankInterbank.bank_id == bank_id,
+                        BankInterbank.is_active == True
+                    )
+                )
+            )
+            relations = interbank_relations.scalars().all()
+            
+            valid_bank_ids = [bank_id]
+            for relation in relations:
+                valid_bank_interbank_ids.append(relation.id)
+                interbank_relations_map[relation.id] = relation
+        else:
+            valid_bank_ids = [bank_id]
+        
+        # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
+        receivables_query = select(AccountReceivable).options(
+            selectinload(AccountReceivable.client),
+            selectinload(AccountReceivable.invoice),
+            selectinload(AccountReceivable.sales_note)
+        ).where(
+            and_(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.date_due >= fecha_desde,
+                AccountReceivable.date_due <= fecha_hasta,
+                AccountReceivable.balance > 0
+            )
+        )
+        
+        receivables_result = await self.db.execute(receivables_query)
+        receivables = receivables_result.scalars().all()
+        
+        # Agrupar receivables por invoice_id o sales_note_id para contar cuotas y obtener secuencial
+        receivables_by_document = {}
+        for rec in receivables:
+            if rec.invoice_id:
+                key = f"invoice_{rec.invoice_id}"
+            elif rec.sales_note_id:
+                key = f"sales_note_{rec.sales_note_id}"
+            else:
+                continue
+            
+            if key not in receivables_by_document:
+                receivables_by_document[key] = []
+            receivables_by_document[key].append(rec)
+        
+        collection_lines = []
+        secuencial = 1  # Contador secuencial para cada línea
+        
+        # Procesar cada cuota
+        for receivable in receivables:
+            # Obtener cliente
+            client = receivable.client
+            if not client:
+                continue
+            
+            # Determinar si es factura o nota de venta
+            invoice = receivable.invoice
+            sales_note = receivable.sales_note
+            document_number = None
+            document_type = None
+            
+            if invoice:
+                document_number = invoice.invoice_number
+                document_type = "FAC"
+            elif sales_note:
+                document_number = sales_note.sales_note_number
+                document_type = "NV"
+            else:
+                continue
+            
+            if not document_number:
+                continue
+            
+            # Obtener cuentas bancarias del cliente según type_gestion
+            account_conditions = [
+                ClientBankAccount.client_id == client.id,
+                ClientBankAccount.status.in_([
+                    ClientBankAccountStatus.active,
+                    ClientBankAccountStatus.authorized
+                ])
+            ]
+            
+            # Construir condiciones de búsqueda según type_gestion
+            if type_gestion.lower() == "propio":
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            elif type_gestion.lower() == "interbancario":
+                if valid_bank_interbank_ids:
+                    account_conditions.append(
+                        or_(
+                            ClientBankAccount.bank_id.in_(valid_bank_ids),
+                            ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
+                        )
+                    )
+                else:
+                    account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            else:
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            
+            account_query = select(ClientBankAccount).options(
+                selectinload(ClientBankAccount.bank),
+                selectinload(ClientBankAccount.bank_interbank)
+            ).where(and_(*account_conditions))
+            
+            account_result = await self.db.execute(account_query)
+            accounts = account_result.scalars().all()
+            
+            # Si hay cuentas bancarias, generar una línea por cada cuenta
+            if accounts:
+                for account in accounts:
+                    # Obtener número de cuenta
+                    account_number = str(account.account_number).strip() if account.account_number else ""
+                    
+                    # Obtener código del banco (bce_code)
+                    bank_code = ""
+                    if type_gestion.lower() == "interbancario":
+                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                            relation = interbank_relations_map[account.bank_interbank_id]
+                            if relation and relation.bce_code:
+                                bank_code = str(relation.bce_code).strip()
+                        elif account.bank_interbank:
+                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                            if bce_code:
+                                bank_code = str(bce_code).strip()
+                    elif account.bank_interbank:
+                        bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                        if bce_code:
+                            bank_code = str(bce_code).strip()
+                    
+                    # Si no hay código de banco, usar un valor por defecto
+                    if not bank_code:
+                        bank_code = "32"  # Valor por defecto para Internacional
+                    
+                    # Generar línea de cobro
+                    line = self._generate_internacional_collection_line(
+                        receivable=receivable,
+                        client=client,
+                        account_number=account_number,
+                        bank_code=bank_code,
+                        document_number=document_number,
+                        company_account_number=company_account_number,
+                        secuencial=secuencial,
+                        account=account
+                    )
+                    if line:
+                        collection_lines.append(line)
+                        secuencial += 1
+        
+        return collection_lines
+    
+    def _generate_internacional_collection_line(
+        self,
+        receivable: AccountReceivable,
+        client: Client,
+        account_number: str,
+        bank_code: str,
+        document_number: str,
+        company_account_number: str,
+        secuencial: int,
+        account: ClientBankAccount
+    ) -> Optional[str]:
+        """Genera una línea de cobro para Banco Internacional
+        Formato separado por tabs (\t)
+        """
+        
+        # VALOR: monto de la cuota (balance)
+        valor = float(receivable.balance or 0)
+        if valor <= 0:
+            return None
+        
+        # Formatear valor sin decimales (en centavos)
+        valor_centavos = int(round(valor * 100))
+        
+        # CO: siempre "CO"
+        co = "CO"
+        
+        # CTA EMPRESA: número de cuenta bancaria de la empresa
+        cta_empresa = company_account_number.strip() if company_account_number else ""
+        
+        # SECUENCIAL: número secuencial
+        secuencial_str = str(secuencial)
+        
+        # SECUENCIAL DE FC/NV: últimos dígitos del número de documento (ej: 149871 de 001-000-018004121)
+        # Extraer solo dígitos y tomar los últimos 6 dígitos
+        digits_only = ''.join(filter(str.isdigit, document_number))
+        if len(digits_only) >= 6:
+            secuencial_fc_nv = digits_only[-6:]
+        else:
+            secuencial_fc_nv = digits_only.zfill(6) if digits_only else "000000"
+        
+        # CEDULA: identificación del cliente
+        cedula = client.identification.strip() if client.identification else ""
+        
+        # USD: moneda (siempre USD)
+        moneda = "USD"
+        
+        # VALOR: valor en centavos
+        valor_str = str(valor_centavos)
+        
+        # CTA: siempre "CTA"
+        cta = "CTA"
+        
+        # COD. BANC: código del banco
+        cod_banc = bank_code.strip() if bank_code else "32"
+        
+        # AHO o CTE: tipo de cuenta (AHO para ahorro, CTE para corriente)
+        tipo_cuenta = "AHO"  # Por defecto ahorro
+        if account.account_type:
+            account_type_lower = str(account.account_type).lower().strip()
+            if "corriente" in account_type_lower or "checking" in account_type_lower:
+                tipo_cuenta = "CTE"
+            elif "ahorro" in account_type_lower or "savings" in account_type_lower:
+                tipo_cuenta = "AHO"
+        
+        # CUENTA: número de cuenta bancaria del cliente
+        cuenta = account_number.strip() if account_number else ""
+        
+        # C, R, P: tipo de identificación
+        tipo_id = "R"  # Por defecto RUC
+        if client.client_type and client.client_type.value == "persona_natural":
+            identification = client.identification or ""
+            if len(identification) == 10:
+                tipo_id = "C"
+            elif len(identification) > 10:
+                tipo_id = "P"
+        
+        # CED, RUC, PAS: identificación del cliente
+        identificacion = client.identification.strip() if client.identification else ""
+        
+        # NOMBRE: nombre completo del cliente
+        nombre_cliente = ""
+        if client.business_name:
+            nombre_cliente = client.business_name.strip()
+        else:
+            nombre_cliente = client.full_name.strip()
+        # Remover espacios múltiples
+        nombre_cliente = " ".join(nombre_cliente.split())
+        
+        # DIRECCION: dirección del cliente (puede estar en addresses JSON o en address legacy)
+        # Dividir en dos campos según el ejemplo
+        direccion_completa = ""
+        if client.addresses and isinstance(client.addresses, list) and len(client.addresses) > 0:
+            primary_index = client.primary_address_index if client.primary_address_index is not None else 0
+            if primary_index < len(client.addresses):
+                direccion_completa = str(client.addresses[primary_index]).strip()
+        elif client.address:
+            direccion_completa = client.address.strip()
+        
+        # Remover espacios múltiples
+        direccion_completa = " ".join(direccion_completa.split())
+        
+        # Dividir la dirección en dos partes (aproximadamente por la mitad o en un punto lógico)
+        # Si la dirección es muy larga, dividirla; si no, usar la primera parte y dejar la segunda vacía
+        if len(direccion_completa) > 50:
+            # Dividir aproximadamente por la mitad, buscando un espacio cerca del medio
+            mitad = len(direccion_completa) // 2
+            # Buscar el espacio más cercano a la mitad
+            espacio_izq = direccion_completa.rfind(' ', 0, mitad)
+            espacio_der = direccion_completa.find(' ', mitad)
+            
+            if espacio_izq > 0 and (espacio_der == -1 or espacio_izq > mitad - 20):
+                punto_div = espacio_izq + 1
+            elif espacio_der > 0:
+                punto_div = espacio_der + 1
+            else:
+                punto_div = mitad
+            
+            direccion_1 = direccion_completa[:punto_div].strip()
+            direccion_2 = direccion_completa[punto_div:].strip()
+        else:
+            direccion_1 = direccion_completa
+            direccion_2 = ""
+        
+        # TELF: teléfono del cliente
+        telefono = ""
+        if client.phones and isinstance(client.phones, list) and len(client.phones) > 0:
+            primary_index = client.primary_phone_index if client.primary_phone_index is not None else 0
+            if primary_index < len(client.phones):
+                phone_str = str(client.phones[primary_index]).strip()
+                # Remover caracteres no numéricos
+                telefono = ''.join(filter(str.isdigit, phone_str))
+        elif client.phone:
+            phone_str = str(client.phone).strip()
+            telefono = ''.join(filter(str.isdigit, phone_str))
+        
+        # CIUDAD: ciudad del cliente (puede estar en addresses o en province/canton)
+        ciudad = ""
+        if client.canton:
+            ciudad = client.canton.strip()
+        elif client.province:
+            ciudad = client.province.strip()
+        
+        # NUM FAC / NV: número de factura o nota de venta (duplicado)
+        num_fac_nv = document_number.strip() if document_number else ""
+        
+        # NUM FAC / NV: duplicado
+        num_fac_nv_2 = num_fac_nv
+        
+        # VALOR: valor en centavos (duplicado)
+        valor_2 = valor_str
+        
+        # NA: campos por defecto
+        na_1 = "NA"
+        na_2 = "NA"
+        na_3 = "NA"
+        
+        # 0: valor por defecto
+        cero = "0"
+        
+        # NA: campos adicionales por defecto
+        na_4 = "NA"
+        na_5 = "NA"
+        
+        # Construir la línea completa separada por tabs
+        # Formato según ejemplo: CO	CTA EMPRESA	SECUENCIAL	SECUENCIAL DE FC/NV	CEDULA	USD	VALOR	CTA	COD. BANC	AHO	CUENTA	C	CED/RUC/PAS	NOMBRE	DIRECCION	TELF	CIUDAD	NUM FAC/NV	NUM FAC/NV	VALOR	NA	NA	NA	0	NA	NA
+        line = "\t".join([
+            co,
+            cta_empresa,
+            secuencial_str,
+            secuencial_fc_nv,
+            cedula,
+            moneda,
+            valor_str,
+            cta,
+            cod_banc,
+            tipo_cuenta,
+            cuenta,
+            tipo_id,
+            identificacion,
+            nombre_cliente,
+            direccion_1,
+            direccion_2,
+            telefono,
+            ciudad,
+            num_fac_nv,
+            num_fac_nv_2,
+            valor_2,
+            na_1,
+            na_2,
+            na_3,
+            cero,
+            na_4,
+            na_5
+        ])
         
         return line
 
