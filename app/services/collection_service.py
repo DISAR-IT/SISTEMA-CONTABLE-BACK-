@@ -11,6 +11,7 @@ from app.models.invoice import Invoice, InvoiceStatus, InvoiceItem
 from app.models.client import Client
 from app.models.receivables import AccountReceivable
 from app.models.category import Category
+from app.models.sales_note import SalesNote
 
 
 class CollectionService:
@@ -425,9 +426,251 @@ class CollectionService:
         fecha_hasta: date,
         company_id: int
     ) -> List[str]:
-        """Genera las líneas de cobro para Banco del Ecuador"""
-        # TODO: Implementar funcionalidad para Banco del Ecuador
-        return []
+        """Genera las líneas de cobro para Banco del Ecuador
+        Formato: VALOR|CUENTA BAN|COD BAND|RELLENO|N FAC UTIMOS 9 DIGITOS|NOMBRE CLIENTE|CEDULA|FAC O NV Y NUMERACION/NUMERO DE CUOTAS
+        Ejemplo: 15.00|0130355995|04|00|000001738|ESCALANTE PROAÑO VICTOR FABIAN|1802724268|FAC 001-002-000001738 3-3
+        """
+        
+        # Verificar el type_gestion del banco
+        type_gestion = bank.type_gestion or ""
+        
+        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
+        valid_bank_ids = []
+        valid_bank_interbank_ids = []
+        interbank_relations_map = {}  # Mapa de bank_interbank_id -> BankInterbank para obtener bce_code
+        
+        if type_gestion.lower() == "propio":
+            valid_bank_ids = [bank_id]
+        elif type_gestion.lower() == "interbancario":
+            interbank_relations = await self.db.execute(
+                select(BankInterbank).options(
+                    selectinload(BankInterbank.bank)
+                ).where(
+                    and_(
+                        BankInterbank.bank_id == bank_id,
+                        BankInterbank.is_active == True
+                    )
+                )
+            )
+            relations = interbank_relations.scalars().all()
+            
+            valid_bank_ids = [bank_id]
+            for relation in relations:
+                valid_bank_interbank_ids.append(relation.id)
+                interbank_relations_map[relation.id] = relation
+        else:
+            valid_bank_ids = [bank_id]
+        
+        # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
+        # Incluir tanto facturas como notas de venta
+        receivables_query = select(AccountReceivable).options(
+            selectinload(AccountReceivable.client),
+            selectinload(AccountReceivable.invoice),
+            selectinload(AccountReceivable.sales_note)
+        ).where(
+            and_(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.date_due >= fecha_desde,
+                AccountReceivable.date_due <= fecha_hasta,
+                AccountReceivable.balance > 0  # Solo cuotas con saldo pendiente
+            )
+        )
+        
+        receivables_result = await self.db.execute(receivables_query)
+        receivables = receivables_result.scalars().all()
+        
+        # Agrupar receivables por invoice_id o sales_note_id para contar cuotas
+        receivables_by_document = {}
+        for rec in receivables:
+            if rec.invoice_id:
+                key = f"invoice_{rec.invoice_id}"
+            elif rec.sales_note_id:
+                key = f"sales_note_{rec.sales_note_id}"
+            else:
+                continue
+            
+            if key not in receivables_by_document:
+                receivables_by_document[key] = []
+            receivables_by_document[key].append(rec)
+        
+        collection_lines = []
+        
+        # Procesar cada cuota
+        for receivable in receivables:
+            # Obtener cliente
+            client = receivable.client
+            if not client:
+                continue
+            
+            # Determinar si es factura o nota de venta
+            invoice = receivable.invoice
+            sales_note = receivable.sales_note
+            document_number = None
+            document_type = None
+            total_cuotas = 0
+            
+            if invoice:
+                document_number = invoice.invoice_number
+                document_type = "FAC"
+                # Contar cuotas de esta factura
+                key = f"invoice_{invoice.id}"
+                if key in receivables_by_document:
+                    total_cuotas = len(receivables_by_document[key])
+            elif sales_note:
+                document_number = sales_note.sales_note_number
+                document_type = "NV"
+                # Contar cuotas de esta nota de venta
+                key = f"sales_note_{sales_note.id}"
+                if key in receivables_by_document:
+                    total_cuotas = len(receivables_by_document[key])
+            else:
+                continue
+            
+            if not document_number:
+                continue
+            
+            # Obtener cuentas bancarias del cliente según type_gestion
+            account_conditions = [
+                ClientBankAccount.client_id == client.id,
+                ClientBankAccount.status.in_([
+                    ClientBankAccountStatus.active,
+                    ClientBankAccountStatus.authorized
+                ])
+            ]
+            
+            # Construir condiciones de búsqueda según type_gestion
+            if type_gestion.lower() == "propio":
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            elif type_gestion.lower() == "interbancario":
+                if valid_bank_interbank_ids:
+                    account_conditions.append(
+                        or_(
+                            ClientBankAccount.bank_id.in_(valid_bank_ids),
+                            ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
+                        )
+                    )
+                else:
+                    account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            else:
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            
+            account_query = select(ClientBankAccount).options(
+                selectinload(ClientBankAccount.bank),
+                selectinload(ClientBankAccount.bank_interbank)
+            ).where(and_(*account_conditions))
+            
+            account_result = await self.db.execute(account_query)
+            accounts = account_result.scalars().all()
+            
+            # Si hay cuentas bancarias, generar una línea por cada cuenta
+            if accounts:
+                for account in accounts:
+                    # Obtener número de cuenta
+                    account_number = str(account.account_number).strip() if account.account_number else ""
+                    
+                    # Obtener código del banco (bce_code)
+                    bank_code = ""
+                    if type_gestion.lower() == "interbancario":
+                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                            relation = interbank_relations_map[account.bank_interbank_id]
+                            if relation and relation.bce_code:
+                                bank_code = str(relation.bce_code).strip()
+                        elif account.bank_interbank:
+                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                            if bce_code:
+                                bank_code = str(bce_code).strip()
+                    elif account.bank_interbank:
+                        bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                        if bce_code:
+                            bank_code = str(bce_code).strip()
+                    
+                    # Si no hay código de banco, usar el ID del banco o un valor por defecto
+                    if not bank_code:
+                        # Intentar obtener de la relación directa del banco
+                        if account.bank and hasattr(account.bank, 'bce_code'):
+                            bank_code = str(account.bank.bce_code).strip() if account.bank.bce_code else "04"
+                        else:
+                            bank_code = "04"  # Valor por defecto
+                    
+                    # Generar línea de cobro
+                    line = self._generate_banecuador_collection_line(
+                        receivable=receivable,
+                        client=client,
+                        account_number=account_number,
+                        bank_code=bank_code,
+                        document_number=document_number,
+                        document_type=document_type,
+                        total_cuotas=total_cuotas
+                    )
+                    if line:
+                        collection_lines.append(line)
+        
+        return collection_lines
+    
+    def _generate_banecuador_collection_line(
+        self,
+        receivable: AccountReceivable,
+        client: Client,
+        account_number: str,
+        bank_code: str,
+        document_number: str,
+        document_type: str,
+        total_cuotas: int
+    ) -> Optional[str]:
+        """Genera una línea de cobro para Banco del Ecuador
+        Formato: VALOR|CUENTA BAN|COD BAND|RELLENO|N FAC UTIMOS 9 DIGITOS|NOMBRE CLIENTE|CEDULA|FAC O NV Y NUMERACION/NUMERO DE CUOTAS
+        """
+        
+        # VALOR: monto de la cuota (balance)
+        valor = float(receivable.balance or 0)
+        if valor <= 0:
+            return None
+        
+        # Formatear valor con 2 decimales
+        valor_str = f"{valor:.2f}"
+        
+        # CUENTA BAN: número de cuenta bancaria
+        cuenta_ban = account_number.strip() if account_number else ""
+        
+        # COD BAND: código del banco (bce_code), tomar últimos 2 dígitos si es necesario
+        cod_band = bank_code.strip() if bank_code else "04"
+        # Si el código tiene más de 2 dígitos, tomar los últimos 2
+        if len(cod_band) > 2:
+            cod_band = cod_band[-2:]
+        # Si tiene menos de 2 dígitos, rellenar con ceros a la izquierda
+        cod_band = cod_band.zfill(2)
+        
+        # RELLENO: siempre "00"
+        relleno = "00"
+        
+        # N FAC UTIMOS 9 DIGITOS: últimos 9 dígitos del número de factura/nota de venta
+        # Extraer solo dígitos del número de documento
+        digits_only = ''.join(filter(str.isdigit, document_number))
+        if len(digits_only) >= 9:
+            n_fac_ultimos_9 = digits_only[-9:]
+        else:
+            n_fac_ultimos_9 = digits_only.zfill(9)
+        
+        # NOMBRE CLIENTE: nombre completo del cliente (sin espacios extra)
+        nombre_cliente = ""
+        if client.business_name:
+            nombre_cliente = client.business_name.strip()
+        else:
+            nombre_cliente = client.full_name.strip()
+        # Remover espacios múltiples
+        nombre_cliente = " ".join(nombre_cliente.split())
+        
+        # CEDULA: identificación del cliente
+        cedula = client.identification.strip() if client.identification else ""
+        
+        # FAC O NV Y NUMERACION/NUMERO DE CUOTAS: "FAC" o "NV" + número completo + número de cuotas
+        # Formato: "FAC 001-002-000001738 3-3" donde el último "3-3" es total_cuotas-total_cuotas
+        numeracion_cuotas = f"{document_type} {document_number} {total_cuotas}-{total_cuotas}"
+        
+        # Construir la línea completa separada por |
+        line = f"{valor_str}|{cuenta_ban}|{cod_band}|{relleno}|{n_fac_ultimos_9}|{nombre_cliente}|{cedula}|{numeracion_cuotas}"
+        
+        return line
 
     async def _get_guayaquil_collections(
         self,
