@@ -1960,7 +1960,7 @@ class CollectionService:
         campos.append("")
         
         # 2: CUENTA EMPRESA
-        campos.append(company_account)
+        campos.append("2100215153")
         
         # 3: (vacío)
         campos.append("")
