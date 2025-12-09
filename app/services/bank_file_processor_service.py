@@ -230,6 +230,106 @@ class BankFileProcessorService:
                 pass
     
     @staticmethod
+    def _formatear_fila_pichincha(fila: pd.Series) -> str:
+        """
+        Formatea una fila según el nuevo formato de Pichincha.
+        
+        Formato esperado (basado en el ejemplo del usuario):
+        CO	[CUENTA EMPRESA]	[SECUENCIA]	[CEDULA/RUC/PAS]	[MONEDA]	[VALOR]	[CUENTA]	[CODIGO BANCO]	[AHO/CTE]	[CUENTA CLIENTE]	[C/P/R]	[CEDULA]	[NOMBRE Y APELLIDOS]	[DIRECCION]	[CANTON]	[TELEFONO]	[MATRIS EMPRESA]	[NUM FC / NV]	[FAC / NV + NUMERO FAC]	[NUM FC / NV]	[campos vacíos adicionales]
+        
+        Ejemplo:
+        CO	2100215153	1	2085	2100508767	USD	14000	CTA	10	AHO	2207397204	C	2100508767	ALVARADO CERDA JANETH EDIT	UE SELVA ALEGRE-VIA SARDINAS...	FRANCISCO DE ORELLANA	0994295506	QUITO	001-003-000000925	FAC 001-003-000000925 5/18	001-003-000000925												
+        """
+        def safe_get(idx: int, default: str = "") -> str:
+            """Obtiene un valor del DataFrame de forma segura."""
+            if idx < len(fila):
+                val = str(fila.iloc[idx]) if pd.notna(fila.iloc[idx]) else ""
+                return val.strip() if val else default
+            return default
+        
+        # Construir la fila según el nuevo formato
+        # El archivo de entrada tiene columnas indexadas desde 0
+        # Mapeamos según el ejemplo proporcionado
+        
+        campos = []
+        
+        # 0: CO (siempre "CO")
+        campos.append("CO")
+        
+        # 1: CUENTA EMPRESA (ejemplo: 2100215153)
+        campos.append(safe_get(1))
+        
+        # 2: SECUENCIA (ejemplo: 1)
+        campos.append(safe_get(2))
+        
+        # 3: CEDULA / RUC /PAS (ejemplo: 2085)
+        campos.append(safe_get(3))
+        
+        # 4: MONEDA o CEDULA EMPRESA (ejemplo: 2100508767)
+        campos.append(safe_get(4))
+        
+        # 5: MONEDA (ejemplo: USD)
+        campos.append(safe_get(5))
+        
+        # 6: VALOR (ejemplo: 14000) - este es el campo que se modifica durante el procesamiento
+        campos.append(safe_get(6))
+        
+        # 7: CUENTA (ejemplo: CTA)
+        campos.append(safe_get(7))
+        
+        # 8: CODIGO BANCO (ejemplo: 10)
+        campos.append(safe_get(8))
+        
+        # 9: AHO/CTE (ejemplo: AHO)
+        campos.append(safe_get(9))
+        
+        # 10: CUENTA CLIENTE (ejemplo: 2207397204)
+        campos.append(safe_get(10))
+        
+        # 11: C/P/R (ejemplo: C)
+        campos.append(safe_get(11))
+        
+        # 12: CEDULA (ejemplo: 2100508767)
+        campos.append(safe_get(12))
+        
+        # 13: NOMBRE Y APELLIDOS (ejemplo: ALVARADO CERDA JANETH EDIT)
+        campos.append(safe_get(13))
+        
+        # 14: DIRECCION (ejemplo: UE SELVA ALEGRE-VIA SARDINAS...)
+        campos.append(safe_get(14))
+        
+        # 15: CANTON (ejemplo: FRANCISCO DE ORELLANA)
+        campos.append(safe_get(15))
+        
+        # 16: TELEFONO (ejemplo: 0994295506)
+        campos.append(safe_get(16))
+        
+        # 17: MATRIS EMPRESA (ejemplo: QUITO)
+        campos.append(safe_get(17))
+        
+        # 18: NUM FC / NV (ejemplo: 001-003-000000925)
+        campos.append(safe_get(18))
+        
+        # 19: FAC / NV + NUMERO FAC (ejemplo: FAC 001-003-000000925 5/18)
+        campos.append(safe_get(19))
+        
+        # 20: NUM FC / NV (ejemplo: 001-003-000000925)
+        campos.append(safe_get(20))
+        
+        # Campos vacíos adicionales (mantener posiciones pero vacíos)
+        # Según el ejemplo del usuario, hay varios campos vacíos al final
+        # El formato debe tener al menos 21 campos (0-20), pero puede tener más campos vacíos
+        # Agregar campos vacíos adicionales para mantener el formato completo
+        # Basándonos en el ejemplo, parece haber varios campos vacíos al final
+        # Agregamos campos vacíos hasta completar un total razonable (ej: 25-30 campos)
+        num_campos_adicionales = max(0, 25 - len(campos))
+        for _ in range(num_campos_adicionales):
+            campos.append("")
+        
+        # Unir con tabs (respetando espacios vacíos)
+        return "\t".join(campos)
+    
+    @staticmethod
     async def _procesar_pichincha(archivo_path: str, max_grupo: int) -> Tuple[bytes, str]:
         """Procesa archivo de Pichincha."""
         df = pd.read_csv(archivo_path, sep="\t", header=None, encoding="cp1252", skiprows=1, dtype=str)
@@ -238,7 +338,7 @@ class BankFileProcessorService:
         df[18] = df[18].astype(str)  # FAC
         df[13] = df[13].astype(str)  # NOMBRE ORDEN A-Z
         
-        resultado = []
+        resultado_filas = []
         
         for (cedula, factura), grupo in df.groupby([4, 18]):
             grupo = grupo.copy().reset_index(drop=True)
@@ -246,7 +346,8 @@ class BankFileProcessorService:
             libres = obtener_cuotas_libres(cantidad)
             
             if cantidad <= 1:
-                resultado.extend(grupo.values.tolist())
+                for _, fila in grupo.iterrows():
+                    resultado_filas.append(fila)
                 continue
             
             cuotas_libres = grupo.iloc[-libres:] if libres > 0 else pd.DataFrame()
@@ -256,7 +357,8 @@ class BankFileProcessorService:
             filas = cuotas_agrupables.copy()
             
             if len(montos) == 0:
-                resultado.extend(cuotas_libres.values.tolist())
+                for _, fila in cuotas_libres.iterrows():
+                    resultado_filas.append(fila)
                 continue
             
             montos_agrupados = agrupar_en_montos(montos, max_grupo=max_grupo)
@@ -265,18 +367,23 @@ class BankFileProcessorService:
             for monto_sumado in montos_agrupados:
                 fila = filas.iloc[min(i, len(filas)-1)].copy()
                 fila[6] = str(monto_sumado)
-                resultado.append(fila.tolist())
+                resultado_filas.append(fila)
                 i += 1
             
             if libres > 0:
-                resultado.extend(cuotas_libres.values.tolist())
+                for _, fila in cuotas_libres.iterrows():
+                    resultado_filas.append(fila)
         
-        df_resultado = pd.DataFrame(resultado)
-        df_resultado = df_resultado.sort_values(by=13, ascending=True)
+        # Ordenar por nombre (columna 13)
+        df_resultado = pd.DataFrame(resultado_filas)
+        if len(df_resultado) > 0 and 13 in df_resultado.columns:
+            df_resultado = df_resultado.sort_values(by=13, ascending=True)
         
-        # Crear archivo temporal de salida
+        # Crear archivo temporal de salida con el nuevo formato
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
-            df_resultado.to_csv(tmp_output.name, sep="\t", index=False, header=False, encoding="cp1252")
+            for _, fila in df_resultado.iterrows():
+                linea_formateada = BankFileProcessorService._formatear_fila_pichincha(fila)
+                tmp_output.write(linea_formateada + "\n")
             tmp_output_path = tmp_output.name
         
         # Leer el resultado
