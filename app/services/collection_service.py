@@ -315,16 +315,30 @@ class CollectionService:
                     else:
                         items = invoice.items
                     
-                    line = self._generate_pacifico_collection_line(
-                        invoice=invoice,
-                        client=client,
-                        account_number=account_number,
-                        account_type=account_type,
-                        bank_code=bank_code,
-                        bank_name=bank_name,
-                        receivables=receivables,
-                        items=items
-                    )
+                    # Determinar si es interbancario o no según type_gestion
+                    is_interbancario = type_gestion.lower() == "interbancario"
+                    
+                    if is_interbancario:
+                        # Formato interbancario (1OCPCI...)
+                        line = self._generate_pacifico_collection_line(
+                            invoice=invoice,
+                            client=client,
+                            account_number=account_number,
+                            account_type=account_type,
+                            bank_code=bank_code,
+                            bank_name=bank_name,
+                            receivables=receivables,
+                            items=items
+                        )
+                    else:
+                        # Formato Pacífico normal (CU...)
+                        line = self._generate_pacifico_simple_collection_line(
+                            invoice=invoice,
+                            client=client,
+                            account_number=account_number,
+                            account_type=account_type,
+                            receivables=receivables
+                        )
                     if line:
                         collection_lines.append(line)
         
@@ -492,6 +506,110 @@ class CollectionService:
             # valor_base_servicios +
             # valor_base_bienes
         )
+        
+        return line
+
+    def _generate_pacifico_simple_collection_line(
+        self,
+        invoice: Invoice,
+        client: Client,
+        account_number: str,
+        account_type: str,
+        receivables: List[AccountReceivable]
+    ) -> Optional[str]:
+        """Genera una línea de cobro para Banco Pacífico (formato simple, no interbancario)
+        Formato: CU	(vacío)	VALOR	CODIGO_CUENTA	(vacío)	(vacío)	CUENTA	(vacío)	VALOR	FAC/NV	(vacío)	TIPO_ID	CEDULA	(vacío)	NOMBRE
+        Ejemplo: CU		30	10				1056913222	16.25	001000018004146	C	1500547748	CALAPUCHA TAPUY RITA MARIBEL
+        """
+        
+        # Calcular el valor total
+        # Si hay cuotas, usar el balance de las cuotas, sino usar el total de la factura
+        total_amount = Decimal("0")
+        if receivables:
+            for rec in receivables:
+                total_amount += rec.balance or Decimal("0")
+        else:
+            total_amount = invoice.total_amount or Decimal("0")
+        
+        # Si el monto es 0 o negativo, no generar línea
+        if total_amount <= 0:
+            return None
+        
+        # CU: Débito cuenta (siempre "CU")
+        cu = "CU"
+        
+        # (vacío)
+        vacio_1 = ""
+        
+        # VALOR: valor total como entero (sin decimales)
+        valor_entero = str(int(total_amount))
+        
+        # CODIGO_CUENTA: código de tipo de cuenta (10 para ahorro, 00 para corriente)
+        codigo_cuenta = account_type
+        
+        # (vacío)
+        vacio_2 = ""
+        
+        # (vacío)
+        vacio_3 = ""
+        
+        # CUENTA: número de cuenta bancaria
+        cuenta = account_number.strip() if account_number else ""
+        
+        # (vacío)
+        vacio_4 = ""
+        
+        # VALOR: valor total con decimales (formato 16.25)
+        valor_decimal = f"{total_amount:.2f}"
+        
+        # FAC/NV: número de factura sin guiones
+        invoice_number_clean = re.sub(r'[^\d]', '', invoice.invoice_number) if invoice.invoice_number else ""
+        fac_nv = invoice_number_clean
+        
+        # (vacío)
+        vacio_5 = ""
+        
+        # TIPO_ID: tipo de identificación (C: Cédula, R: RUC, P: Pasaporte)
+        tipo_id = "R"  # Por defecto RUC
+        if client.client_type and client.client_type.value == "persona_natural":
+            identification = client.identification or ""
+            if len(identification) == 10:
+                tipo_id = "C"
+            elif len(identification) > 10:
+                tipo_id = "P"
+        
+        # CEDULA: identificación del cliente
+        cedula = client.identification.strip() if client.identification else ""
+        
+        # (vacío)
+        vacio_6 = ""
+        
+        # NOMBRE: nombre del cliente normalizado (mayúsculas, sin tildes, respetando ñ)
+        nombre_cliente = ""
+        if client.business_name:
+            nombre_cliente = client.business_name
+        else:
+            nombre_cliente = client.full_name or ""
+        nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
+        
+        # Construir la línea separada por tabs
+        line = "\t".join([
+            cu,
+            vacio_1,
+            valor_entero,
+            codigo_cuenta,
+            vacio_2,
+            vacio_3,
+            cuenta,
+            vacio_4,
+            valor_decimal,
+            fac_nv,
+            vacio_5,
+            tipo_id,
+            cedula,
+            vacio_6,
+            nombre_cliente
+        ])
         
         return line
 

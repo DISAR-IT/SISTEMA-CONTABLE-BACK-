@@ -212,10 +212,10 @@ class BankFileProcessorService:
                 resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico_interbancario(
                     tmp_input_path, banco, cuota
                 )
-            # elif banco in ["Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha"]:
-            #     resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico(
-            #         tmp_input_path, banco, cuota
-            #     )
+            elif banco in ["Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha"]:
+                resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico(
+                    tmp_input_path, banco, cuota
+                )
             elif banco in ["Internacional", "Internacional-Todo"]:
                 resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_internacional(
                     tmp_input_path, banco, cuota
