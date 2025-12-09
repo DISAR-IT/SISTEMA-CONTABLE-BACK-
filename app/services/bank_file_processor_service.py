@@ -330,8 +330,8 @@ class BankFileProcessorService:
         # 24: DIRECCION (ejemplo: UE BATALLA TARQUI- GUAYACANA-MALIMPIA-QUININDE/ COMUNIDAD GUAYACANA) - columna 14 del archivo original
         campos.append(safe_get(14))
         
-        # 25: CANTON (ejemplo: QUININDE) - columna 15 del archivo original
-        campos.append(safe_get(15))
+        # 25: CANTON (ejemplo: QUININDE) - columna 15 del archivo original (normalizar a mayúsculas)
+        campos.append(normalizar_nombre_cliente(safe_get(15)))
         
         # 26: TELEFONO (ejemplo: 0994506264) - columna 16 del archivo original
         campos.append(safe_get(16))
@@ -358,8 +358,8 @@ class BankFileProcessorService:
         for _ in range(num_campos_adicionales):
             campos.append("")
         
-        # Unir con tabs (respetando espacios vacíos)
-        return "\t".join(campos)
+        # Unir con 6 espacios (respetando espacios vacíos)
+        return "      ".join(campos)
     
     @staticmethod
     async def _procesar_pichincha(archivo_path: str, max_grupo: int) -> Tuple[bytes, str]:
@@ -440,9 +440,20 @@ class BankFileProcessorService:
         grupo_1c = df.groupby([4, 18]).filter(lambda x: len(x) == 1)
         grupo_1c = grupo_1c.sort_values(by=13)
         
-        # Crear archivo temporal de salida
+        # Crear archivo temporal de salida con 6 espacios como separador
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
-            grupo_1c.to_csv(tmp_output.name, sep="\t", index=False, header=False, encoding="cp1252")
+            n_cols_1c = grupo_1c.shape[1]
+            for _, row in grupo_1c.iterrows():
+                # Construir la línea manualmente con 6 espacios como separador
+                valores = []
+                for col_idx in range(n_cols_1c):
+                    if col_idx in row.index:
+                        val = str(row[col_idx]) if pd.notna(row[col_idx]) else ""
+                    else:
+                        val = ""
+                    valores.append(val)
+                linea = "      ".join(valores)
+                tmp_output.write(linea + "\n")
             tmp_output_path = tmp_output.name
         
         # Leer el resultado
@@ -549,11 +560,13 @@ class BankFileProcessorService:
                     nueva = row.copy()
                     nueva[1] = "800638421"  # Valor fijo después de CO
                     nueva[6] = int(round(cuota * 100))
-                    # Normalizar nombre (columna 13) y dirección (columna 14)
+                    # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
                     if 13 < n_cols:
                         nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
                     if 14 < n_cols:
                         nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
+                    if 25 < n_cols:
+                        nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
                     for idx in idx_na:
                         if idx < n_cols:
                             nueva[idx] = "NA"
@@ -567,11 +580,13 @@ class BankFileProcessorService:
                         nueva = row.copy()
                         nueva[1] = "800638421"  # Valor fijo después de CO
                         nueva[6] = int(round(restante * 100))
-                        # Normalizar nombre (columna 13) y dirección (columna 14)
+                        # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
                         if 13 < n_cols:
                             nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
                         if 14 < n_cols:
                             nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
+                        if 25 < n_cols:
+                            nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
                         for idx in idx_na:
                             if idx < n_cols:
                                 nueva[idx] = "NA"
@@ -579,11 +594,13 @@ class BankFileProcessorService:
             else:
                 nueva = row.copy()
                 nueva[1] = "800638421"  # Valor fijo después de CO
-                # Normalizar nombre (columna 13) y dirección (columna 14)
+                # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
                 if 13 < n_cols:
                     nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
                 if 14 < n_cols:
                     nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
+                if 25 < n_cols:
+                    nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
                 for idx in idx_na:
                     if idx < n_cols:
                         nueva[idx] = "NA"
@@ -595,7 +612,7 @@ class BankFileProcessorService:
         if 1 in df_final.columns:
             df_final[1] = "800638421"
         
-        # Asegurar normalización de nombres y direcciones en todas las filas
+        # Asegurar normalización de nombres, direcciones y ciudades en todas las filas
         if 13 in df_final.columns:
             df_final[13] = df_final[13].astype(str).apply(
                 lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
@@ -604,10 +621,24 @@ class BankFileProcessorService:
             df_final[14] = df_final[14].astype(str).apply(
                 lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
             )
+        if 25 in df_final.columns:
+            df_final[25] = df_final[25].astype(str).apply(
+                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
+            )
         
-        # Crear archivo temporal de salida
+        # Crear archivo temporal de salida con 6 espacios como separador
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
-            df_final.to_csv(tmp_output.name, sep='\t', index=False, header=False, encoding="cp1252")
+            for _, row in df_final.iterrows():
+                # Construir la línea manualmente con 6 espacios como separador
+                valores = []
+                for col_idx in range(n_cols):
+                    if col_idx in row.index:
+                        val = str(row[col_idx]) if pd.notna(row[col_idx]) else ""
+                    else:
+                        val = ""
+                    valores.append(val)
+                linea = "      ".join(valores)
+                tmp_output.write(linea + "\n")
             tmp_output_path = tmp_output.name
         
         # Leer el resultado
@@ -731,9 +762,20 @@ class BankFileProcessorService:
         
         df_final = pd.DataFrame(nuevas_filas)
         
-        # Crear archivo temporal de salida
+        # Crear archivo temporal de salida con 6 espacios como separador
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
-            df_final.to_csv(tmp_output.name, sep='\t', index=False, header=False, encoding="cp1252", quoting=3)
+            n_cols_guayaquil = df_final.shape[1]
+            for _, row in df_final.iterrows():
+                # Construir la línea manualmente con 6 espacios como separador
+                valores = []
+                for col_idx in range(n_cols_guayaquil):
+                    if col_idx in row.index:
+                        val = str(row[col_idx]) if pd.notna(row[col_idx]) else ""
+                    else:
+                        val = ""
+                    valores.append(val)
+                linea = "      ".join(valores)
+                tmp_output.write(linea + "\n")
             tmp_output_path = tmp_output.name
         
         # Leer el resultado
