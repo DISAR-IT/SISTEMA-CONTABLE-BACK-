@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from decimal import Decimal
 
-from app.api.deps import require_admin_or_vendedor, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_company_context, get_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -15,12 +16,48 @@ router = APIRouter()
 
 
 def credit_note_to_dict(cn):
+    # Obtener información del documento origen
+    document_info = None
+    if cn.document_type == "invoice" and cn.invoice:
+        document_info = {
+            "id": cn.invoice.id,
+            "type": "invoice",
+            "number": cn.invoice.invoice_number
+        }
+    elif cn.document_type == "sales_note" and cn.sales_note:
+        document_info = {
+            "id": cn.sales_note.id,
+            "type": "sales_note",
+            "number": cn.sales_note.sales_note_number
+        }
+    
+    # Calcular liquidado y por liquidar
+    # Por ahora, asumimos que si está pagada, el total está liquidado
+    liquidado = Decimal("0.00")
+    por_liquidar = Decimal(str(cn.total_amount))
+    if cn.status.value == "paid":
+        liquidado = Decimal(str(cn.total_amount))
+        por_liquidar = Decimal("0.00")
+    
+    # Calcular porcentaje de IVA y valor total de IVA
+    iva_total = (cn.iva_amount_15 or Decimal("0")) + (cn.iva_amount_5 or Decimal("0"))
+    iva_percentage = None
+    if cn.subtotal_15 > 0:
+        iva_percentage = Decimal("15.00")
+    elif cn.subtotal_5 > 0:
+        iva_percentage = Decimal("5.00")
+    
     return {
         "id": cn.id,
         "company_id": cn.company_id,
-        "invoice_id": cn.invoice_id,
-        "invoice_number": cn.invoice_number,
+        "credit_note_number": getattr(cn, "credit_note_number", None),
+        "invoice_id": getattr(cn, "invoice_id", None),
+        "sales_note_id": getattr(cn, "sales_note_id", None),
+        "document_type": getattr(cn, "document_type", None),
+        "document_number": getattr(cn, "document_number", None),
+        "invoice_number": getattr(cn, "document_number", None),  # Compatibilidad
         "type_emission_invoice": getattr(cn, "type_emission_invoice", None),
+        "tipo_nc": getattr(cn, "tipo_nc", None),
         "client_id": cn.client_id,
         "client_name": (getattr(cn.client, "full_name", None) or getattr(cn.client, "business_name", None)) if getattr(cn, "client", None) else None,
         "establishment_id": cn.establishment_id,
@@ -35,17 +72,23 @@ def credit_note_to_dict(cn):
         "subtotal_0": cn.subtotal_0,
         "subtotal_objeto": cn.subtotal_objeto,
         "subtotal_exento": cn.subtotal_exento,
+        "subtotal_sin_impuestos": getattr(cn, "subtotal_sin_impuestos", Decimal("0")),
         "iva_amount_15": cn.iva_amount_15,
         "iva_amount_5": cn.iva_amount_5,
+        "iva_total": iva_total,
+        "iva_percentage": iva_percentage,
         "ice_amount": cn.ice_amount,
         "irbpnr_amount": cn.irbpnr_amount,
         "discount_amount": cn.discount_amount,
         "total_amount": cn.total_amount,
+        "liquidado": liquidado,
+        "por_liquidar": por_liquidar,
         "status": cn.status,
         "notes": cn.notes,
         "terms_conditions": cn.terms_conditions,
         "created_at": cn.created_at,
         "updated_at": cn.updated_at,
+        "authorization_date": cn.created_at.date() if cn.status.value == "authorized" else None,
         "client": {
             "id": cn.client.id,
             "full_name": cn.client.full_name,
@@ -59,11 +102,17 @@ def credit_note_to_dict(cn):
             "full_name": cn.created_by_user.full_name,
             "email": cn.created_by_user.email,
         } if cn.created_by_user else None,
+        "document_info": document_info,
         "invoice": {
             "id": cn.invoice.id,
             "invoice_number": cn.invoice.invoice_number,
             "total_amount": cn.invoice.total_amount,
         } if cn.invoice else None,
+        "sales_note": {
+            "id": cn.sales_note.id,
+            "sales_note_number": cn.sales_note.sales_note_number,
+            "total_amount": cn.sales_note.total_amount,
+        } if cn.sales_note else None,
         "items": [
             {
                 "id": item.id,
@@ -92,11 +141,12 @@ async def get_credit_notes(
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    establishment_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = CreditNoteService(db)
-    items, total = await service.get_list(company_id, pagination)
+    items, total = await service.get_list(company_id, pagination, establishment_id)
     pages = (total + size - 1) // size
     responses = [CreditNoteResponse.model_validate(credit_note_to_dict(cn)) for cn in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de notas de crédito obtenida")
@@ -121,11 +171,12 @@ async def create_credit_note(
     credit_note_data: CreditNoteCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    establishment_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.create(credit_note_data, company_id, current_user.id)
+        cn = await service.create(credit_note_data, company_id, current_user.id, establishment_id)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

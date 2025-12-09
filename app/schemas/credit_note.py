@@ -6,6 +6,23 @@ from app.models.invoice import InvoiceStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 
+class DocumentInfo(BaseModel):
+    """Información del documento origen (factura o nota de venta)"""
+    id: int = Field(..., description="ID del documento")
+    type: str = Field(..., description="Tipo de documento: 'invoice' o 'sales_note'")
+    
+    @validator('type')
+    def validate_document_type(cls, v):
+        value = (v or '').strip().lower()
+        # Aceptar tanto "sales_note" como "note_sales" del frontend
+        if value == "note_sales":
+            value = "sales_note"
+        allowed = {'invoice', 'sales_note'}
+        if value not in allowed:
+            raise ValueError("document.type debe ser 'invoice' o 'sales_note'")
+        return value
+
+
 class CreditNoteItemBase(BaseModel):
     product_id: Optional[int] = None
     service_id: Optional[int] = None
@@ -18,6 +35,8 @@ class CreditNoteItemBase(BaseModel):
     ice_amount: Decimal = Field(0, ge=0)
     irbpnr_amount: Decimal = Field(0, ge=0)
     total_amount: Decimal = Field(0, ge=0)
+    paga_iva: Optional[bool] = Field(None, description="Si el item paga IVA")
+    iva_percentage: Optional[Decimal] = Field(None, description="Porcentaje de IVA")
 
 
 class CreditNoteItemCreate(CreditNoteItemBase):
@@ -36,25 +55,27 @@ class CreditNoteItemResponse(CreditNoteItemBase, IDMixin, TimestampMixin, BaseSc
 
 
 class CreditNoteBase(BaseModel):
-    invoice_id: int = Field(..., description="ID de la factura origen")
+    document: DocumentInfo = Field(..., description="Documento origen (factura o nota de venta)")
     client_id: int = Field(...)
-    establishment_id: int = Field(...)
-    invoice_number: str = Field(..., min_length=1, max_length=20)
+    invoice_number: str = Field(..., min_length=1, max_length=20, description="Número del documento origen")
+    tipo_nc: str = Field(..., description="Tipo de nota de crédito: 'valorada', etc.")
     type_emission_invoice: str = Field(..., description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: date = Field(...)
     due_date: date = Field(...)
     payment_date: Optional[date] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
-    status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
+    status: Optional[InvoiceStatus] = InvoiceStatus.AUTHORIZED  # Por defecto autorizada
     no_authorization: Optional[str] = Field(None, max_length=60)
     reason: Optional[str] = Field(None, description="Motivo de la nota de crédito")
+    payment_method: Optional[str] = Field(None, description="Método de pago")
 
     subtotal_15: Decimal = Field(0, ge=0)
     subtotal_5: Decimal = Field(0, ge=0)
     subtotal_0: Decimal = Field(0, ge=0)
     subtotal_objeto: Decimal = Field(0, ge=0)
     subtotal_exento: Decimal = Field(0, ge=0)
+    subtotal_sin_impuestos: Decimal = Field(0, ge=0)
 
     iva_amount_15: Decimal = Field(0, ge=0)
     iva_amount_5: Decimal = Field(0, ge=0)
@@ -126,15 +147,61 @@ class CreditNoteStatusUpdate(BaseModel):
     notes: Optional[str] = None
 
 
-class CreditNoteResponse(CreditNoteBase, IDMixin, TimestampMixin, BaseSchema):
+class CreditNoteResponse(IDMixin, TimestampMixin, BaseSchema):
+    """Response sin document (solo para crear), pero con document_info"""
     company_id: int
     created_by_user_id: int
+    credit_note_number: str
+    invoice_id: Optional[int] = None
+    sales_note_id: Optional[int] = None
+    document_type: str
+    document_number: str
+    invoice_number: str  # Compatibilidad
+    tipo_nc: str
+    type_emission_invoice: str
+    client_id: int
+    client_name: Optional[str] = None
+    establishment_id: int
     status: InvoiceStatus
     access_code: Optional[str] = None
+    no_authorization: Optional[str] = None
+    reason: Optional[str] = None
+    issue_date: date
+    due_date: date
+    payment_date: Optional[date] = None
+    notes: Optional[str] = None
+    terms_conditions: Optional[str] = None
+    payment_method: Optional[str] = None
+    
+    subtotal_15: Decimal
+    subtotal_5: Decimal
+    subtotal_0: Decimal
+    subtotal_objeto: Decimal
+    subtotal_exento: Decimal
+    subtotal_sin_impuestos: Decimal
+    
+    iva_amount_15: Decimal
+    iva_amount_5: Decimal
+    iva_total: Optional[Decimal] = Field(None, description="Total de IVA (15% + 5%)")
+    iva_percentage: Optional[Decimal] = Field(None, description="Porcentaje de IVA aplicado")
+    ice_amount: str
+    irbpnr_amount: Decimal
+    
+    discount_amount: Decimal
+    total_amount: Decimal
+    
+    # Campos adicionales para el listado
+    document_info: Optional[dict] = None  # Información del documento origen
+    liquidado: Optional[Decimal] = Field(None, description="Valor total liquidado")
+    por_liquidar: Optional[Decimal] = Field(None, description="Saldo por liquidar")
+    authorization_date: Optional[date] = Field(None, description="Fecha de autorización")
+    
     items: List[CreditNoteItemResponse] = []
-    client_name: Optional[str] = None
-
-    class Config:
-        from_attributes = True
+    
+    # Información adicional
+    client: Optional[dict] = None
+    created_by_user: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
 
 

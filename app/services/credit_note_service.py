@@ -8,6 +8,7 @@ import secrets
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.credit_note import CreditNote, CreditNoteItem
 from app.models.invoice import Invoice, InvoiceStatus
+from app.models.sales_note import SalesNote
 from app.models.client import Client
 from app.models.product import Product
 from app.models.service import Service
@@ -20,6 +21,40 @@ class CreditNoteService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    async def _get_next_credit_note_number(self, company_id: int, establishment_id: int) -> str:
+        """Obtener el siguiente número secuencial formateado por serie.
+        Formato: EEE-PPP-SSSSSSSSS
+        - EEE: establecimiento con 3 dígitos (zfill)
+        - PPP: punto de emisión (por ahora fijo '001')
+        - SSSSSSSSS: secuencial de 9 dígitos
+        El secuencial se incrementa en base a la última nota de crédito de la empresa y del establecimiento.
+        """
+        result = await self.db.execute(
+            select(CreditNote)
+            .where(
+                CreditNote.company_id == company_id,
+                CreditNote.establishment_id == establishment_id
+            )
+            .order_by(CreditNote.created_at.desc())
+            .limit(1)
+        )
+        last_credit_note = result.scalar_one_or_none()
+        estab_code = str(establishment_id).zfill(3)
+        pto_emision = "001"
+        if not last_credit_note or not getattr(last_credit_note, "credit_note_number", None):
+            next_seq = "000000001"
+            return f"{estab_code}-{pto_emision}-{next_seq}"
+        try:
+            last_num_str = str(last_credit_note.credit_note_number)
+            # Tomar los últimos 9 dígitos del credit_note_number (ignorando separadores)
+            digits = "".join(ch for ch in last_num_str if ch.isdigit())
+            last_seq = int(digits[-9:]) if digits else 0
+            next_seq = str(last_seq + 1).zfill(9)
+            return f"{estab_code}-{pto_emision}-{next_seq}"
+        except Exception:
+            # Si no se puede parsear, reiniciar secuencia
+            return f"{estab_code}-{pto_emision}-000000001"
+
     async def get_by_id(self, credit_note_id: int, company_id: int) -> Optional[CreditNote]:
         result = await self.db.execute(
             select(CreditNote)
@@ -28,42 +63,74 @@ class CreditNoteService:
                 selectinload(CreditNote.created_by_user),
                 selectinload(CreditNote.items).selectinload(CreditNoteItem.product),
                 selectinload(CreditNote.items).selectinload(CreditNoteItem.service),
-                selectinload(CreditNote.invoice)
+                selectinload(CreditNote.invoice),
+                selectinload(CreditNote.sales_note)
             )
             .where(CreditNote.id == credit_note_id, CreditNote.company_id == company_id)
         )
         return result.scalar_one_or_none()
 
-    async def get_list(self, company_id: int, pagination: PaginationParams) -> tuple[List[CreditNote], int]:
+    async def get_list(self, company_id: int, pagination: PaginationParams, establishment_id: Optional[int] = None) -> tuple[List[CreditNote], int]:
         query = select(CreditNote).options(
             selectinload(CreditNote.client),
             selectinload(CreditNote.created_by_user),
             selectinload(CreditNote.items).selectinload(CreditNoteItem.product),
             selectinload(CreditNote.items).selectinload(CreditNoteItem.service),
-            selectinload(CreditNote.invoice)
+            selectinload(CreditNote.invoice),
+            selectinload(CreditNote.sales_note)
         ).where(CreditNote.company_id == company_id)
+
+        if establishment_id:
+            query = query.where(CreditNote.establishment_id == establishment_id)
 
         if pagination.search:
             search_term = f"%{pagination.search}%"
-            query = query.where((CreditNote.invoice_number.ilike(search_term)) | (CreditNote.notes.ilike(search_term)))
+            query = query.where(
+                (CreditNote.credit_note_number.ilike(search_term)) | 
+                (CreditNote.document_number.ilike(search_term)) | 
+                (CreditNote.notes.ilike(search_term))
+            )
 
         count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
         total = total_result.scalar_one()
 
+        query = query.order_by(CreditNote.created_at.desc())
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
         result = await self.db.execute(query)
         items = result.scalars().all()
         return items, total
 
-    async def create(self, data: CreditNoteCreate, company_id: int, user_id: int) -> CreditNote:
-        # Validar factura origen
-        invoice_result = await self.db.execute(
-            select(Invoice).where(Invoice.id == data.invoice_id, Invoice.company_id == company_id)
+    async def create(self, data: CreditNoteCreate, company_id: int, user_id: int, establishment_id: int) -> CreditNote:
+        # Validar establecimiento
+        est_result = await self.db.execute(
+            select(Establishment).where(Establishment.id == establishment_id, Establishment.company_id == company_id)
         )
-        invoice = invoice_result.scalar_one_or_none()
-        if not invoice:
-            raise NotFoundException("Factura origen no encontrada")
+        establishment = est_result.scalar_one_or_none()
+        if not establishment:
+            raise NotFoundException("Establecimiento no encontrado para esta empresa")
+
+        # Validar documento origen según el tipo
+        document_type = data.document.type
+        document_id = data.document.id
+        
+        invoice = None
+        sales_note = None
+        
+        if document_type == "invoice":
+            invoice_result = await self.db.execute(
+                select(Invoice).where(Invoice.id == document_id, Invoice.company_id == company_id)
+            )
+            invoice = invoice_result.scalar_one_or_none()
+            if not invoice:
+                raise NotFoundException("Factura origen no encontrada")
+        elif document_type == "sales_note":
+            sales_note_result = await self.db.execute(
+                select(SalesNote).where(SalesNote.id == document_id, SalesNote.company_id == company_id)
+            )
+            sales_note = sales_note_result.scalar_one_or_none()
+            if not sales_note:
+                raise NotFoundException("Nota de venta origen no encontrada")
 
         # Validar cliente
         client_result = await self.db.execute(
@@ -73,18 +140,22 @@ class CreditNoteService:
         if not client:
             raise NotFoundException("Cliente no encontrado")
 
-        # Validar establecimiento
-        est_result = await self.db.execute(
-            select(Establishment).where(Establishment.id == data.establishment_id, Establishment.company_id == company_id)
-        )
-        establishment = est_result.scalar_one_or_none()
-        if not establishment:
-            raise NotFoundException("Establecimiento no encontrado para esta empresa")
+        # Autogenerar número de nota de crédito
+        credit_note_number = await self._get_next_credit_note_number(company_id, establishment_id)
 
-        payload = data.model_dump(exclude={'items'})
+        # Preparar payload
+        payload = data.model_dump(exclude={'items', 'document', 'establishment_id'})
         payload['company_id'] = company_id
         payload['created_by_user_id'] = user_id
+        payload['establishment_id'] = establishment_id
+        payload['credit_note_number'] = credit_note_number
+        payload['document_type'] = document_type
+        payload['document_number'] = data.invoice_number  # Número del documento origen
+        payload['invoice_id'] = invoice.id if invoice else None
+        payload['sales_note_id'] = sales_note.id if sales_note else None
+        payload['status'] = InvoiceStatus.AUTHORIZED  # Crear directamente autorizada
         payload['access_code'] = ''.join(secrets.choice('0123456789') for _ in range(49))
+        
         if 'ice_amount' in payload and payload['ice_amount'] is not None:
             payload['ice_amount'] = str(payload['ice_amount'])
         # Normalizar type_emission_invoice
@@ -95,23 +166,8 @@ class CreditNoteService:
         self.db.add(credit_note)
         await self.db.flush()
 
+        # Crear items (ya no se validan productos/servicios obligatoriamente)
         for item in data.items:
-            if item.product_id:
-                product_result = await self.db.execute(
-                    select(Product).where(Product.id == item.product_id, Product.company_id == company_id)
-                )
-                product = product_result.scalar_one_or_none()
-                if not product:
-                    raise NotFoundException(f"Producto con ID {item.product_id} no encontrado")
-
-            if item.service_id:
-                service_result = await self.db.execute(
-                    select(Service).where(Service.id == item.service_id, Service.company_id == company_id)
-                )
-                service = service_result.scalar_one_or_none()
-                if not service:
-                    raise NotFoundException(f"Servicio con ID {item.service_id} no encontrado")
-
             cn_item = CreditNoteItem(
                 credit_note_id=credit_note.id,
                 product_id=item.product_id,
