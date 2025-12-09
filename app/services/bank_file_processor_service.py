@@ -532,112 +532,123 @@ class BankFileProcessorService:
     @staticmethod
     async def _procesar_internacional(archivo_path: str, banco: str, cuota: float) -> Tuple[bytes, str]:
         """Procesa archivo de Internacional."""
-        df = pd.read_csv(archivo_path, sep='\t', header=None, encoding="cp1252", skiprows=1, dtype=str)
+        # Leer línea por línea preservando campos vacíos
+        lineas_originales = []
+        with open(archivo_path, 'r', encoding='cp1252') as f:
+            lineas = f.readlines()
+            for i, linea in enumerate(lineas):
+                if i == 0:  # Saltar header
+                    continue
+                linea = linea.rstrip('\n\r')
+                if linea.startswith("CO"):
+                    campos = linea.split('\t')
+                    lineas_originales.append(campos)
+        
+        if not lineas_originales:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No se encontraron líneas válidas en el archivo"
+            )
+        
+        # Determinar número máximo de columnas
+        n_cols = max(len(campos) for campos in lineas_originales)
+        
+        # Normalizar todas las líneas al mismo número de columnas
+        lineas_normalizadas = []
+        for campos in lineas_originales:
+            while len(campos) < n_cols:
+                campos.append("")
+            lineas_normalizadas.append(campos)
+        
+        # Crear DataFrame para procesamiento
+        df = pd.DataFrame(lineas_normalizadas, dtype=str)
         df_validado = df[df[0] == "CO"].copy()
         
-        n_cols = df_validado.shape[1]
         df_validado["clave"] = df_validado[6].astype(str) + "_" + df_validado[12].astype(str)
         conteo_claves = df_validado["clave"].value_counts()
-        
-        def _fit_cols(s):
-            return s.reindex(range(n_cols))
         
         idx_na = [20, 21, 22, 23, 25, 26]
         nuevas_filas = []
         
-        for _, row in df_validado.iterrows():
+        for df_idx, row in df_validado.iterrows():
             clave = row["clave"]
             try:
-                monto_total = int(row[6]) / 100
+                monto_total = int(str(row[6]).strip()) / 100 if str(row[6]).strip() else 0
             except:
                 continue
+            
+            # Obtener la línea original correspondiente (df_idx es el índice en el DataFrame original)
+            campos_originales = lineas_normalizadas[df_idx].copy()
             
             if banco == "Internacional-Todo" or conteo_claves[clave] > 1:
                 cantidad_cuotas = int(monto_total // cuota)
                 restante = round(monto_total - (cantidad_cuotas * cuota), 2)
                 
                 for _ in range(cantidad_cuotas):
-                    nueva = row.copy()
+                    nueva = campos_originales.copy()
                     nueva[1] = "800638421"  # Valor fijo después de CO
-                    nueva[6] = int(round(cuota * 100))
+                    nueva[6] = str(int(round(cuota * 100)))
                     # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
-                    if 13 < n_cols:
-                        nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
-                    if 14 < n_cols:
-                        nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
-                    if 25 < n_cols:
-                        nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
-                    for idx in idx_na:
-                        if idx < n_cols:
-                            nueva[idx] = "NA"
-                    nuevas_filas.append(_fit_cols(nueva))
+                    if 13 < len(nueva):
+                        nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
+                    if 14 < len(nueva):
+                        nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
+                    if 25 < len(nueva):
+                        nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                    for idx_na_val in idx_na:
+                        if idx_na_val < len(nueva):
+                            nueva[idx_na_val] = "NA"
+                    nuevas_filas.append(nueva)
                 
                 if restante > 0:
                     if debe_sumarse_al_anterior(restante) and cantidad_cuotas > 0:
                         ult = nuevas_filas[-1]
-                        ult[6] = int(ult[6]) + int(round(restante * 100))
+                        ult[6] = str(int(ult[6]) + int(round(restante * 100)))
                     else:
-                        nueva = row.copy()
+                        nueva = campos_originales.copy()
                         nueva[1] = "800638421"  # Valor fijo después de CO
-                        nueva[6] = int(round(restante * 100))
+                        nueva[6] = str(int(round(restante * 100)))
                         # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
-                        if 13 < n_cols:
-                            nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
-                        if 14 < n_cols:
-                            nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
-                        if 25 < n_cols:
-                            nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
-                        for idx in idx_na:
-                            if idx < n_cols:
-                                nueva[idx] = "NA"
-                        nuevas_filas.append(_fit_cols(nueva))
+                        if 13 < len(nueva):
+                            nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
+                        if 14 < len(nueva):
+                            nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
+                        if 25 < len(nueva):
+                            nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                        for idx_na_val in idx_na:
+                            if idx_na_val < len(nueva):
+                                nueva[idx_na_val] = "NA"
+                        nuevas_filas.append(nueva)
             else:
-                nueva = row.copy()
+                nueva = campos_originales.copy()
                 nueva[1] = "800638421"  # Valor fijo después de CO
                 # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
-                if 13 < n_cols:
-                    nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
-                if 14 < n_cols:
-                    nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
-                if 25 < n_cols:
-                    nueva[25] = normalizar_nombre_cliente(str(nueva[25]) if pd.notna(nueva[25]) else "")
-                for idx in idx_na:
-                    if idx < n_cols:
-                        nueva[idx] = "NA"
-                nuevas_filas.append(_fit_cols(nueva))
+                if 13 < len(nueva):
+                    nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
+                if 14 < len(nueva):
+                    nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
+                if 25 < len(nueva):
+                    nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                for idx_na_val in idx_na:
+                    if idx_na_val < len(nueva):
+                        nueva[idx_na_val] = "NA"
+                nuevas_filas.append(nueva)
         
-        df_final = pd.DataFrame(nuevas_filas, columns=range(n_cols))
-        
-        # Asegurar que la columna 1 siempre tenga "800638421" en todas las filas
-        if 1 in df_final.columns:
-            df_final[1] = "800638421"
-        
-        # Asegurar normalización de nombres, direcciones y ciudades en todas las filas
-        if 13 in df_final.columns:
-            df_final[13] = df_final[13].astype(str).apply(
-                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
-            )
-        if 14 in df_final.columns:
-            df_final[14] = df_final[14].astype(str).apply(
-                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
-            )
-        if 25 in df_final.columns:
-            df_final[25] = df_final[25].astype(str).apply(
-                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
-            )
+        # Asegurar que todas las filas tengan el mismo número de columnas
+        for fila in nuevas_filas:
+            while len(fila) < n_cols:
+                fila.append("")
         
         # Crear archivo temporal de salida con 6 espacios como separador
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
-            for _, row in df_final.iterrows():
-                # Construir la línea manualmente con 6 espacios como separador
-                valores = []
-                for col_idx in range(n_cols):
-                    if col_idx in row.index:
-                        val = str(row[col_idx]) if pd.notna(row[col_idx]) else ""
-                    else:
-                        val = ""
-                    valores.append(val)
-                linea = "      ".join(valores)
+            for fila in nuevas_filas:
+                # Asegurar que la fila tenga exactamente n_cols elementos
+                fila_completa = fila[:n_cols] if len(fila) >= n_cols else fila + [""] * (n_cols - len(fila))
+                # Asegurar que columna 1 siempre sea "800638421"
+                if len(fila_completa) > 1:
+                    fila_completa[1] = "800638421"
+                # Unir con 6 espacios
+                linea = "      ".join(fila_completa)
                 tmp_output.write(linea + "\n")
             tmp_output_path = tmp_output.name
         
