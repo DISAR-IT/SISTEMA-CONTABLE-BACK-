@@ -16,6 +16,7 @@ from app.models.category import Category
 from app.models.sales_note import SalesNote
 from app.models.treasury import BankAccount
 from app.models.company import Company
+from app.services.bank_file_processor_service import normalizar_nombre_cliente
 
 
 class CollectionService:
@@ -1290,13 +1291,58 @@ class CollectionService:
                     else:
                         items = invoice.items
                     
+                    # Obtener información adicional para el formato
+                    company_account = ""  # CUENTA EMPRESA - podría obtenerse del banco o empresa
+                    sequence = "1"  # SECUENCIA - valor por defecto
+                    client_code = str(client.id) if client.id else ""  # CODIGO CLIENTE
+                    
+                    # Obtener información de dirección y teléfono del cliente
+                    client_address = ""
+                    if client.addresses and isinstance(client.addresses, list) and len(client.addresses) > 0:
+                        primary_idx = client.primary_address_index if client.primary_address_index is not None else 0
+                        if 0 <= primary_idx < len(client.addresses):
+                            client_address = client.addresses[primary_idx]
+                    elif client.address:
+                        client_address = client.address
+                    
+                    client_phone = ""
+                    if client.phones and isinstance(client.phones, list) and len(client.phones) > 0:
+                        primary_idx = client.primary_phone_index if client.primary_phone_index is not None else 0
+                        if 0 <= primary_idx < len(client.phones):
+                            client_phone = client.phones[primary_idx]
+                    elif client.phone:
+                        client_phone = client.phone
+                    
+                    client_canton = client.canton or ""
+                    matris_empresa = client_canton or ""  # MATRIS EMPRESA - usar canton del cliente
+                    
+                    # Calcular información de cuotas para "FAC / NV + NUMERO FAC"
+                    total_cuotas = len(receivables) if receivables else 1
+                    cuota_actual = 1  # Por defecto 1, se puede calcular si hay receivables
+                    if receivables and len(receivables) > 0:
+                        # Ordenar receivables por fecha de vencimiento
+                        sorted_receivables = sorted(receivables, key=lambda r: r.date_due if r.date_due else date.today())
+                        # Encontrar la posición de la primera cuota con balance
+                        for idx, rec in enumerate(sorted_receivables, 1):
+                            if rec.balance and rec.balance > 0:
+                                cuota_actual = idx
+                                break
+                    
                     line = self._generate_pichincha_collection_line(
                         invoice=invoice,
                         client=client,
                         account_number=account_number,
                         account_type=account_type,
                         receivables=receivables,
-                        items=items
+                        items=items,
+                        company_account=company_account,
+                        sequence=sequence,
+                        client_code=client_code,
+                        client_address=client_address,
+                        client_phone=client_phone,
+                        matris_empresa=matris_empresa,
+                        total_cuotas=total_cuotas,
+                        cuota_actual=cuota_actual
                     )
                     if line:
                         collection_lines.append(line)
@@ -1310,9 +1356,17 @@ class CollectionService:
         account_number: str,
         account_type: str,
         receivables: List[AccountReceivable],
-        items: List[InvoiceItem]
+        items: List[InvoiceItem],
+        company_account: str = "",
+        sequence: str = "1",
+        client_code: str = "",
+        client_address: str = "",
+        client_phone: str = "",
+        matris_empresa: str = "",
+        total_cuotas: int = 1,
+        cuota_actual: int = 1
     ) -> Optional[str]:
-        """Genera una línea de cobro para Banco Pichincha según formato CM SHORT (174 caracteres)"""
+        """Genera una línea de cobro para Banco Pichincha según formato tabulado"""
         
         # Calcular el valor total
         # Si hay cuotas, usar el balance de las cuotas, sino usar el total de la factura
@@ -1327,85 +1381,148 @@ class CollectionService:
         if total_amount <= 0:
             return None
         
-        # Calcular base imponible (suma de subtotales de todos los items)
-        base_imponible = Decimal("0")
-        for item in items:
-            base_imponible += item.subtotal or Decimal("0")
-        
-        # Si no hay base imponible, usar el valor total
-        if base_imponible <= 0:
-            base_imponible = total_amount
-        
-        # 1-2: Código Orientación (Siempre "CO" para Cobro)
-        codigo_orientacion = "CO"
-        
-        # 3-22: Contrapartida (20 caracteres) - Usar invoice_number
-        contrapartida = (invoice.invoice_number[:20] if invoice.invoice_number else "").ljust(20)
-        
-        # 23-25: Moneda (Siempre "USD")
-        moneda = "USD"
-        
-        # 26-38: Valor (13 caracteres: 11 enteros + 2 decimales sin separador)
-        valor = self._format_amount_11_2(total_amount)
-        
-        # 39-41: Forma de Cobro (Siempre "CTA" para Débito Cuenta)
-        forma_cobro = "CTA"
-        
-        # 42-44: Tipo de Cuenta ("CTE", "AHO", o "VIR")
-        tipo_cuenta = account_type
-        
-        # 45-64: Número de Cuenta (20 caracteres)
-        numero_cuenta = (account_number[:20] if account_number else "").ljust(20)
-        
-        # 65-104: Referencia (40 caracteres) - Opcional, usar invoice_number
-        referencia = (invoice.invoice_number[:40] if invoice.invoice_number else "").ljust(40)
-        
-        # 105-105: Tipo ID Cliente (1 carácter: C, R, P, N)
-        tipo_id = "R"  # Por defecto RUC
-        if client.client_type and client.client_type.value == "persona_natural":
-            # Para persona natural, verificar si es cédula o pasaporte
-            identification = client.identification or ""
-            if len(identification) == 10:
-                tipo_id = "C"
-            elif len(identification) > 10:
-                tipo_id = "P"
-            else:
-                tipo_id = "N"
-        elif not client.identification:
-            tipo_id = "N"
-        
-        # 106-119: Número ID Cliente (14 caracteres)
-        numero_id = (client.identification[:14] if client.identification else "").ljust(14)
-        
-        # 120-160: Nombre del Cliente (41 caracteres)
+        # Obtener nombre del cliente
         nombre_cliente = ""
         if client.business_name:
-            nombre_cliente = client.business_name[:41]
+            nombre_cliente = client.business_name
         else:
-            nombre_cliente = client.full_name[:41]
-        nombre_cliente = nombre_cliente.ljust(41)
+            nombre_cliente = client.full_name or ""
         
-        # 161-173: Base Imponible (13 caracteres: 11 enteros + 2 decimales sin separador)
-        # Campo obligatorio para cobros con débito a cuenta
-        base_imponible_str = self._format_amount_11_2(base_imponible)
+        # Normalizar nombre del cliente (mayúsculas, sin tildes, sin caracteres especiales excepto ñ)
+        nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
         
-        # Construir la línea completa (174 caracteres)
-        line = (
-            codigo_orientacion +
-            contrapartida +
-            moneda +
-            valor +
-            forma_cobro +
-            tipo_cuenta +
-            numero_cuenta +
-            referencia +
-            tipo_id +
-            numero_id +
-            nombre_cliente +
-            base_imponible_str
-        )
+        # Obtener identificación del cliente
+        cedula_ruc_pas = client.identification or ""
         
-        return line
+        # Determinar C/P/R (C=Cédula, R=RUC, P=Pasaporte)
+        cpr = "R"  # Por defecto RUC
+        if client.client_type and client.client_type.value == "persona_natural":
+            if len(cedula_ruc_pas) == 10:
+                cpr = "C"
+            elif len(cedula_ruc_pas) > 10:
+                cpr = "P"
+            else:
+                cpr = "N"
+        elif not cedula_ruc_pas:
+            cpr = "N"
+        
+        # Obtener número de factura
+        invoice_number = invoice.invoice_number or ""
+        
+        # Formatear valor como entero (sin decimales para el formato tabulado)
+        valor_str = str(int(total_amount))
+        
+        # Construir "FAC / NV + NUMERO FAC" (ejemplo: "FAC 001-003-000000952 4/15")
+        fac_nv_numero = f"FAC {invoice_number} {cuota_actual}/{total_cuotas}" if invoice_number else ""
+        
+        # Construir la línea según el formato tabulado
+        # Formato: CO	(vacío)	CUENTA EMPRESA	(vacío)	SECUENCIA	(vacío)	CODIGO CLIENTE	(vacío)	CEDULA/RUC/PAS	(vacío)	MONEDA	VALOR	CUENTA	(vacío)	CODIGO BANCO	(vacío)	AHO/CTE	(vacío)	CUENTA CLIENTE	(vacío)	C/P/R	(vacío)	CEDULA	NOMBRE Y APELLIDOS	DIRECCION	CANTON	TELEFONO	MATRIS EMPRESA	(vacío)	NUM FC / NV	FAC / NV + NUMERO FAC	NUM FC / NV	(varios vacíos)
+        
+        campos = []
+        
+        # 0: CO
+        campos.append("CO")
+        
+        # 1: (vacío)
+        campos.append("")
+        
+        # 2: CUENTA EMPRESA
+        campos.append(company_account)
+        
+        # 3: (vacío)
+        campos.append("")
+        
+        # 4: SECUENCIA
+        campos.append(sequence)
+        
+        # 5: (vacío)
+        campos.append("")
+        
+        # 6: CODIGO CLIENTE
+        campos.append(client_code)
+        
+        # 7: (vacío)
+        campos.append("")
+        
+        # 8: CEDULA / RUC /PAS
+        campos.append(cedula_ruc_pas)
+        
+        # 9: (vacío)
+        campos.append("")
+        
+        # 10: MONEDA
+        campos.append("USD")
+        
+        # 11: VALOR
+        campos.append(valor_str)
+        
+        # 12: CUENTA
+        campos.append("CTA")
+        
+        # 13: (vacío)
+        campos.append("")
+        
+        # 14: CODIGO BANCO (vacío por ahora, podría obtenerse del banco)
+        campos.append("")
+        
+        # 15: (vacío)
+        campos.append("")
+        
+        # 16: AHO/CTE
+        campos.append(account_type)
+        
+        # 17: (vacío)
+        campos.append("")
+        
+        # 18: CUENTA CLIENTE
+        campos.append(account_number)
+        
+        # 19: (vacío)
+        campos.append("")
+        
+        # 20: C/P/R
+        campos.append(cpr)
+        
+        # 21: (vacío)
+        campos.append("")
+        
+        # 22: CEDULA
+        campos.append(cedula_ruc_pas)
+        
+        # 23: NOMBRE Y APELLIDOS
+        campos.append(nombre_cliente)
+        
+        # 24: DIRECCION
+        campos.append(client_address)
+        
+        # 25: CANTON
+        campos.append(client.canton or "")
+        
+        # 26: TELEFONO
+        campos.append(client_phone)
+        
+        # 27: MATRIS EMPRESA
+        campos.append(matris_empresa)
+        
+        # 28: (vacío)
+        campos.append("")
+        
+        # 29: NUM FC / NV
+        campos.append(invoice_number)
+        
+        # 30: FAC / NV + NUMERO FAC
+        campos.append(fac_nv_numero)
+        
+        # 31: NUM FC / NV
+        campos.append(invoice_number)
+        
+        # Campos vacíos adicionales al final
+        num_campos_adicionales = max(0, 40 - len(campos))
+        for _ in range(num_campos_adicionales):
+            campos.append("")
+        
+        # Unir con tabs
+        return "\t".join(campos)
 
     def _format_amount_13_2(self, amount: Decimal) -> str:
         """Formatea el monto como 13 enteros + 2 decimales sin separadores"""

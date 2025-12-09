@@ -235,10 +235,10 @@ class BankFileProcessorService:
         Formatea una fila según el nuevo formato de Pichincha.
         
         Formato esperado (basado en el ejemplo del usuario):
-        CO	[CUENTA EMPRESA]	[SECUENCIA]	[CEDULA/RUC/PAS]	[MONEDA]	[VALOR]	[CUENTA]	[CODIGO BANCO]	[AHO/CTE]	[CUENTA CLIENTE]	[C/P/R]	[CEDULA]	[NOMBRE Y APELLIDOS]	[DIRECCION]	[CANTON]	[TELEFONO]	[MATRIS EMPRESA]	[NUM FC / NV]	[FAC / NV + NUMERO FAC]	[NUM FC / NV]	[campos vacíos adicionales]
+        CO	(vacío)	CUENTA EMPRESA	(vacío)	SECUENCIA	(vacío)	CODIGO CLIENTE	(vacío)	CEDULA/RUC/PAS	(vacío)	MONEDA	VALOR	CUENTA	(vacío)	CODIGO BANCO	(vacío)	AHO/CTE	(vacío)	CUENTA CLIENTE	(vacío)	C/P/R	(vacío)	CEDULA	NOMBRE Y APELLIDOS	DIRECCION	CANTON	TELEFONO	MATRIS EMPRESA	(vacío)	NUM FC / NV	FAC / NV + NUMERO FAC	NUM FC / NV	(varios vacíos)
         
         Ejemplo:
-        CO	2100215153	1	2085	2100508767	USD	14000	CTA	10	AHO	2207397204	C	2100508767	ALVARADO CERDA JANETH EDIT	UE SELVA ALEGRE-VIA SARDINAS...	FRANCISCO DE ORELLANA	0994295506	QUITO	001-003-000000925	FAC 001-003-000000925 5/18	001-003-000000925												
+        CO			2100215153		2		6834			0802733956		USD	8100	CTA		10		AHO		2204352893		C		0802733956	A—APA PIANCHICHE ANA GABRIELA	UE BATALLA TARQUI- GUAYACANA-MALIMPIA-QUININDE/ COMUNIDAD GUAYACANA	QUININDE	0994506264	QUITO			001-003-000000952	FAC 001-003-000000952 4/15	001-003-000000952												
         """
         def safe_get(idx: int, default: str = "") -> str:
             """Obtiene un valor del DataFrame de forma segura."""
@@ -247,82 +247,111 @@ class BankFileProcessorService:
                 return val.strip() if val else default
             return default
         
-        # Construir la fila según el nuevo formato
-        # El archivo de entrada tiene columnas indexadas desde 0
-        # Mapeamos según el ejemplo proporcionado
+        # Construir la fila según el nuevo formato exacto
+        # Respetando los campos vacíos entre valores según el ejemplo
         
         campos = []
         
         # 0: CO (siempre "CO")
         campos.append("CO")
         
-        # 1: CUENTA EMPRESA (ejemplo: 2100215153)
+        # 1: (vacío) - campo vacío después de CO
+        campos.append("")
+        
+        # 2: CUENTA EMPRESA (ejemplo: 2100215153) - columna 1 del archivo original
         campos.append(safe_get(1))
         
-        # 2: SECUENCIA (ejemplo: 1)
+        # 3: (vacío) - campo vacío después de CUENTA EMPRESA
+        campos.append("")
+        
+        # 4: SECUENCIA (ejemplo: 2) - columna 2 del archivo original
         campos.append(safe_get(2))
         
-        # 3: CEDULA / RUC /PAS (ejemplo: 2085)
+        # 5: (vacío) - campo vacío después de SECUENCIA
+        campos.append("")
+        
+        # 6: CODIGO CLIENTE (ejemplo: 6834) - columna 3 del archivo original
         campos.append(safe_get(3))
         
-        # 4: MONEDA o CEDULA EMPRESA (ejemplo: 2100508767)
+        # 7: (vacío) - campo vacío después de CODIGO CLIENTE
+        campos.append("")
+        
+        # 8: CEDULA / RUC /PAS (ejemplo: 0802733956) - columna 4 del archivo original
         campos.append(safe_get(4))
         
-        # 5: MONEDA (ejemplo: USD)
+        # 9: (vacío) - campo vacío después de CEDULA/RUC/PAS
+        campos.append("")
+        
+        # 10: MONEDA (ejemplo: USD) - columna 5 del archivo original
         campos.append(safe_get(5))
         
-        # 6: VALOR (ejemplo: 14000) - este es el campo que se modifica durante el procesamiento
+        # 11: VALOR (ejemplo: 8100) - columna 6 del archivo original (este se modifica durante el procesamiento)
         campos.append(safe_get(6))
         
-        # 7: CUENTA (ejemplo: CTA)
+        # 12: CUENTA (ejemplo: CTA) - columna 7 del archivo original
         campos.append(safe_get(7))
         
-        # 8: CODIGO BANCO (ejemplo: 10)
+        # 13: (vacío) - campo vacío después de CUENTA
+        campos.append("")
+        
+        # 14: CODIGO BANCO (ejemplo: 10) - columna 8 del archivo original
         campos.append(safe_get(8))
         
-        # 9: AHO/CTE (ejemplo: AHO)
+        # 15: (vacío) - campo vacío después de CODIGO BANCO
+        campos.append("")
+        
+        # 16: AHO/CTE (ejemplo: AHO) - columna 9 del archivo original
         campos.append(safe_get(9))
         
-        # 10: CUENTA CLIENTE (ejemplo: 2207397204)
+        # 17: (vacío) - campo vacío después de AHO/CTE
+        campos.append("")
+        
+        # 18: CUENTA CLIENTE (ejemplo: 2204352893) - columna 10 del archivo original
         campos.append(safe_get(10))
         
-        # 11: C/P/R (ejemplo: C)
+        # 19: (vacío) - campo vacío después de CUENTA CLIENTE
+        campos.append("")
+        
+        # 20: C/P/R (ejemplo: C) - columna 11 del archivo original
         campos.append(safe_get(11))
         
-        # 12: CEDULA (ejemplo: 2100508767)
+        # 21: (vacío) - campo vacío después de C/P/R
+        campos.append("")
+        
+        # 22: CEDULA (ejemplo: 0802733956) - columna 12 del archivo original
         campos.append(safe_get(12))
         
-        # 13: NOMBRE Y APELLIDOS (ejemplo: ALVARADO CERDA JANETH EDIT)
+        # 23: NOMBRE Y APELLIDOS (ejemplo: A—APA PIANCHICHE ANA GABRIELA) - columna 13 del archivo original
         campos.append(safe_get(13))
         
-        # 14: DIRECCION (ejemplo: UE SELVA ALEGRE-VIA SARDINAS...)
+        # 24: DIRECCION (ejemplo: UE BATALLA TARQUI- GUAYACANA-MALIMPIA-QUININDE/ COMUNIDAD GUAYACANA) - columna 14 del archivo original
         campos.append(safe_get(14))
         
-        # 15: CANTON (ejemplo: FRANCISCO DE ORELLANA)
+        # 25: CANTON (ejemplo: QUININDE) - columna 15 del archivo original
         campos.append(safe_get(15))
         
-        # 16: TELEFONO (ejemplo: 0994295506)
+        # 26: TELEFONO (ejemplo: 0994506264) - columna 16 del archivo original
         campos.append(safe_get(16))
         
-        # 17: MATRIS EMPRESA (ejemplo: QUITO)
+        # 27: MATRIS EMPRESA (ejemplo: QUITO) - columna 17 del archivo original
         campos.append(safe_get(17))
         
-        # 18: NUM FC / NV (ejemplo: 001-003-000000925)
+        # 28: (vacío) - campo vacío después de MATRIS EMPRESA
+        campos.append("")
+        
+        # 29: NUM FC / NV (ejemplo: 001-003-000000952) - columna 18 del archivo original
         campos.append(safe_get(18))
         
-        # 19: FAC / NV + NUMERO FAC (ejemplo: FAC 001-003-000000925 5/18)
+        # 30: FAC / NV + NUMERO FAC (ejemplo: FAC 001-003-000000952 4/15) - columna 19 del archivo original
         campos.append(safe_get(19))
         
-        # 20: NUM FC / NV (ejemplo: 001-003-000000925)
+        # 31: NUM FC / NV (ejemplo: 001-003-000000952) - columna 20 del archivo original
         campos.append(safe_get(20))
         
-        # Campos vacíos adicionales (mantener posiciones pero vacíos)
-        # Según el ejemplo del usuario, hay varios campos vacíos al final
-        # El formato debe tener al menos 21 campos (0-20), pero puede tener más campos vacíos
-        # Agregar campos vacíos adicionales para mantener el formato completo
-        # Basándonos en el ejemplo, parece haber varios campos vacíos al final
-        # Agregamos campos vacíos hasta completar un total razonable (ej: 25-30 campos)
-        num_campos_adicionales = max(0, 25 - len(campos))
+        # Campos vacíos adicionales al final (mantener posiciones pero vacíos)
+        # Según el ejemplo, hay varios campos vacíos al final
+        # Agregamos campos vacíos adicionales para mantener el formato completo
+        num_campos_adicionales = max(0, 40 - len(campos))
         for _ in range(num_campos_adicionales):
             campos.append("")
         
