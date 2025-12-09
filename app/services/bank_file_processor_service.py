@@ -588,13 +588,13 @@ class BankFileProcessorService:
                     nueva = campos_originales.copy()
                     nueva[1] = "800638421"  # Valor fijo después de CO
                     nueva[6] = str(int(round(cuota * 100)))
-                    # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
+                    # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 17)
                     if 13 < len(nueva):
                         nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
                     if 14 < len(nueva):
                         nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
-                    if 25 < len(nueva):
-                        nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                    if 17 < len(nueva):
+                        nueva[17] = normalizar_nombre_cliente(nueva[17] if nueva[17] else "")
                     for idx_na_val in idx_na:
                         if idx_na_val < len(nueva):
                             nueva[idx_na_val] = "NA"
@@ -608,13 +608,13 @@ class BankFileProcessorService:
                         nueva = campos_originales.copy()
                         nueva[1] = "800638421"  # Valor fijo después de CO
                         nueva[6] = str(int(round(restante * 100)))
-                        # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
+                        # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 17)
                         if 13 < len(nueva):
                             nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
                         if 14 < len(nueva):
                             nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
-                        if 25 < len(nueva):
-                            nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                        if 17 < len(nueva):
+                            nueva[17] = normalizar_nombre_cliente(nueva[17] if nueva[17] else "")
                         for idx_na_val in idx_na:
                             if idx_na_val < len(nueva):
                                 nueva[idx_na_val] = "NA"
@@ -622,13 +622,13 @@ class BankFileProcessorService:
             else:
                 nueva = campos_originales.copy()
                 nueva[1] = "800638421"  # Valor fijo después de CO
-                # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 25)
+                # Normalizar nombre (columna 13), dirección (columna 14) y ciudad (columna 17)
                 if 13 < len(nueva):
                     nueva[13] = normalizar_nombre_cliente(nueva[13] if nueva[13] else "")
                 if 14 < len(nueva):
                     nueva[14] = normalizar_nombre_cliente(nueva[14] if nueva[14] else "")
-                if 25 < len(nueva):
-                    nueva[25] = normalizar_nombre_cliente(nueva[25] if nueva[25] else "")
+                if 17 < len(nueva):
+                    nueva[17] = normalizar_nombre_cliente(nueva[17] if nueva[17] else "")
                 for idx_na_val in idx_na:
                     if idx_na_val < len(nueva):
                         nueva[idx_na_val] = "NA"
