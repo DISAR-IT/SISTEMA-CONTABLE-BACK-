@@ -338,7 +338,7 @@ class CollectionService:
                             account_number=account_number,
                             account_type=account_type,
                             receivables=receivables
-                        )
+                    )
                     if line:
                         collection_lines.append(line)
         
@@ -1675,6 +1675,7 @@ class CollectionService:
         type_gestion = bank.type_gestion or ""
         
         # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
+        # Para Pichincha, también incluir interbancarios que tengan "pichincha" en el nombre
         valid_bank_ids = []
         valid_bank_interbank_ids = []
         interbank_relations_map = {}  # Mapa de bank_interbank_id -> BankInterbank para obtener bce_code
@@ -1682,6 +1683,7 @@ class CollectionService:
         if type_gestion.lower() == "propio":
             valid_bank_ids = [bank_id]
         elif type_gestion.lower() == "interbancario":
+            # Obtener relaciones interbancarias del banco principal
             interbank_relations = await self.db.execute(
                 select(BankInterbank).options(
                     selectinload(BankInterbank.bank)
@@ -1698,6 +1700,23 @@ class CollectionService:
             for relation in relations:
                 valid_bank_interbank_ids.append(relation.id)
                 interbank_relations_map[relation.id] = relation
+            
+            # También buscar interbancarios que tengan "pichincha" en el nombre
+            all_interbank_relations = await self.db.execute(
+                select(BankInterbank).options(
+                    selectinload(BankInterbank.bank)
+                ).where(
+                    and_(
+                        BankInterbank.is_active == True,
+                        BankInterbank.name.ilike("%pichincha%")
+                    )
+                )
+            )
+            pichincha_interbanks = all_interbank_relations.scalars().all()
+            for relation in pichincha_interbanks:
+                if relation.id not in valid_bank_interbank_ids:
+                    valid_bank_interbank_ids.append(relation.id)
+                    interbank_relations_map[relation.id] = relation
         else:
             valid_bank_ids = [bank_id]
         
@@ -1797,9 +1816,16 @@ class CollectionService:
                             if bce_code:
                                 bank_code = str(bce_code).strip()
                     elif account.bank_interbank:
+                        # Si tiene interbancario, usar su código
                         bce_code = getattr(account.bank_interbank, 'bce_code', None)
                         if bce_code:
                             bank_code = str(bce_code).strip()
+                    
+                    # Si no hay código y es interbancario de Pichincha, usar código por defecto
+                    if not bank_code and account.bank_interbank:
+                        bank_name_lower = account.bank_interbank.name.lower() if account.bank_interbank.name else ""
+                        if "pichincha" in bank_name_lower:
+                            bank_code = "10"  # Código por defecto para Pichincha
                     
                     # Mapear tipo de cuenta
                     account_type = "CTE"  # Por defecto Cuenta Corriente
@@ -1825,9 +1851,14 @@ class CollectionService:
                         items = invoice.items
                     
                     # Obtener información adicional para el formato
-                    company_account = ""  # CUENTA EMPRESA - podría obtenerse del banco o empresa
+                    company_account = "2100215153"  # CUENTA EMPRESA
                     sequence = "1"  # SECUENCIA - valor por defecto
-                    client_code = str(client.id) if client.id else ""  # CODIGO CLIENTE
+                    # CODIGO CLIENTE: generar código de 4 dígitos basado en el ID del cliente
+                    # Usar módulo 10000 para asegurar 4 dígitos
+                    if client.id:
+                        client_code = str((client.id % 10000)).zfill(4)
+                    else:
+                        client_code = "0000"
                     
                     # Obtener información de dirección y teléfono del cliente
                     client_address = ""
@@ -1875,7 +1906,8 @@ class CollectionService:
                         client_phone=client_phone,
                         matris_empresa=matris_empresa,
                         total_cuotas=total_cuotas,
-                        cuota_actual=cuota_actual
+                        cuota_actual=cuota_actual,
+                        bank_code=bank_code
                     )
                     if line:
                         collection_lines.append(line)
@@ -1897,7 +1929,8 @@ class CollectionService:
         client_phone: str = "",
         matris_empresa: str = "",
         total_cuotas: int = 1,
-        cuota_actual: int = 1
+        cuota_actual: int = 1,
+        bank_code: str = ""
     ) -> Optional[str]:
         """Genera una línea de cobro para Banco Pichincha según formato tabulado"""
         
@@ -1949,107 +1982,77 @@ class CollectionService:
         fac_nv_numero = f"FAC {invoice_number} {cuota_actual}/{total_cuotas}" if invoice_number else ""
         
         # Construir la línea según el formato tabulado
-        # Formato: CO	(vacío)	CUENTA EMPRESA	(vacío)	SECUENCIA	(vacío)	CODIGO CLIENTE	(vacío)	CEDULA/RUC/PAS	(vacío)	MONEDA	VALOR	CUENTA	(vacío)	CODIGO BANCO	(vacío)	AHO/CTE	(vacío)	CUENTA CLIENTE	(vacío)	C/P/R	(vacío)	CEDULA	NOMBRE Y APELLIDOS	DIRECCION	CANTON	TELEFONO	MATRIS EMPRESA	(vacío)	NUM FC / NV	FAC / NV + NUMERO FAC	NUM FC / NV	(varios vacíos)
+        # Formato: CO	CUENTA EMPRESA	SECUENCIA	CODIGO CLIENTE	CEDULA/RUC/PAS	MONEDA	VALOR	CUENTA	CODIGO BANCO	AHO/CTE	CUENTA CLIENTE	C/P/R	CEDULA	NOMBRE Y APELLIDOS	DIRECCION	CANTON	TELEFONO	MATRIS EMPRESA	(vacío)	NUM FC / NV	FAC / NV + NUMERO FAC	NUM FC / NV	(varios vacíos)
         
         campos = []
         
         # 0: CO
         campos.append("CO")
         
-        # 1: (vacío)
-        campos.append("")
-        
-        # 2: CUENTA EMPRESA
+        # 1: CUENTA EMPRESA
         campos.append("2100215153")
         
-        # 3: (vacío)
-        campos.append("")
-        
-        # 4: SECUENCIA
+        # 2: SECUENCIA
         campos.append(sequence)
         
-        # 5: (vacío)
-        campos.append("")
-        
-        # 6: CODIGO CLIENTE
+        # 3: CODIGO CLIENTE (4 dígitos)
         campos.append(client_code)
         
-        # 7: (vacío)
-        campos.append("")
-        
-        # 8: CEDULA / RUC /PAS
+        # 4: CEDULA / RUC /PAS
         campos.append(cedula_ruc_pas)
         
-        # 9: (vacío)
-        campos.append("")
-        
-        # 10: MONEDA
+        # 5: MONEDA
         campos.append("USD")
         
-        # 11: VALOR
+        # 6: VALOR
         campos.append(valor_str)
         
-        # 12: CUENTA
+        # 7: CUENTA
         campos.append("CTA")
         
-        # 13: (vacío)
-        campos.append("")
+        # 8: CODIGO BANCO (si es interbancario, usar el código; si no, vacío)
+        campos.append(bank_code if bank_code else "")
         
-        # 14: CODIGO BANCO (vacío por ahora, podría obtenerse del banco)
-        campos.append("")
-        
-        # 15: (vacío)
-        campos.append("")
-        
-        # 16: AHO/CTE
+        # 9: AHO/CTE
         campos.append(account_type)
         
-        # 17: (vacío)
-        campos.append("")
-        
-        # 18: CUENTA CLIENTE
+        # 10: CUENTA CLIENTE
         campos.append(account_number)
         
-        # 19: (vacío)
-        campos.append("")
-        
-        # 20: C/P/R
+        # 11: C/P/R
         campos.append(cpr)
         
-        # 21: (vacío)
-        campos.append("")
-        
-        # 22: CEDULA
+        # 12: CEDULA
         campos.append(cedula_ruc_pas)
         
-        # 23: NOMBRE Y APELLIDOS
+        # 13: NOMBRE Y APELLIDOS
         campos.append(nombre_cliente)
         
-        # 24: DIRECCION
+        # 14: DIRECCION
         campos.append(client_address)
         
-        # 25: CANTON
+        # 15: CANTON
         campos.append(client.canton or "")
         
-        # 26: TELEFONO
+        # 16: TELEFONO
         campos.append(client_phone)
         
-        # 27: MATRIS EMPRESA
+        # 17: MATRIS EMPRESA
         campos.append(matris_empresa)
         
-        # 28: (vacío)
+        # 18: (vacío)
         campos.append("")
         
-        # 29: NUM FC / NV
+        # 19: NUM FC / NV
         campos.append(invoice_number)
         
-        # 30: FAC / NV + NUMERO FAC
+        # 20: FAC / NV + NUMERO FAC
         campos.append(fac_nv_numero)
         
-        # 31: NUM FC / NV
+        # 21: NUM FC / NV
         campos.append(invoice_number)
         
-        # Campos vacíos adicionales al final
+        # Campos vacíos adicionales al final (hasta 40 campos totales)
         num_campos_adicionales = max(0, 40 - len(campos))
         for _ in range(num_campos_adicionales):
             campos.append("")
