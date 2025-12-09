@@ -1669,56 +1669,30 @@ class CollectionService:
         fecha_hasta: date,
         company_id: int
     ) -> List[str]:
-        """Genera las líneas de cobro para Banco Pichincha según formato CM SHORT"""
+        """Genera las líneas de cobro para Banco Pichincha según formato CM SHORT
+        Incluye todos los clientes con cuentas de Pichincha (directas o interbancarias)
+        """
         
-        # Verificar el type_gestion del banco
-        type_gestion = bank.type_gestion or ""
+        # Obtener todos los interbancarios que tengan "pichincha" en el nombre
+        # Esto incluye tanto los relacionados con este banco como cualquier otro interbancario de Pichincha
+        all_interbank_relations = await self.db.execute(
+            select(BankInterbank).options(
+                selectinload(BankInterbank.bank)
+            ).where(
+                and_(
+                    BankInterbank.is_active == True,
+                    BankInterbank.name.ilike("%pichincha%")
+                )
+            )
+        )
+        pichincha_interbanks = all_interbank_relations.scalars().all()
         
-        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion
-        # Para Pichincha, también incluir interbancarios que tengan "pichincha" en el nombre
-        valid_bank_ids = []
+        # Crear mapa de interbancarios para obtener bce_code
+        interbank_relations_map = {}
         valid_bank_interbank_ids = []
-        interbank_relations_map = {}  # Mapa de bank_interbank_id -> BankInterbank para obtener bce_code
-        
-        if type_gestion.lower() == "propio":
-            valid_bank_ids = [bank_id]
-        elif type_gestion.lower() == "interbancario":
-            # Obtener relaciones interbancarias del banco principal
-            interbank_relations = await self.db.execute(
-                select(BankInterbank).options(
-                    selectinload(BankInterbank.bank)
-                ).where(
-                    and_(
-                        BankInterbank.bank_id == bank_id,
-                        BankInterbank.is_active == True
-                    )
-                )
-            )
-            relations = interbank_relations.scalars().all()
-            
-            valid_bank_ids = [bank_id]
-            for relation in relations:
-                valid_bank_interbank_ids.append(relation.id)
-                interbank_relations_map[relation.id] = relation
-            
-            # También buscar interbancarios que tengan "pichincha" en el nombre
-            all_interbank_relations = await self.db.execute(
-                select(BankInterbank).options(
-                    selectinload(BankInterbank.bank)
-                ).where(
-                    and_(
-                        BankInterbank.is_active == True,
-                        BankInterbank.name.ilike("%pichincha%")
-                    )
-                )
-            )
-            pichincha_interbanks = all_interbank_relations.scalars().all()
-            for relation in pichincha_interbanks:
-                if relation.id not in valid_bank_interbank_ids:
-                    valid_bank_interbank_ids.append(relation.id)
-                    interbank_relations_map[relation.id] = relation
-        else:
-            valid_bank_ids = [bank_id]
+        for relation in pichincha_interbanks:
+            valid_bank_interbank_ids.append(relation.id)
+            interbank_relations_map[relation.id] = relation
         
         # Obtener facturas autorizadas en el rango de fechas
         invoice_query = select(Invoice).options(
@@ -1765,30 +1739,18 @@ class CollectionService:
             if not client:
                 continue
             
-            # Obtener cuentas bancarias del cliente según type_gestion
+            # Obtener cuentas bancarias del cliente: directas de Pichincha o interbancarias con nombre Pichincha
             account_conditions = [
                 ClientBankAccount.client_id == client.id,
                 ClientBankAccount.status.in_([
                     ClientBankAccountStatus.active,
                     ClientBankAccountStatus.authorized
-                ])
+                ]),
+                or_(
+                    ClientBankAccount.bank_id == bank_id,  # Cuentas directas de Pichincha
+                    ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)  # Cuentas interbancarias de Pichincha
+                )
             ]
-            
-            # Construir condiciones de búsqueda según type_gestion
-            if type_gestion.lower() == "propio":
-                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
-            elif type_gestion.lower() == "interbancario":
-                if valid_bank_interbank_ids:
-                    account_conditions.append(
-                        or_(
-                            ClientBankAccount.bank_id.in_(valid_bank_ids),
-                            ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
-                        )
-                    )
-                else:
-                    account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
-            else:
-                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
             
             account_query = select(ClientBankAccount).options(
                 selectinload(ClientBankAccount.bank),
@@ -1806,26 +1768,20 @@ class CollectionService:
                     
                     # Obtener código del banco (bce_code) si es interbancario
                     bank_code = ""
-                    if type_gestion.lower() == "interbancario":
-                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
-                            relation = interbank_relations_map[account.bank_interbank_id]
-                            if relation and relation.bce_code:
-                                bank_code = str(relation.bce_code).strip()
-                        elif account.bank_interbank:
+                    if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                        # Si tiene interbancario de Pichincha, obtener su código BCE
+                        relation = interbank_relations_map[account.bank_interbank_id]
+                        if relation and relation.bce_code:
+                            bank_code = str(relation.bce_code).strip()
+                    elif account.bank_interbank:
+                        # Si tiene interbancario cargado, verificar si es Pichincha y obtener código
+                        bank_name_lower = account.bank_interbank.name.lower() if account.bank_interbank.name else ""
+                        if "pichincha" in bank_name_lower:
                             bce_code = getattr(account.bank_interbank, 'bce_code', None)
                             if bce_code:
                                 bank_code = str(bce_code).strip()
-                    elif account.bank_interbank:
-                        # Si tiene interbancario, usar su código
-                        bce_code = getattr(account.bank_interbank, 'bce_code', None)
-                        if bce_code:
-                            bank_code = str(bce_code).strip()
-                    
-                    # Si no hay código y es interbancario de Pichincha, usar código por defecto
-                    if not bank_code and account.bank_interbank:
-                        bank_name_lower = account.bank_interbank.name.lower() if account.bank_interbank.name else ""
-                        if "pichincha" in bank_name_lower:
-                            bank_code = "10"  # Código por defecto para Pichincha
+                            else:
+                                bank_code = "10"  # Código por defecto para Pichincha
                     
                     # Mapear tipo de cuenta
                     account_type = "CTE"  # Por defecto Cuenta Corriente
