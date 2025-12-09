@@ -23,6 +23,7 @@ from app.models import (
     ProductStockMovement,
     StockMovementType,
     Bank,
+    BankInterbank,
     PaymentFormSRI,
     PaymentForm,
     CreditType,
@@ -540,10 +541,216 @@ async def create_sample_data():
                 )
             ]
             
+            # Guardar los IDs de los bancos interbancarios
+            cash_guayaquil_interbank_id = None
+            cash_pacifico_interbank_id = None
             for bank in banks:
                 session.add(bank)
+                if bank.name == "Cash Guayaquil - Interbancario":
+                    cash_guayaquil_interbank_id = bank.id
+                elif bank.name == "Cash Pacífico - Interbancario":
+                    cash_pacifico_interbank_id = bank.id
             
             await session.commit()
+            
+            # Crear registros de interbanks para Cash Guayaquil - Interbancario
+            if cash_guayaquil_interbank_id:
+                interbanks_data = [
+                    ("Banco Bolivariano", "0037"),
+                    ("Banco Coopnacional", "0064"),
+                    ("Banco De Guayaquil", "0017"),
+                    ("Banco Del Austro", "0035"),
+                    ("Banco Del Pacífico", "0030"),
+                    ("Banco General Rumiñahui", "0042"),
+                    ("Banco Pichincha", "0010"),
+                    ("Banco Procredit", "0060"),
+                    ("Banco Produbanco", "0036"),
+                    ("Banco Solidario", "0059"),
+                    ("Bancodesarrollo", "0068"),
+                    ("Coop. A. Y C. Alianza Financiera De Cotopaxi Ltda", "0854"),
+                    ("Coop. A. Y C. Ambato Ltda", "0414"),
+                    ("Coop. A. Y C. Artesanos Ltda", "0417"),
+                    ("Coop. A. Y C. Atuntaqui Limitada", "0086"),
+                    ("Coop. A. Y C. Calceta Ltda", "0087"),
+                    ("Coop. A. Y C. Chone Ltda", "0067"),
+                    ("Coop. A. Y C. Coca Ltda", "0607"),
+                    ("Coop. A. Y C. Comercio Ltda", "0088"),
+                    ("Coop. A. Y C. Coopac Austro Ltda", "0125"),
+                    ("Coop. A. Y C. Crea Limitada", "0684"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Biblian Limitada", "0078"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Cacpe Zamora Chinchipe Ltda.", "0602"),
+                    ("Coop. A. Y C. De La Pequeña Empresa De Pastaza Limitada", "0089"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Gualaquiza", "0402"),
+                    ("Coop. A. Y C. Educadores De Chimborazo Ltda", "0292"),
+                    ("Coop. A. Y C. Educadores De Pastaza Ltda", "0204"),
+                    ("Coop. A. Y C. Educadores Y Asociados Zamora Chinchipe", "0698"),
+                    ("Coop. A. Y C. El Sagrario Ltda", "0069"),
+                    ("Coop. A. Y C. Erco Limitada", "0410"),
+                    ("Coop. A. Y C. Huancavilca Ltda", "0408"),
+                    ("Coop. A. Y C. Jardin Azuayo Limitada", "0015"),
+                    ("Coop. A. Y C. Juventud Ecuatoriana Progresista Limitada", "0091"),
+                    ("Coop. A. Y C. Kullki Wasi Ltda", "0972"),
+                    ("Coop. A. Y C. Los Andes Latinos Ltda", "0679"),
+                    ("Coop. A. Y C. Magisterio Manabita Limitada", "0848"),
+                    ("Coop. A. Y C. Mushuc Runa Ltda", "0412"),
+                    ("Coop. A. Y C. Mushuk Kawsay Ltda", "0275"),
+                    ("Coop. A. Y C. Oscus Limitada", "0076"),
+                    ("Coop. A. Y C. Pablo Muñoz Vega Limitada", "0093"),
+                    ("Coop. A. Y C. Padre Julian Lorente Ltda", "0077"),
+                    ("Coop. A. Y C. Pilahuin Tio Limitada", "0608"),
+                    ("Coop. A. Y C. Policia Nacional Limitada", "0053"),
+                    ("Coop. A. Y C. Riobamba Ltda", "0080"),
+                    ("Coop. A. Y C. San Francisco Ltda", "0081"),
+                    ("Coop. A. Y C. San Jose Limitada", "0082"),
+                    ("Coop. A. Y C. Santa Maria De La Manga Del Cura Ltda", "0893"),
+                    ("Coop. A. Y C. Tena Ltda", "0276"),
+                    ("Coop. A. Y C. Tulcan Limitada", "0220"),
+                    ("Coop. A. Y C. Vicentina Manuel Esteban Godoy Ortega Limitada", "0092"),
+                    ("Coop. A. Y C. 13 De Abril", "0692"),
+                    ("Coop. A. Y C. 15 De Abril Ltda", "0057"),
+                    ("Coop. A. Y C. 29 De Octubre Ltda", "0095"),
+                    ("Coop. A. Y C. 4 De Octubre", "0294"),
+                    ("Coop. A. Y C. 9 De Octubre Ltda", "0325"),
+                ]
+                
+                interbanks = [
+                    BankInterbank(
+                        id=str(uuid.uuid4()),
+                        bank_id=cash_guayaquil_interbank_id,
+                        name=name,
+                        bce_code=bce_code,
+                        is_active=True
+                    )
+                    for name, bce_code in interbanks_data
+                ]
+                
+                for interbank in interbanks:
+                    session.add(interbank)
+                
+                await session.commit()
+            
+            # Crear registros de interbanks para Cash Pacífico - Interbancario
+            if cash_pacifico_interbank_id:
+                interbanks_pacifico_data = [
+                    ("Asociacion Mutualista A Y C Para La Vivienda Imbabura", "83"),
+                    ("Banco Amazonas", "34"),
+                    ("Banco Amibank", "3C"),
+                    ("Banco Bolivariano", "37"),
+                    ("Banco Capital", "19"),
+                    ("Banco Comercial De Manabí", "39"),
+                    ("Banco Coopnacional", "73"),
+                    ("Banco De Guayaquil", "17"),
+                    ("Banco De Loja", "29"),
+                    ("Banco De Machala", "25"),
+                    ("Banco Del Austro", "35"),
+                    ("Banco Del Bank", "31"),
+                    ("Banco General Rumiñahui", "42"),
+                    ("Banco Litoral", "43"),
+                    ("Banco Pichincha", "10"),
+                    ("Banco Procredit", "95"),
+                    ("Banco Produbanco", "36"),
+                    ("Banco Solidario", "59"),
+                    ("Bancodesarrollo", "71"),
+                    ("Caja Central Financoop", "48"),
+                    ("Coop. A. Y C. Accion Tungurahua Ltda", "2H"),
+                    ("Coop. A. Y C. Alfonso Jaramillo Leon Caja", "1V"),
+                    ("Coop. A. Y C. Alianza Del Valle Limitada", "46"),
+                    ("Coop. A. Y C. Alianza Financiera De Cotopaxi Ltda", "85"),
+                    ("Coop. A. Y C. Alianza Minas Ltda", "1P"),
+                    ("Coop. A. Y C. Ambato Ltda", "2G"),
+                    ("Coop. A. Y C. Andina Ltda", "2O"),
+                    ("Coop. A. Y C. Artesanos Ltda", "2J"),
+                    ("Coop. A. Y C. Atuntaqui Limitada", "84"),
+                    ("Coop. A. Y C. Calceta Ltda", "118"),
+                    ("Coop. A. Y C. Camara De Comercio De Ambato Ltda", "1G"),
+                    ("Coop. A. Y C. Camara De Comercio Indigena De Guamote Ltda", "2X"),
+                    ("Coop. A. Y C. Casag", "3S"),
+                    ("Coop. A. Y C. Chibuleo Limitada", "6T"),
+                    ("Coop. A. Y C. Chone Ltda", "1B"),
+                    ("Coop. A. Y C. Coca Ltda", "3N"),
+                    ("Coop. A. Y C. Comercio Ltda", "86"),
+                    ("Coop. A. Y C. Coopac Austro Ltda", "6M"),
+                    ("Coop. A. Y C. Cooprogreso Limitada", "67"),
+                    ("Coop. A. Y C. Crea Limitada", "6N"),
+                    ("Coop. A. Y C. Cristo Rey", "2Q"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Biblian Limitada", "54"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Cacpe Yantzaza Ltda", "3F"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Cacpe Zamora Chinchipe Ltda.", "3H"),
+                    ("Coop. A. Y C. De La Pequeña Empresa De Cotopaxi Limitada", "5S"),
+                    ("Coop. A. Y C. De La Pequeña Empresa De Pastaza Limitada", "66"),
+                    ("Coop. A. Y C. De La Pequeña Empresa Gualaquiza", "1O"),
+                    ("Coop. A. Y C. De Los Servidores Publicos Del Ministerio De Educacion Y Cultura", "3L"),
+                    ("Coop. A. Y C. Del Emigrante Ecuatoriano Y Su Familia Ltda", "7Y"),
+                    ("Coop. A. Y C. Educadores De Pastaza Ltda", "3J"),
+                    ("Coop. A. Y C. Educadores De Tungurahua Ltda", "2F"),
+                    ("Coop. A. Y C. Educadores Tulcan Ltda", "7W"),
+                    ("Coop. A. Y C. Educadores Y Asociados Zamora Chinchipe", "7I"),
+                    ("Coop. A. Y C. El Sagrario Ltda", "80"),
+                    ("Coop. A. Y C. Erco Limitada", "2D"),
+                    ("Coop. A. Y C. Fernando Daquilema Limitada", "5X"),
+                    ("Coop. A. Y C. Guamote Ltda", "6A"),
+                    ("Coop. A. Y C. Guaranda Ltda", "82"),
+                    ("Coop. A. Y C. Huancavilca Ltda", "1U"),
+                    ("Coop. A. Y C. Indigena Alfa Y Omega Ltda", "6E"),
+                    ("Coop. A. Y C. Integracion Desarrollo Y Futuro Limitada", "2C"),
+                    ("Coop. A. Y C. Jardin Azuayo Limitada", "94"),
+                    ("Coop. A. Y C. Juventud Ecuatoriana Progresista Limitada", "33"),
+                    ("Coop. A. Y C. La Benefica Ltda", "8D"),
+                    ("Coop. A. Y C. La Dolorosa Ltda", "75"),
+                    ("Coop. A. Y C. La Merced Limitada", "1W"),
+                    ("Coop. A. Y C. La Union Ltda", "7R"),
+                    ("Coop. A. Y C. Los Andes Latinos Ltda", "6G"),
+                    ("Coop. A. Y C. Lucha Campesina", "5Z"),
+                    ("Coop. A. Y C. Mujeres Unidas Tantanakushka Warmikunapac", "2L"),
+                    ("Coop. A. Y C. Mushuc Runa Ltda", "2E"),
+                    ("Coop. A. Y C. Mushuk Kawsay Ltda", "1N"),
+                    ("Coop. A. Y C. Once De Junio Ltda", "96"),
+                    ("Coop. A. Y C. Oscus Limitada", "78"),
+                    ("Coop. A. Y C. Pablo Muñoz Vega Limitada", "88"),
+                    ("Coop. A. Y C. Padre Julian Lorente Ltda", "58"),
+                    ("Coop. A. Y C. Policia Nacional Limitada", "1T"),
+                    ("Coop. A. Y C. Prevision Ahorro Y Desarollo Ltda", "64"),
+                    ("Coop. A. Y C. Provida Ltda", "1X"),
+                    ("Coop. A. Y C. Puellaro Ltda", "1J"),
+                    ("Coop. A. Y C. Puerto Orellana Ltda", "IJ"),
+                    ("Coop. A. Y C. Riochico", "7Q"),
+                    ("Coop. A. Y C. San Antonio Limitada", "2M"),
+                    ("Coop. A. Y C. San Francisco De Asis Ltda", "49"),
+                    ("Coop. A. Y C. San Francisco Ltda", "81"),
+                    ("Coop. A. Y C. San Gabriel Ltda", "2Y"),
+                    ("Coop. A. Y C. San Jose Limitada", "55"),
+                    ("Coop. A. Y C. San Jose Sj", "1Z"),
+                    ("Coop. A. Y C. San Martin De Tisaleo Ltda", "7S"),
+                    ("Coop. A. Y C. San Miguel De Los Bancos Ltda", "1S"),
+                    ("Coop. A. Y C. Señor De Giron", "2B"),
+                    ("Coop. A. Y C. Sol De Los Andes Ltda Chimborazo", "7V"),
+                    ("Coop. A. Y C. Sumac Llacta Ltda", "5Y"),
+                    ("Coop. A. Y C. Tena Ltda", "3E"),
+                    ("Coop. A. Y C. Tulcan Limitada", "89"),
+                    ("Coop. A. Y C. Vicentina Manuel Esteban Godoy Ortega Limitada", "57"),
+                    ("Coop. A. Y C. 15 De Abril Ltda", "1E"),
+                    ("Coop. A. Y C. 20 De Febrero Ltda", "6D"),
+                    ("Coop. A. Y C. 23 De Julio Limitada", "72"),
+                    ("Coop. A. Y C. 29 De Octubre Ltda", "68"),
+                    ("Coop. A. Y C. 4 De Octubre", "2W"),
+                    ("Coop. A. Y C. 9 De Octubre Ltda", "56"),
+                ]
+                
+                interbanks_pacifico = [
+                    BankInterbank(
+                        id=str(uuid.uuid4()),
+                        bank_id=cash_pacifico_interbank_id,
+                        name=name,
+                        bce_code=bce_code,
+                        is_active=True
+                    )
+                    for name, bce_code in interbanks_pacifico_data
+                ]
+                
+                for interbank in interbanks_pacifico:
+                    session.add(interbank)
+                
+                await session.commit()
         
         # Crear formas de pago SRI
         payment_forms_sri = [

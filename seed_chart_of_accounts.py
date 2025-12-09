@@ -70,7 +70,7 @@ async def seed_chart_of_accounts():
         # Buscar la empresa TechCorp
         from app.models.company import Company
         result = await session.execute(
-            select(Company).where(Company.slug == "techcorp")
+            select(Company).where(Company.slug == "disar")
         )
         techcorp = result.scalar_one_or_none()
         

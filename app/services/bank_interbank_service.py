@@ -60,7 +60,8 @@ class BankInterbankService:
         search: Optional[str] = None
     ) -> Tuple[List[BankInterbank], int]:
         """Listar todos los bank interbanks con filtros opcionales"""
-        query = select(BankInterbank).options(selectinload(BankInterbank.bank))
+        # Hacer join con Bank para poder buscar por nombre del banco
+        query = select(BankInterbank).join(Bank, BankInterbank.bank_id == Bank.id).options(selectinload(BankInterbank.bank))
         
         if bank_id:
             query = query.where(BankInterbank.bank_id == bank_id)
@@ -72,7 +73,8 @@ class BankInterbankService:
             search_term = f"%{search}%"
             query = query.where(
                 (BankInterbank.name.ilike(search_term)) |
-                (BankInterbank.bce_code.ilike(search_term))
+                (BankInterbank.bce_code.ilike(search_term)) |
+                (Bank.name.ilike(search_term))  # Buscar también por nombre del banco
             )
         
         # Contar total

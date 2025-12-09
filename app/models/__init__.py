@@ -27,7 +27,7 @@ from .payables import AccountPayable, AccountPayablePayment, AccountsPayableStat
 from .payroll import Employee, Payroll, PayrollDetail
 from .fixed_assets import FixedAsset
 from .sales_note import SalesNote, SalesNoteItem, SalesNoteStatus
-from .bank import Bank, ClientBankAccount, ClientBankAccountStatus
+from .bank import Bank, BankInterbank, ClientBankAccount, ClientBankAccountStatus
 from .category import Category, CategoryEstado
 from .credit_type import CreditType, CreditTypeEstado
 from .audit_log import AuditLog
@@ -82,6 +82,7 @@ __all__ = [
     "BankAccountType",
     "CashMovementType",
     "Bank",
+    "BankInterbank",
     "ClientBankAccount",
     "ClientBankAccountStatus",
     "Employee",
