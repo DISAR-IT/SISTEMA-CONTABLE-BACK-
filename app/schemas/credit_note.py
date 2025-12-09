@@ -57,11 +57,10 @@ class CreditNoteItemResponse(CreditNoteItemBase, IDMixin, TimestampMixin, BaseSc
 class CreditNoteBase(BaseModel):
     document: DocumentInfo = Field(..., description="Documento origen (factura o nota de venta)")
     client_id: int = Field(...)
-    invoice_number: str = Field(..., min_length=1, max_length=20, description="Número del documento origen")
+    invoice_number: str = Field(..., description="Número del documento origen")
     tipo_nc: str = Field(..., description="Tipo de nota de crédito: 'valorada', etc.")
     type_emission_invoice: str = Field(..., description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: date = Field(...)
-    due_date: date = Field(...)
     payment_date: Optional[date] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
@@ -85,12 +84,6 @@ class CreditNoteBase(BaseModel):
     discount_amount: Decimal = Field(0, ge=0)
     total_amount: Decimal = Field(0, ge=0)
 
-    @validator('due_date')
-    def validate_due_date(cls, v, values):
-        if 'issue_date' in values and v < values['issue_date']:
-            raise ValueError('La fecha de vencimiento no puede ser anterior a la fecha de emisión')
-        return v
-
     @validator('type_emission_invoice')
     def validate_type_emission_invoice(cls, v):
         value = (v or '').strip().lower()
@@ -101,13 +94,15 @@ class CreditNoteBase(BaseModel):
 
 
 class CreditNoteCreate(CreditNoteBase):
+    # due_date no es requerido; se genera automáticamente desde issue_date
+    due_date: Optional[date] = None
     items: List[CreditNoteItemCreate] = Field(..., min_items=1)
 
 
 class CreditNoteUpdate(BaseModel):
     client_id: Optional[int] = None
     establishment_id: Optional[int] = None
-    invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
+    invoice_number: Optional[str] = None
     type_emission_invoice: Optional[str] = Field(None, description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: Optional[date] = None
     due_date: Optional[date] = None

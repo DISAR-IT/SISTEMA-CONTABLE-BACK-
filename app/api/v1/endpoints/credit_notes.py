@@ -35,7 +35,9 @@ def credit_note_to_dict(cn):
     # Por ahora, asumimos que si está pagada, el total está liquidado
     liquidado = Decimal("0.00")
     por_liquidar = Decimal(str(cn.total_amount))
-    if cn.status.value == "paid":
+    # Manejar status como enum o string
+    status_value = cn.status.value if hasattr(cn.status, 'value') else str(cn.status)
+    if status_value == "paid":
         liquidado = Decimal(str(cn.total_amount))
         por_liquidar = Decimal("0.00")
     
@@ -88,7 +90,7 @@ def credit_note_to_dict(cn):
         "terms_conditions": cn.terms_conditions,
         "created_at": cn.created_at,
         "updated_at": cn.updated_at,
-        "authorization_date": cn.created_at.date() if cn.status.value == "authorized" else None,
+        "authorization_date": cn.created_at.date() if status_value == "authorized" else None,
         "client": {
             "id": cn.client.id,
             "full_name": cn.client.full_name,

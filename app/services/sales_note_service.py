@@ -229,6 +229,9 @@ class SalesNoteService:
         sales_note_dict['company_id'] = company_id
         sales_note_dict['created_by_user_id'] = user_id
         sales_note_dict['establishment_id'] = establishment_id
+        # Generar due_date automáticamente si no se proporciona (usar la misma fecha de emisión)
+        if 'due_date' not in sales_note_dict or sales_note_dict.get('due_date') is None:
+            sales_note_dict['due_date'] = sales_note_dict.get('issue_date')
         # NOTA: NO se genera access_code para notas de venta
         
         # Convertir ice_amount a string si es necesario

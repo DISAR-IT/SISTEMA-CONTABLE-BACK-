@@ -143,26 +143,55 @@ class CreditNoteService:
         # Autogenerar número de nota de crédito
         credit_note_number = await self._get_next_credit_note_number(company_id, establishment_id)
 
-        # Preparar payload
-        payload = data.model_dump(exclude={'items', 'document', 'establishment_id'})
-        payload['company_id'] = company_id
-        payload['created_by_user_id'] = user_id
-        payload['establishment_id'] = establishment_id
-        payload['credit_note_number'] = credit_note_number
-        payload['document_type'] = document_type
-        payload['document_number'] = data.invoice_number  # Número del documento origen
-        payload['invoice_id'] = invoice.id if invoice else None
-        payload['sales_note_id'] = sales_note.id if sales_note else None
-        payload['status'] = InvoiceStatus.AUTHORIZED  # Crear directamente autorizada
-        payload['access_code'] = ''.join(secrets.choice('0123456789') for _ in range(49))
+        # Preparar payload - solo incluir campos que existen en el modelo
+        payload = data.model_dump(exclude={'items', 'document', 'establishment_id', 'invoice_number'})
         
-        if 'ice_amount' in payload and payload['ice_amount'] is not None:
-            payload['ice_amount'] = str(payload['ice_amount'])
-        # Normalizar type_emission_invoice
-        if 'type_emission_invoice' in payload and payload['type_emission_invoice']:
-            payload['type_emission_invoice'] = str(payload['type_emission_invoice']).strip().lower()
+        # Campos del modelo CreditNote
+        model_fields = {
+            'company_id': company_id,
+            'created_by_user_id': user_id,
+            'establishment_id': establishment_id,
+            'credit_note_number': credit_note_number,
+            'document_type': document_type,
+            'document_number': data.invoice_number,  # Número del documento origen
+            'invoice_id': invoice.id if invoice else None,
+            'sales_note_id': sales_note.id if sales_note else None,
+            'client_id': payload.get('client_id'),
+            'tipo_nc': payload.get('tipo_nc'),
+            'type_emission_invoice': str(payload.get('type_emission_invoice', '')).strip().lower() if payload.get('type_emission_invoice') else 'electronico',
+            'issue_date': payload.get('issue_date'),
+            'due_date': payload.get('due_date') or payload.get('issue_date'),  # Usar issue_date si no hay due_date
+            'payment_date': payload.get('payment_date'),
+            'notes': payload.get('notes'),
+            'terms_conditions': payload.get('terms_conditions'),
+            'no_authorization': payload.get('no_authorization'),
+            'reason': payload.get('reason'),
+            'status': InvoiceStatus.AUTHORIZED.value,  # Usar el valor del enum
+            'payment_method': payload.get('payment_method'),  # Puede ser None o string
+            'subtotal_15': payload.get('subtotal_15', 0),
+            'subtotal_5': payload.get('subtotal_5', 0),
+            'subtotal_0': payload.get('subtotal_0', 0),
+            'subtotal_objeto': payload.get('subtotal_objeto', 0),
+            'subtotal_exento': payload.get('subtotal_exento', 0),
+            'subtotal_sin_impuestos': payload.get('subtotal_sin_impuestos', 0),
+            'iva_amount_15': payload.get('iva_amount_15', 0),
+            'iva_amount_5': payload.get('iva_amount_5', 0),
+            'ice_amount': str(payload.get('ice_amount', '0')),
+            'irbpnr_amount': payload.get('irbpnr_amount', 0),
+            'discount_amount': payload.get('discount_amount', 0),
+            'total_amount': payload.get('total_amount', 0),
+            'access_code': ''.join(secrets.choice('0123456789') for _ in range(49))
+        }
+        
+        # Convertir payment_method a enum si es string
+        if model_fields['payment_method'] and isinstance(model_fields['payment_method'], str):
+            try:
+                from app.models.common import PaymentMethod
+                model_fields['payment_method'] = PaymentMethod(model_fields['payment_method'].lower())
+            except (ValueError, AttributeError):
+                model_fields['payment_method'] = None
 
-        credit_note = CreditNote(**payload)
+        credit_note = CreditNote(**model_fields)
         self.db.add(credit_note)
         await self.db.flush()
 

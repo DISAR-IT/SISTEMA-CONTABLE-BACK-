@@ -18,10 +18,10 @@ depends_on = None
 
 def upgrade():
     # Agregar nuevas columnas (nullable primero)
-    op.add_column('credit_notes', sa.Column('credit_note_number', sa.String(length=20), nullable=True))
+    op.add_column('credit_notes', sa.Column('credit_note_number', sa.String(length=30), nullable=True))
     op.add_column('credit_notes', sa.Column('sales_note_id', sa.Integer(), nullable=True))
     op.add_column('credit_notes', sa.Column('document_type', sa.String(length=20), nullable=True))
-    op.add_column('credit_notes', sa.Column('document_number', sa.String(length=20), nullable=True))
+    op.add_column('credit_notes', sa.Column('document_number', sa.String(length=30), nullable=True))
     op.add_column('credit_notes', sa.Column('tipo_nc', sa.String(length=20), nullable=True))
     op.add_column('credit_notes', sa.Column('subtotal_sin_impuestos', sa.Numeric(12, 2), nullable=True, server_default='0'))
     

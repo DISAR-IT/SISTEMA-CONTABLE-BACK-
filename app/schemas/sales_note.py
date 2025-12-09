@@ -60,9 +60,8 @@ class SalesNoteBase(BaseModel):
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
     establishment_id: int = Field(..., description="ID del punto de emisión")
     warehouse_id: int = Field(..., description="ID de la bodega desde donde salen los productos")
-    sales_note_number: str = Field(..., min_length=1, max_length=20)
+    sales_note_number: str = Field(...)
     issue_date: date = Field(..., description="Fecha de emisión")
-    due_date: date = Field(..., description="Fecha de vencimiento")
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = Field(None, description="ID de la forma de pago (catálogo)")
     notes: Optional[str] = None
@@ -86,12 +85,6 @@ class SalesNoteBase(BaseModel):
     discount_amount: Decimal = Field(0, ge=0, description="Monto de descuento")
     total_amount: Decimal = Field(0, ge=0, description="Total de la nota de venta")
     
-    @validator('due_date')
-    def validate_due_date(cls, v, values):
-        if 'issue_date' in values and v < values['issue_date']:
-            raise ValueError('La fecha de vencimiento no puede ser anterior a la fecha de emisión')
-        return v
-    
     @validator('payment_date')
     def validate_payment_date(cls, v, values):
         if v and 'issue_date' in values and v < values['issue_date']:
@@ -111,6 +104,8 @@ class SalesNoteCreate(SalesNoteBase):
     sales_note_number: Optional[str] = None
     # El establecimiento se toma del contexto (header); no exigir en body
     establishment_id: Optional[int] = None
+    # due_date no es requerido; se genera automáticamente desde issue_date
+    due_date: Optional[date] = None
     items: List[SalesNoteItemCreate] = Field(..., min_items=1, description="Items de la nota de venta")
 
 
@@ -121,9 +116,8 @@ class SalesNoteUpdate(BaseModel):
     credit_type_id: Optional[int] = None
     establishment_id: Optional[int] = None
     warehouse_id: Optional[int] = None
-    sales_note_number: Optional[str] = Field(None, min_length=1, max_length=20)
+    sales_note_number: Optional[str] = None
     issue_date: Optional[date] = None
-    due_date: Optional[date] = None
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = None
     status: Optional[SalesNoteStatus] = None

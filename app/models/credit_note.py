@@ -11,12 +11,12 @@ class CreditNote(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    credit_note_number = Column(String(20), index=True, nullable=False)  # Autogenerado
+    credit_note_number = Column(String(30), index=True, nullable=False)  # Autogenerado
     # Documento origen: puede ser factura o nota de venta
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=True)
     sales_note_id = Column(Integer, ForeignKey("sales_notes.id"), nullable=True)
     document_type = Column(String(20), nullable=False)  # "invoice" o "sales_note"
-    document_number = Column(String(20), index=True, nullable=False)  # Número del documento origen
+    document_number = Column(String(30), index=True, nullable=False)  # Número del documento origen
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
