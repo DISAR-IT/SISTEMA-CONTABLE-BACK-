@@ -117,8 +117,10 @@ class CollectionService:
                 company_id=company_id
             )
         
-        # Calcular categorías con totales
+        # Calcular categorías con totales (solo del banco seleccionado)
         categories = await self._calculate_categories_totals(
+            bank_id=bank_id,
+            bank=bank,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
             company_id=company_id
@@ -1439,16 +1441,73 @@ class CollectionService:
 
     async def _calculate_categories_totals(
         self,
+        bank_id: str,
+        bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
         company_id: int
     ) -> List[Dict[str, Any]]:
         """Calcula el total adeudado por categoría de clientes en el rango de fechas
+        Solo cuenta clientes que tienen cuentas bancarias del banco especificado.
         Usa la misma lógica que las líneas de cobro: facturas con issue_date en el rango
         y calcula el valor usando receivables si existen, o el total de la factura"""
         
-        # Obtener facturas autorizadas en el rango de fechas (misma lógica que las líneas)
-        # con información del cliente y su categoría
+        # Preparar lista de bank_ids válidos y bank_interbank_ids según type_gestion (igual que en collections)
+        type_gestion = bank.type_gestion or ""
+        valid_bank_ids = []
+        valid_bank_interbank_ids = []
+        
+        if type_gestion.lower() == "propio":
+            valid_bank_ids = [bank_id]
+        elif type_gestion.lower() == "interbancario":
+            interbank_relations = await self.db.execute(
+                select(BankInterbank).where(
+                    and_(
+                        BankInterbank.bank_id == bank_id,
+                        BankInterbank.is_active == True
+                    )
+                )
+            )
+            relations = interbank_relations.scalars().all()
+            
+            valid_bank_ids = [bank_id]
+            for relation in relations:
+                valid_bank_interbank_ids.append(relation.id)
+        else:
+            valid_bank_ids = [bank_id]
+        
+        # Obtener IDs de clientes que tienen cuentas bancarias del banco especificado
+        account_conditions = [
+            ClientBankAccount.status.in_([
+                ClientBankAccountStatus.active,
+                ClientBankAccountStatus.authorized
+            ])
+        ]
+        
+        if type_gestion.lower() == "propio":
+            account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+        elif type_gestion.lower() == "interbancario":
+            if valid_bank_interbank_ids:
+                account_conditions.append(
+                    or_(
+                        ClientBankAccount.bank_id.in_(valid_bank_ids),
+                        ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
+                    )
+                )
+            else:
+                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+        else:
+            account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+        
+        accounts_query = select(ClientBankAccount.client_id).where(and_(*account_conditions)).distinct()
+        accounts_result = await self.db.execute(accounts_query)
+        client_ids_with_accounts = {row[0] for row in accounts_result.all()}
+        
+        # Si no hay clientes con cuentas del banco, retornar lista vacía
+        if not client_ids_with_accounts:
+            return []
+        
+        # Obtener facturas autorizadas en el rango de fechas solo de clientes con cuentas del banco
         invoice_query = select(
             Invoice,
             Client,
@@ -1463,7 +1522,8 @@ class CollectionService:
                 Invoice.company_id == company_id,
                 Invoice.status == InvoiceStatus.AUTHORIZED,
                 Invoice.issue_date >= fecha_desde,
-                Invoice.issue_date <= fecha_hasta
+                Invoice.issue_date <= fecha_hasta,
+                Client.id.in_(client_ids_with_accounts)  # Solo clientes con cuentas del banco
             )
         )
         
@@ -1477,7 +1537,8 @@ class CollectionService:
                 AccountReceivable.company_id == company_id,
                 AccountReceivable.date_due >= fecha_desde,
                 AccountReceivable.date_due <= fecha_hasta,
-                AccountReceivable.invoice_id.isnot(None)
+                AccountReceivable.invoice_id.isnot(None),
+                AccountReceivable.client_id.in_(client_ids_with_accounts)  # Solo clientes con cuentas del banco
             )
         )
         receivables_result = await self.db.execute(receivables_query)
@@ -1502,6 +1563,10 @@ class CollectionService:
             category_name = row[3]  # category_name
             
             if not client:
+                continue
+            
+            # Verificar que el cliente tenga cuenta del banco (doble verificación)
+            if client.id not in client_ids_with_accounts:
                 continue
             
             # Obtener categoría del cliente
