@@ -33,8 +33,8 @@ def normalizar_nombre_cliente(nombre: str) -> str:
     
     nombre = ''.join(resultado)
     
-    # Eliminar comas y puntos
-    nombre = nombre.replace(',', ' ').replace('.', ' ')
+    # Eliminar comas, puntos y guiones
+    nombre = nombre.replace(',', ' ').replace('.', ' ').replace('-', ' ')
     
     # Eliminar caracteres especiales, mantener solo letras, números, espacios y ñ
     nombre = re.sub(r'[^A-Z0-9\sÑ]', '', nombre)
@@ -149,6 +149,12 @@ class BankFileProcessorService:
             Tuple con el contenido del archivo procesado y el nombre del archivo de salida
         """
         # Validar parámetros según el banco
+        if banco == "Pacífico - Interbancario":
+            if cuota is None or cuota <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Se requiere un valor de cuota válido para Pacífico Interbancario"
+                )
         if banco in ["Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha"]:
             if cuota is None or cuota <= 0:
                 raise HTTPException(
@@ -202,10 +208,14 @@ class BankFileProcessorService:
                 resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pichincha_1c(
                     tmp_input_path
                 )
-            elif banco in ["Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha"]:
-                resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico(
+            elif banco == "Pacífico - Interbancario":
+                resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico_interbancario(
                     tmp_input_path, banco, cuota
                 )
+            # elif banco in ["Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha"]:
+            #     resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_pacifico(
+            #         tmp_input_path, banco, cuota
+            #     )
             elif banco in ["Internacional", "Internacional-Todo"]:
                 resultado_bytes, nombre_salida = await BankFileProcessorService._procesar_internacional(
                     tmp_input_path, banco, cuota
@@ -510,6 +520,205 @@ class BankFileProcessorService:
                 resultado.extend(cuotas)
             else:
                 resultado.append(linea)
+        
+        # Crear archivo temporal de salida
+        with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:
+            for linea in resultado:
+                tmp_output.write(linea + "\n")
+            tmp_output_path = tmp_output.name
+        
+        # Leer el resultado
+        with open(tmp_output_path, 'rb') as f:
+            resultado_bytes = f.read()
+        
+        # Limpiar
+        os.unlink(tmp_output_path)
+        
+        nombre_base = os.path.splitext(os.path.basename(archivo_path))[0]
+        nombre_salida = f"{nombre_base}_dividido.txt"
+        
+        return resultado_bytes, nombre_salida
+    
+    @staticmethod
+    def _normalizar_campo_fijo(texto: str, ancho: int) -> str:
+        """Normaliza un texto y lo ajusta a un ancho fijo, rellenando con espacios a la derecha si es necesario."""
+        if not texto:
+            return " " * ancho
+        
+        # Normalizar el texto (elimina guiones, tildes, etc.)
+        texto_normalizado = normalizar_nombre_cliente(texto)
+        
+        # Ajustar al ancho: truncar si es muy largo, rellenar con espacios a la derecha si es corto
+        if len(texto_normalizado) > ancho:
+            return texto_normalizado[:ancho]
+        else:
+            return texto_normalizado.ljust(ancho)
+    
+    @staticmethod
+    def _normalizar_referencia_estado_cuenta(texto: str, ancho: int) -> str:
+        """Normaliza la referencia del estado de cuenta: solo normaliza si es texto (nombre banco), no modifica números."""
+        if not texto:
+            return " " * ancho
+        
+        texto_limpio = texto.strip()
+        
+        # Si el texto contiene principalmente números y guiones, solo eliminar guiones y mantener números
+        if re.match(r'^[\d\s-]+$', texto_limpio):
+            # Es un número de factura, eliminar guiones y espacios, mantener solo números
+            solo_numeros = re.sub(r'[^\d]', '', texto_limpio)
+            # Ajustar al ancho rellenando con espacios a la derecha
+            if len(solo_numeros) > ancho:
+                return solo_numeros[:ancho]
+            else:
+                return solo_numeros.ljust(ancho)
+        else:
+            # Es texto (nombre de banco), normalizar completamente
+            return BankFileProcessorService._normalizar_campo_fijo(texto, ancho)
+    
+    @staticmethod
+    def _formatear_valor_fijo(valor: float, enteros: int, decimales: int) -> str:
+        """Formatea un valor numérico sin punto decimal para formato fijo."""
+        # Convertir a centavos o la unidad mínima
+        valor_entero = int(round(valor * (10 ** decimales)))
+        # Formatear con ceros a la izquierda
+        formato = f"{{:0{enteros + decimales}d}}"
+        return formato.format(valor_entero)
+    
+    @staticmethod
+    async def _procesar_pacifico_interbancario(archivo_path: str, banco: str, cuota: float) -> Tuple[bytes, str]:
+        """Procesa archivo de Pacífico Interbancario manteniendo formato de posición fija."""
+        # Leer todas las líneas
+        lineas_originales = []
+        with open(archivo_path, 'r', encoding='cp1252') as f:
+            for linea in f:
+                linea = linea.rstrip('\n\r')
+                if linea.startswith("1OCPCI"):
+                    # Asegurar que la línea tenga exactamente 212 caracteres
+                    if len(linea) < 212:
+                        linea = linea.ljust(212)
+                    elif len(linea) > 212:
+                        linea = linea[:212]
+                    lineas_originales.append(linea)
+        
+        if not lineas_originales:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No se encontraron líneas válidas en el archivo"
+            )
+        
+        def extraer_monto_interbancario(linea: str) -> float:
+            """Extrae el monto de una línea de formato Interbancario (columnas 17-31: 13 enteros + 2 decimales)."""
+            valor_str = linea[16:31]  # Columnas 17-31 (0-indexed: 16-31)
+            if valor_str.strip():
+                # Son 13 enteros + 2 decimales sin punto
+                valor_centavos = int(valor_str)
+                return valor_centavos / 100.0
+            return 0.0
+        
+        def clave_monto_cedula_interbancario(linea: str) -> str:
+            """Genera clave única basada en monto y cédula para formato Interbancario."""
+            monto = linea[16:31]  # Columnas 17-31
+            cedula = linea[106:120].strip()  # Columnas 107-120
+            return f"{monto}_{cedula}"
+        
+        # Contar claves para determinar si hay duplicados
+        claves = [clave_monto_cedula_interbancario(linea) for linea in lineas_originales]
+        conteo_claves = {}
+        for clave in claves:
+            conteo_claves[clave] = conteo_claves.get(clave, 0) + 1
+        
+        resultado = []
+        
+        for linea in lineas_originales:
+            clave = clave_monto_cedula_interbancario(linea)
+            monto_total = extraer_monto_interbancario(linea)
+            
+            # Si hay duplicados o es "Pacífico-Todo", dividir en cuotas
+            if conteo_claves.get(clave, 0) > 1:
+                cantidad_cuotas = int(monto_total // cuota)
+                restante = round(monto_total - (cantidad_cuotas * cuota), 2)
+                
+                # Generar cuotas completas
+                for _ in range(cantidad_cuotas):
+                    nueva_linea = list(linea)  # Convertir a lista para modificar
+                    
+                    # Actualizar valor (columnas 17-31, índice 16-31)
+                    nuevo_valor = BankFileProcessorService._formatear_valor_fijo(cuota, 13, 2)
+                    for i, char in enumerate(nuevo_valor):
+                        if 16 + i < len(nueva_linea):
+                            nueva_linea[16 + i] = char
+                    
+                    # Normalizar referencia estado cuenta (columnas 47-66, índice 46-66)
+                    # Puede contener nombre de banco o número de factura
+                    referencia_original = linea[46:66].strip()
+                    referencia_normalizada = BankFileProcessorService._normalizar_referencia_estado_cuenta(referencia_original, 20)
+                    for i, char in enumerate(referencia_normalizada):
+                        if 46 + i < len(nueva_linea):
+                            nueva_linea[46 + i] = char
+                    
+                    # Normalizar nombre del cliente (columnas 72-101, índice 71-101)
+                    nombre_cliente_original = linea[71:101].strip()
+                    nombre_cliente_normalizado = BankFileProcessorService._normalizar_campo_fijo(nombre_cliente_original, 30)
+                    for i, char in enumerate(nombre_cliente_normalizado):
+                        if 71 + i < len(nueva_linea):
+                            nueva_linea[71 + i] = char
+                    
+                    resultado.append(''.join(nueva_linea))
+                
+                # Manejar restante
+                if restante > 0:
+                    if debe_sumarse_al_anterior(restante) and cantidad_cuotas > 0:
+                        # Sumar a la última cuota
+                        ultima = list(resultado[-1])
+                        valor_actual = extraer_monto_interbancario(resultado[-1])
+                        nuevo_valor_total = valor_actual + restante
+                        nuevo_valor_str = BankFileProcessorService._formatear_valor_fijo(nuevo_valor_total, 13, 2)
+                        for i, char in enumerate(nuevo_valor_str):
+                            if 16 + i < len(ultima):
+                                ultima[16 + i] = char
+                        resultado[-1] = ''.join(ultima)
+                    else:
+                        # Crear cuota adicional
+                        nueva_linea = list(linea)
+                        nuevo_valor = BankFileProcessorService._formatear_valor_fijo(restante, 13, 2)
+                        for i, char in enumerate(nuevo_valor):
+                            if 16 + i < len(nueva_linea):
+                                nueva_linea[16 + i] = char
+                        
+                        # Normalizar referencia estado cuenta
+                        referencia_original = linea[46:66].strip()
+                        referencia_normalizada = BankFileProcessorService._normalizar_referencia_estado_cuenta(referencia_original, 20)
+                        for i, char in enumerate(referencia_normalizada):
+                            if 46 + i < len(nueva_linea):
+                                nueva_linea[46 + i] = char
+                        
+                        # Normalizar nombre del cliente
+                        nombre_cliente_original = linea[71:101].strip()
+                        nombre_cliente_normalizado = BankFileProcessorService._normalizar_campo_fijo(nombre_cliente_original, 30)
+                        for i, char in enumerate(nombre_cliente_normalizado):
+                            if 71 + i < len(nueva_linea):
+                                nueva_linea[71 + i] = char
+                        
+                        resultado.append(''.join(nueva_linea))
+            else:
+                # No dividir, solo normalizar
+                nueva_linea = list(linea)
+                
+                # Normalizar referencia estado cuenta (columnas 47-66)
+                referencia_original = linea[46:66].strip()
+                referencia_normalizada = BankFileProcessorService._normalizar_referencia_estado_cuenta(referencia_original, 20)
+                for i, char in enumerate(referencia_normalizada):
+                    if 46 + i < len(nueva_linea):
+                        nueva_linea[46 + i] = char
+                
+                # Normalizar nombre del cliente (columnas 72-101)
+                nombre_cliente_original = linea[71:101].strip()
+                nombre_cliente_normalizado = BankFileProcessorService._normalizar_campo_fijo(nombre_cliente_original, 30)
+                for i, char in enumerate(nombre_cliente_normalizado):
+                    if 71 + i < len(nueva_linea):
+                        nueva_linea[71 + i] = char
+                
+                resultado.append(''.join(nueva_linea))
         
         # Crear archivo temporal de salida
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:

@@ -14,7 +14,7 @@ router = APIRouter()
 @router.post("/process")
 async def procesar_archivo_bancario(
     archivo: UploadFile = File(..., description="Archivo bancario a procesar (.txt o .csv)"),
-    banco: str = Form(..., description="Tipo de banco: Pacífico, Pacífico-Todo, Pacífico sin Pichincha, Internacional, Internacional-Todo, BanEcuador, BanEcuador-Todo, Guayaquil, Guayaquil-Todo, Pichincha, Pichincha-1C"),
+    banco: str = Form(..., description="Tipo de banco: Pacífico, Pacífico-Todo, Pacífico sin Pichincha, Pacífico Interbancario, Internacional, Internacional-Todo, BanEcuador, BanEcuador-Todo, Guayaquil, Guayaquil-Todo, Pichincha, Pichincha-1C"),
     cuota: Optional[float] = Form(None, description="Valor de cada cuota ($). Requerido para Pacífico, Internacional, BanEcuador y Guayaquil."),
     agrupar_hasta: Optional[int] = Form(None, description="Agrupar hasta ($). Requerido para Pichincha."),
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.CONTADOR])),
@@ -26,7 +26,7 @@ async def procesar_archivo_bancario(
     Retorna el archivo procesado en formato .txt con codificación cp1252.
     
     Bancos soportados:
-    - Pacífico, Pacífico-Todo, Pacífico sin Pichincha: Requiere parámetro 'cuota'
+    - Pacífico, Pacífico-Todo, Pacífico sin Pichincha, Pacífico Interbancario: Requiere parámetro 'cuota'
     - Internacional, Internacional-Todo: Requiere parámetro 'cuota'
     - BanEcuador, BanEcuador-Todo: Requiere parámetro 'cuota'
     - Guayaquil, Guayaquil-Todo: Requiere parámetro 'cuota'
@@ -35,7 +35,7 @@ async def procesar_archivo_bancario(
     """
     # Validar banco
     bancos_validos = [
-        "Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha",
+        "Pacífico", "Pacífico-Todo", "Pacífico sin Pichincha", "Pacífico Interbancario",
         "Internacional", "Internacional-Todo",
         "BanEcuador", "BanEcuador-Todo",
         "Guayaquil", "Guayaquil-Todo",

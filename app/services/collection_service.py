@@ -256,21 +256,43 @@ class CollectionService:
                     # Obtener número de cuenta
                     account_number = str(account.account_number).strip() if account.account_number else ""
                     
-                    # Obtener código del banco (bce_code)
+                    # Obtener código del banco (bce_code) y nombre del banco
                     bank_code = ""
-                    if type_gestion.lower() == "interbancario":
-                        if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
-                            relation = interbank_relations_map[account.bank_interbank_id]
-                            if relation and relation.bce_code:
-                                bank_code = str(relation.bce_code).strip()
-                        elif account.bank_interbank:
-                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
-                            if bce_code:
-                                bank_code = str(bce_code).strip()
+                    bank_name = ""
+                    
+                    # Si tiene cuenta interbancaria, usar el nombre del banco interbancario
+                    if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                        relation = interbank_relations_map[account.bank_interbank_id]
+                        if relation and relation.bce_code:
+                            bank_code = str(relation.bce_code).strip()
+                        if relation and relation.name:
+                            bank_name = str(relation.name).strip()
                     elif account.bank_interbank:
                         bce_code = getattr(account.bank_interbank, 'bce_code', None)
                         if bce_code:
                             bank_code = str(bce_code).strip()
+                        if account.bank_interbank.name:
+                            bank_name = str(account.bank_interbank.name).strip()
+                    
+                    # Si no tiene interbancario, usar el banco directo
+                    if not bank_name and account.bank and account.bank.name:
+                        bank_name = str(account.bank.name).strip()
+                    
+                    # Obtener código del banco si no se obtuvo antes
+                    if not bank_code:
+                        if type_gestion.lower() == "interbancario":
+                            if account.bank_interbank_id and account.bank_interbank_id in interbank_relations_map:
+                                relation = interbank_relations_map[account.bank_interbank_id]
+                                if relation and relation.bce_code:
+                                    bank_code = str(relation.bce_code).strip()
+                            elif account.bank_interbank:
+                                bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                                if bce_code:
+                                    bank_code = str(bce_code).strip()
+                        elif account.bank_interbank:
+                            bce_code = getattr(account.bank_interbank, 'bce_code', None)
+                            if bce_code:
+                                bank_code = str(bce_code).strip()
                     
                     # Mapear tipo de cuenta
                     account_type = "00"  # Por defecto Cuenta Corriente
@@ -299,6 +321,7 @@ class CollectionService:
                         account_number=account_number,
                         account_type=account_type,
                         bank_code=bank_code,
+                        bank_name=bank_name,
                         receivables=receivables,
                         items=items
                     )
@@ -314,6 +337,7 @@ class CollectionService:
         account_number: str,
         account_type: str,
         bank_code: str,
+        bank_name: str,
         receivables: List[AccountReceivable],
         items: List[InvoiceItem]
     ) -> Optional[str]:
@@ -370,12 +394,16 @@ class CollectionService:
         # 17-31: Valor (13 enteros + 2 decimales sin separador)
         valor = self._format_amount_13_2(total_amount)
         
-        # 32-46: Identificación del Servicio (invoice_number, 15 caracteres)
-        identificacion_servicio = (invoice.invoice_number[:15] if invoice.invoice_number else "").ljust(15)
+        # 32-46: Identificación del Servicio (invoice_number sin guiones, 15 caracteres)
+        invoice_number_clean = re.sub(r'[^\d]', '', invoice.invoice_number) if invoice.invoice_number else ""
+        identificacion_servicio = invoice_number_clean[:15].ljust(15)
         
         # 47-66: Referencia para el estado de cuenta (20 caracteres)
-        # Usar el invoice_number como referencia
-        referencia = (invoice.invoice_number[:20] if invoice.invoice_number else "").ljust(20)
+        # Usar el nombre del banco normalizado (mayúsculas, sin tildes, máximo 20 caracteres)
+        if bank_name:
+            referencia = normalizar_nombre_cliente(bank_name)[:20].ljust(20)
+        else:
+            referencia = " " * 20
         
         # 67-68: Forma de pago (Siempre "CU")
         forma_pago = "CU"
@@ -383,13 +411,15 @@ class CollectionService:
         # 69-71: Moneda (Siempre "USD")
         moneda = "USD"
         
-        # 72-101: Nombre del Tercero (30 caracteres)
+        # 72-101: Nombre del Tercero (30 caracteres) - normalizado a mayúsculas, sin tildes, respetando ñ
         nombre_tercero = ""
         if client.business_name:
-            nombre_tercero = client.business_name[:30]
+            nombre_tercero = client.business_name
         else:
-            nombre_tercero = client.full_name[:30]
-        nombre_tercero = nombre_tercero.ljust(30)
+            nombre_tercero = client.full_name or ""
+        # Normalizar el nombre (mayúsculas, sin tildes, sin guiones, respetando ñ)
+        nombre_tercero = normalizar_nombre_cliente(nombre_tercero)
+        nombre_tercero = nombre_tercero[:30].ljust(30)
         
         # 102-103: No utilizado (Espacios en blanco)
         no_utilizado_2 = "  "
@@ -422,19 +452,19 @@ class CollectionService:
         numero_cuenta = (account_number[:20] if account_number else "").ljust(20)
         
         # 204-212: Valor IVA Servicios (7 enteros + 2 decimales sin separador)
-        valor_iva_servicios = self._format_amount_7_2(iva_services)
+        # valor_iva_servicios = self._format_amount_7_2(iva_services)
         
         # 213-213: Tipo Prestación (Siempre "A")
-        tipo_prestacion = "A"
+        tipo_prestacion = "000000000A000000000"
         
         # 214-222: Valor IVA Bienes (7 enteros + 2 decimales sin separador)
-        valor_iva_bienes = self._format_amount_7_2(iva_goods)
+        # valor_iva_bienes = self._format_amount_7_2(iva_goods)
         
-        # 223-232: Valor Base Imponible Servicios (8 enteros + 2 decimales sin separador)
-        valor_base_servicios = self._format_amount_8_2(base_services)
+        # # 223-232: Valor Base Imponible Servicios (8 enteros + 2 decimales sin separador)
+        # valor_base_servicios = self._format_amount_8_2(base_services)
         
-        # 233-242: Valor Base Imponible Bienes (8 enteros + 2 decimales sin separador)
-        valor_base_bienes = self._format_amount_8_2(base_goods)
+        # # 233-242: Valor Base Imponible Bienes (8 enteros + 2 decimales sin separador)
+        # valor_base_bienes = self._format_amount_8_2(base_goods)
         
         # Construir la línea completa (242 caracteres)
         line = (
@@ -456,11 +486,11 @@ class CollectionService:
             no_utilizado_4 +
             codigo_banco +
             numero_cuenta +
-            valor_iva_servicios +
-            tipo_prestacion +
-            valor_iva_bienes +
-            valor_base_servicios +
-            valor_base_bienes
+            # valor_iva_servicios +
+            tipo_prestacion
+            # valor_iva_bienes +
+            # valor_base_servicios +
+            # valor_base_bienes
         )
         
         return line
