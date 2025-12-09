@@ -11,7 +11,7 @@ UMBRAL_SOBRANTE = 9.00  # dólares SOBRANTE DE UNA CUOTA Y NO SE GENERE UNA NUEV
 
 
 def normalizar_nombre_cliente(nombre: str) -> str:
-    """Normaliza el nombre del cliente: mayúsculas, sin tildes, sin caracteres especiales excepto ñ."""
+    """Normaliza el nombre del cliente: mayúsculas, sin tildes, sin comas, sin puntos, sin caracteres especiales excepto ñ."""
     if not nombre:
         return ""
     
@@ -32,6 +32,9 @@ def normalizar_nombre_cliente(nombre: str) -> str:
             resultado.append(char)
     
     nombre = ''.join(resultado)
+    
+    # Eliminar comas y puntos
+    nombre = nombre.replace(',', ' ').replace('.', ' ')
     
     # Eliminar caracteres especiales, mantener solo letras, números, espacios y ñ
     nombre = re.sub(r'[^A-Z0-9\sÑ]', '', nombre)
@@ -544,7 +547,13 @@ class BankFileProcessorService:
                 
                 for _ in range(cantidad_cuotas):
                     nueva = row.copy()
+                    nueva[1] = "800638421"  # Valor fijo después de CO
                     nueva[6] = int(round(cuota * 100))
+                    # Normalizar nombre (columna 13) y dirección (columna 14)
+                    if 13 < n_cols:
+                        nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
+                    if 14 < n_cols:
+                        nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
                     for idx in idx_na:
                         if idx < n_cols:
                             nueva[idx] = "NA"
@@ -556,19 +565,45 @@ class BankFileProcessorService:
                         ult[6] = int(ult[6]) + int(round(restante * 100))
                     else:
                         nueva = row.copy()
+                        nueva[1] = "800638421"  # Valor fijo después de CO
                         nueva[6] = int(round(restante * 100))
+                        # Normalizar nombre (columna 13) y dirección (columna 14)
+                        if 13 < n_cols:
+                            nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
+                        if 14 < n_cols:
+                            nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
                         for idx in idx_na:
                             if idx < n_cols:
                                 nueva[idx] = "NA"
                         nuevas_filas.append(_fit_cols(nueva))
             else:
                 nueva = row.copy()
+                nueva[1] = "800638421"  # Valor fijo después de CO
+                # Normalizar nombre (columna 13) y dirección (columna 14)
+                if 13 < n_cols:
+                    nueva[13] = normalizar_nombre_cliente(str(nueva[13]) if pd.notna(nueva[13]) else "")
+                if 14 < n_cols:
+                    nueva[14] = normalizar_nombre_cliente(str(nueva[14]) if pd.notna(nueva[14]) else "")
                 for idx in idx_na:
                     if idx < n_cols:
                         nueva[idx] = "NA"
                 nuevas_filas.append(_fit_cols(nueva))
         
         df_final = pd.DataFrame(nuevas_filas, columns=range(n_cols))
+        
+        # Asegurar que la columna 1 siempre tenga "800638421" en todas las filas
+        if 1 in df_final.columns:
+            df_final[1] = "800638421"
+        
+        # Asegurar normalización de nombres y direcciones en todas las filas
+        if 13 in df_final.columns:
+            df_final[13] = df_final[13].astype(str).apply(
+                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
+            )
+        if 14 in df_final.columns:
+            df_final[14] = df_final[14].astype(str).apply(
+                lambda x: normalizar_nombre_cliente(x) if pd.notna(x) and x != "nan" else ""
+            )
         
         # Crear archivo temporal de salida
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:

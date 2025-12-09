@@ -945,8 +945,8 @@ class CollectionService:
         # CO: siempre "CO"
         co = "CO"
         
-        # CTA EMPRESA: número de cuenta bancaria de la empresa
-        cta_empresa = company_account_number.strip() if company_account_number else ""
+        # CTA EMPRESA: valor fijo "800638421" (no usar company_account_number)
+        cta_empresa = "800638421"
         
         # SECUENCIAL: número secuencial
         secuencial_str = str(secuencial)
@@ -998,14 +998,10 @@ class CollectionService:
         # CED, RUC, PAS: identificación del cliente
         identificacion = client.identification.strip() if client.identification else ""
         
-        # NOMBRE: nombre completo del cliente
-        nombre_cliente = ""
-        if client.business_name:
-            nombre_cliente = client.business_name.strip()
-        else:
-            nombre_cliente = client.full_name.strip()
-        # Remover espacios múltiples
-        nombre_cliente = " ".join(nombre_cliente.split())
+        # NOMBRE: nombre completo del cliente (usar full_name, no business_name)
+        nombre_cliente = client.full_name.strip() if client.full_name else ""
+        # Normalizar nombre: mayúsculas, sin tildes, sin comas, sin puntos
+        nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
         
         # DIRECCION: dirección del cliente (puede estar en addresses JSON o en address legacy)
         # Dividir en dos campos según el ejemplo
@@ -1017,8 +1013,8 @@ class CollectionService:
         elif client.address:
             direccion_completa = client.address.strip()
         
-        # Remover espacios múltiples
-        direccion_completa = " ".join(direccion_completa.split())
+        # Normalizar dirección: mayúsculas, sin tildes, sin comas, sin puntos
+        direccion_completa = normalizar_nombre_cliente(direccion_completa)
         
         # Dividir la dirección en dos partes (aproximadamente por la mitad o en un punto lógico)
         # Si la dirección es muy larga, dividirla; si no, usar la primera parte y dejar la segunda vacía
