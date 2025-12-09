@@ -1,11 +1,45 @@
 import os
 import tempfile
 import pandas as pd
+import unicodedata
+import re
 from typing import Tuple, Optional
 from fastapi import UploadFile, HTTPException, status
 
 
 UMBRAL_SOBRANTE = 9.00  # dólares SOBRANTE DE UNA CUOTA Y NO SE GENERE UNA NUEVA
+
+
+def normalizar_nombre_cliente(nombre: str) -> str:
+    """Normaliza el nombre del cliente: mayúsculas, sin tildes, sin caracteres especiales excepto ñ."""
+    if not nombre:
+        return ""
+    
+    # Convertir a mayúsculas
+    nombre = nombre.upper()
+    
+    # Normalizar unicode (NFD separa caracteres base de diacríticos)
+    nombre = unicodedata.normalize('NFD', nombre)
+    
+    # Eliminar tildes y diacríticos, pero mantener la ñ
+    resultado = []
+    for char in nombre:
+        # Si es una ñ (mayúscula o minúscula), mantenerla
+        if char in ['Ñ', 'ñ']:
+            resultado.append('Ñ')
+        # Si es un carácter base (sin diacrítico), mantenerlo
+        elif unicodedata.category(char) != 'Mn':  # Mn = Mark, nonspacing (diacríticos)
+            resultado.append(char)
+    
+    nombre = ''.join(resultado)
+    
+    # Eliminar caracteres especiales, mantener solo letras, números, espacios y ñ
+    nombre = re.sub(r'[^A-Z0-9\sÑ]', '', nombre)
+    
+    # Limpiar espacios múltiples
+    nombre = ' '.join(nombre.split())
+    
+    return nombre
 
 
 def debe_sumarse_al_anterior(restante: float, umbral: float = UMBRAL_SOBRANTE) -> bool:
@@ -460,6 +494,10 @@ class BankFileProcessorService:
                 nuevas_filas.append(row)
         
         df_final = pd.DataFrame(nuevas_filas)
+        
+        # Normalizar nombre del cliente (columna 5) - convertir a mayúsculas, sin tildes, sin caracteres especiales excepto ñ
+        if len(df_final.columns) > 5:
+            df_final[5] = df_final[5].astype(str).apply(normalizar_nombre_cliente)
         
         # Crear archivo temporal de salida
         with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.txt', encoding='cp1252') as tmp_output:

@@ -4,6 +4,8 @@ from sqlalchemy import select, and_, or_, func
 from sqlalchemy.orm import selectinload
 from decimal import Decimal
 from datetime import date
+import unicodedata
+import re
 
 from app.core.exceptions import NotFoundException
 from app.models.bank import Bank, ClientBankAccount, ClientBankAccountStatus, BankInterbank
@@ -19,6 +21,38 @@ from app.models.company import Company
 class CollectionService:
     def __init__(self, db: AsyncSession):
         self.db = db
+    
+    @staticmethod
+    def _normalizar_nombre_cliente(nombre: str) -> str:
+        """Normaliza el nombre del cliente: mayúsculas, sin tildes, sin caracteres especiales excepto ñ."""
+        if not nombre:
+            return ""
+        
+        # Convertir a mayúsculas
+        nombre = nombre.upper()
+        
+        # Normalizar unicode (NFD separa caracteres base de diacríticos)
+        nombre = unicodedata.normalize('NFD', nombre)
+        
+        # Eliminar tildes y diacríticos, pero mantener la ñ
+        resultado = []
+        for char in nombre:
+            # Si es una ñ (mayúscula o minúscula), mantenerla
+            if char in ['Ñ', 'ñ']:
+                resultado.append('Ñ')
+            # Si es un carácter base (sin diacrítico), mantenerlo
+            elif unicodedata.category(char) != 'Mn':  # Mn = Mark, nonspacing (diacríticos)
+                resultado.append(char)
+        
+        nombre = ''.join(resultado)
+        
+        # Eliminar caracteres especiales, mantener solo letras, números, espacios y ñ
+        nombre = re.sub(r'[^A-Z0-9\sÑ]', '', nombre)
+        
+        # Limpiar espacios múltiples
+        nombre = ' '.join(nombre.split())
+        
+        return nombre
 
     async def get_collections(
         self,
@@ -661,7 +695,7 @@ class CollectionService:
         else:
             n_fac_ultimos_9 = digits_only.zfill(9)
         
-        # NOMBRE CLIENTE: nombre completo del cliente (sin espacios extra)
+        # NOMBRE CLIENTE: nombre completo del cliente (mayúsculas, sin tildes, sin caracteres especiales excepto ñ)
         nombre_cliente = ""
         if client.business_name:
             nombre_cliente = client.business_name.strip()
@@ -669,6 +703,8 @@ class CollectionService:
             nombre_cliente = client.full_name.strip()
         # Remover espacios múltiples
         nombre_cliente = " ".join(nombre_cliente.split())
+        # Normalizar: mayúsculas, sin tildes, sin caracteres especiales excepto ñ
+        nombre_cliente = self._normalizar_nombre_cliente(nombre_cliente)
         
         # CEDULA: identificación del cliente
         cedula = client.identification.strip() if client.identification else ""
