@@ -1984,17 +1984,20 @@ class CollectionService:
         # 13: NOMBRE Y APELLIDOS
         campos.append(nombre_cliente)
         
-        # 14: DIRECCION
-        campos.append(client_address)
+        # 14: DIRECCION (normalizada: mayúsculas, sin tildes, sin comas, sin puntos, respetando ñ)
+        direccion_normalizada = normalizar_nombre_cliente(client_address) if client_address else ""
+        campos.append(direccion_normalizada)
         
-        # 15: CANTON
-        campos.append(client.canton or "")
+        # 15: CANTON (normalizada: mayúsculas, sin tildes, sin comas, sin puntos, respetando ñ)
+        canton_normalizado = normalizar_nombre_cliente(client.canton) if client.canton else ""
+        campos.append(canton_normalizado)
         
         # 16: TELEFONO
         campos.append(client_phone)
         
-        # 17: MATRIS EMPRESA
-        campos.append(matris_empresa)
+        # 17: MATRIS EMPRESA (normalizada: mayúsculas, sin tildes, sin comas, sin puntos, respetando ñ)
+        matris_normalizada = normalizar_nombre_cliente(matris_empresa) if matris_empresa else ""
+        campos.append(matris_normalizada)
         
         # 18: (vacío)
         campos.append("")
