@@ -73,6 +73,8 @@ def receivable_to_dict(r):
             "total_debit": getattr(r.journal_entry, "total_debit", None),
             "total_credit": getattr(r.journal_entry, "total_credit", None),
         } if getattr(r, "journal_entry", None) else None),
+        # payment_receipt_description se agregará en el endpoint después de consultar
+        "payment_receipt_description": None,
     }
 
 
@@ -90,6 +92,9 @@ async def list_receivables(
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
+    from sqlalchemy import select
+    from app.models import PaymentReceiptItem, PaymentReceipt
+    
     service = ReceivablesService(db)
     items, total = await service.list(
         company_id, 
@@ -103,7 +108,54 @@ async def list_receivables(
         fecha_hasta=fecha_hasta
     )
     pages = (total + size - 1) // size
-    responses = [AccountReceivableResponse.model_validate(receivable_to_dict(i)) for i in items]
+    
+    # Obtener los IDs de las cuentas por cobrar
+    receivable_ids = [item.id for item in items]
+    
+    # Consultar los PaymentReceiptItem y PaymentReceipt asociados
+    payment_receipt_descriptions = {}
+    if receivable_ids:
+        payment_items_result = await db.execute(
+            select(PaymentReceiptItem, PaymentReceipt)
+            .join(PaymentReceipt, PaymentReceiptItem.receipt_id == PaymentReceipt.id)
+            .where(PaymentReceiptItem.accounts_receivable_id.in_(receivable_ids))
+        )
+        payment_items = payment_items_result.all()
+        
+        # Crear un diccionario con la descripción del payment_receipt por receivable_id
+        for payment_item, payment_receipt in payment_items:
+            receivable_id = payment_item.accounts_receivable_id
+            # Si hay múltiples payment_receipts para la misma receivable, tomar el más reciente
+            if receivable_id not in payment_receipt_descriptions:
+                payment_receipt_descriptions[receivable_id] = {
+                    'description': payment_receipt.description,
+                    'created_at': payment_receipt.created_at
+                }
+            else:
+                # Comparar fechas para obtener el más reciente
+                existing_date = payment_receipt_descriptions[receivable_id]['created_at']
+                if payment_receipt.created_at and existing_date:
+                    if payment_receipt.created_at > existing_date:
+                        payment_receipt_descriptions[receivable_id] = {
+                            'description': payment_receipt.description,
+                            'created_at': payment_receipt.created_at
+                        }
+                elif payment_receipt.created_at:
+                    # Si el nuevo tiene fecha pero el existente no, usar el nuevo
+                    payment_receipt_descriptions[receivable_id] = {
+                        'description': payment_receipt.description,
+                        'created_at': payment_receipt.created_at
+                    }
+    
+    # Construir las respuestas con la descripción del payment_receipt
+    responses = []
+    for item in items:
+        item_dict = receivable_to_dict(item)
+        # Agregar la descripción del payment_receipt si existe
+        if item.id in payment_receipt_descriptions:
+            item_dict['payment_receipt_description'] = payment_receipt_descriptions[item.id]['description']
+        responses.append(AccountReceivableResponse.model_validate(item_dict))
+    
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages)
 
 

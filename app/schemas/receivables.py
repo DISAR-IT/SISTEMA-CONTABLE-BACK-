@@ -37,6 +37,7 @@ class AccountReceivableResponse(AccountReceivableBase, IDMixin, TimestampMixin, 
     invoice: Optional[dict] = None
     sales_note: Optional[dict] = None
     journal: Optional[dict] = None
+    payment_receipt_description: Optional[str] = Field(None, description="Descripción del payment_receipt asociado")
 
 
 class ReceivableInstallmentPatch(BaseModel):

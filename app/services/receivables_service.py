@@ -44,7 +44,7 @@ class ReceivablesService:
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None
     ) -> Tuple[List[AccountReceivable], int]:
-        from app.models import Invoice
+        from app.models import Invoice, PaymentReceiptItem, PaymentReceipt
         
         q = (
             select(AccountReceivable)
