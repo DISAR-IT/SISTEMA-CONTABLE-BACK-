@@ -33,6 +33,7 @@ from .credit_type import CreditType, CreditTypeEstado
 from .audit_log import AuditLog
 from .payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptMethod
 from .price_type import PriceType, ProductPrice, ServicePrice
+from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
 
 __all__ = [
     "TaxType",
@@ -108,4 +109,7 @@ __all__ = [
     "PriceType",
     "ProductPrice",
     "ServicePrice",
+    "ReceivedVoucher",
+    "ReceivedVoucherItem",
+    "ReceivedVoucherStatus",
 ]
