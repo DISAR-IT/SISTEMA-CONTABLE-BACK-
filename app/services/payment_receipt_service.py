@@ -41,13 +41,17 @@ class PaymentReceiptService:
         page: int = 1,
         size: int = 10
     ) -> Tuple[List[PaymentReceipt], int]:
-        """Listar recibos con paginación"""
+        """Listar recibos con paginación y todas las relaciones necesarias"""
+        from app.models import Invoice, SalesNote
+        
         q = (
             select(PaymentReceipt)
             .options(
                 selectinload(PaymentReceipt.client),
-                selectinload(PaymentReceipt.items),
-                selectinload(PaymentReceipt.methods),
+                selectinload(PaymentReceipt.items).selectinload(PaymentReceiptItem.receivable).selectinload(AccountReceivable.invoice),
+                selectinload(PaymentReceipt.items).selectinload(PaymentReceiptItem.receivable).selectinload(AccountReceivable.sales_note),
+                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.payment_form),
+                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.client_bank_account).selectinload(ClientBankAccount.bank),
             )
             .where(PaymentReceipt.company_id == company_id)
             .order_by(PaymentReceipt.date.desc(), PaymentReceipt.id.desc())

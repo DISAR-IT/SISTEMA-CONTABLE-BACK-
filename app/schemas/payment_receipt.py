@@ -69,14 +69,20 @@ class PaymentReceiptResponse(PaymentReceiptBase, IDMixin, TimestampMixin, BaseSc
 
 
 class PaymentReceiptListResponse(BaseModel):
-    """Schema simplificado para el listado de recibos de pago"""
-    id: int
-    client_name: str = Field(..., description="Nombre del cliente")
-    client_identification: str = Field(..., description="Identificación del cliente")
-    registration_date: datetime = Field(..., description="Fecha en la que se registró el cobro")
-    status: str = Field(default="activo", description="Estado del recibo")
-    total_amount: Decimal = Field(..., description="Valor del cobro")
+    """Schema para el listado de recibos de pago con estructura completa"""
+    numero: int = Field(..., description="Número del recibo (ID)")
+    cliente: str = Field(..., description="Nombre del cliente")
+    identificacion: str = Field(..., description="Identificación del cliente")
+    fecha: date = Field(..., description="Fecha del recibo")
+    estado: str = Field(default="Procesado", description="Estado del recibo")
+    ventas: str = Field(..., description="Facturas y notas de venta cobradas")
+    cobros: str = Field(..., description="Descripción y métodos de cobro")
+    cobro_amount: Decimal = Field(..., description="Monto cobrado", alias="$ Cobro")
+    retenciones_amount: Decimal = Field(default=Decimal("0.00"), description="Monto de retenciones", alias="$ Retenciones")
+    total_amount: Decimal = Field(..., description="Monto total", alias="$ Total")
+    usuario_procesa: Optional[str] = Field(default=None, description="Usuario que procesó el recibo")
 
     class Config:
         from_attributes = True
+        populate_by_name = True
 

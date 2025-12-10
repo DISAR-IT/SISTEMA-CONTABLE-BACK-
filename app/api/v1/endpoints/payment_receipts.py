@@ -129,18 +129,27 @@ async def list_payment_receipts(
 ):
     """Listar recibos de cobro con paginación
     
-    Retorna información simplificada:
-    - Nombre del cliente
-    - Identificación del cliente
-    - Fecha de registro del cobro
-    - Estado
-    - Valor del cobro
+    Retorna información completa con estructura similar a la tabla de cobros:
+    - Número del recibo
+    - Cliente e identificación
+    - Fecha del recibo
+    - Estado (Procesado)
+    - Ventas: facturas y notas de venta cobradas
+    - Cobros: descripción y métodos de pago
+    - Montos: cobro, retenciones y total
     """
+    from decimal import Decimal
+    
+    def format_amount(amount: Decimal) -> str:
+        """Formatea un monto con separadores de miles"""
+        amount_float = float(amount)
+        return f"{amount_float:,.2f}"
+    
     service = PaymentReceiptService(db)
     items, total = await service.list(company_id, client_id=client_id, page=page, size=size)
     pages = (total + size - 1) // size
     
-    # Convertir a formato simplificado para el listado
+    # Convertir a formato completo para el listado
     responses = []
     for item in items:
         client = item.client
@@ -152,15 +161,87 @@ async def list_payment_receipts(
             else:
                 client_name = client.full_name or ""
         
-        client_identification = client.identification if client else ""
+        # Formatear identificación con prefijo "Ced-" si existe
+        client_identification = ""
+        if client and client.identification:
+            client_identification = f"Ced-{client.identification}"
+        
+        # Formatear ventas (facturas y notas de venta)
+        ventas_lines = []
+        for receipt_item in item.items:
+            if receipt_item.receivable:
+                receivable = receipt_item.receivable
+                amount = receipt_item.amount
+                amount_formatted = format_amount(amount)
+                
+                # Verificar si tiene factura
+                if receivable.invoice:
+                    invoice = receivable.invoice
+                    invoice_number = invoice.invoice_number or ""
+                    ventas_lines.append(f"FAC - {invoice_number} - $ {amount_formatted}")
+                
+                # Verificar si tiene nota de venta
+                if receivable.sales_note:
+                    sales_note = receivable.sales_note
+                    sales_note_number = sales_note.sales_note_number or ""
+                    ventas_lines.append(f"N/V - {sales_note_number} - $ {amount_formatted}")
+        
+        ventas_str = "\n".join(ventas_lines) if ventas_lines else ""
+        
+        # Formatear cobros (description + métodos de pago)
+        cobros_lines = []
+        
+        # Agregar description si existe (como primera línea)
+        if item.description:
+            cobros_lines.append(item.description)
+        
+        # Agregar métodos de pago
+        for method in item.methods:
+            method_parts = []
+            
+            # Código de la forma de pago
+            if method.payment_form:
+                payment_form_code = method.payment_form.code or ""
+                method_parts.append(payment_form_code)
+            else:
+                method_parts.append("CTA")  # Por defecto "CTA" si no hay forma de pago
+            
+            # Referencia (número de cuenta bancaria o número de transacción)
+            reference = ""
+            if method.client_bank_account:
+                if method.client_bank_account.account_number:
+                    reference = method.client_bank_account.account_number
+                elif method.client_bank_account.bank:
+                    # Si no hay número de cuenta, usar ID del método como referencia
+                    reference = str(method.id)
+            else:
+                # Si no hay cuenta bancaria, usar el ID del método como referencia
+                reference = str(method.id)
+            
+            # Solo agregar referencia si existe
+            if reference:
+                method_parts.append(reference)
+            
+            # Monto formateado
+            amount_formatted = format_amount(method.amount)
+            method_parts.append(f"$ {amount_formatted}")
+            
+            cobros_lines.append(" - ".join(method_parts))
+        
+        cobros_str = "\n".join(cobros_lines) if cobros_lines else ""
         
         responses.append(PaymentReceiptListResponse(
-            id=item.id,
-            client_name=client_name,
-            client_identification=client_identification,
-            registration_date=item.created_at,
-            status="activo",  # Por defecto activo, ya que no hay campo de estado en el modelo
-            total_amount=item.total_amount
+            numero=item.id,
+            cliente=client_name,
+            identificacion=client_identification,
+            fecha=item.date,
+            estado="Procesado",
+            ventas=ventas_str,
+            cobros=cobros_str,
+            cobro_amount=item.total_amount,
+            retenciones_amount=Decimal("0.00"),
+            total_amount=item.total_amount,
+            usuario_procesa=None  # No hay campo de usuario en el modelo actual
         ))
     
     return ListResponse(
