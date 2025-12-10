@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import date
-from typing import List
+from typing import List, Optional
 
 from app.api.deps import get_db, require_admin_or_vendedor, get_company_context
 from app.models.user import User
@@ -18,6 +18,7 @@ async def get_collections(
     bank_id: str = Query(..., description="Bank ID"),
     fecha_desde: date = Query(..., description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date = Query(..., description="End date (YYYY-MM-DD)"),
+    category_id: Optional[int] = Query(None, description="Filtrar por categoría de cliente"),
     page: int = Query(1, ge=1, description="Número de página (solo para lines)"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página (solo para lines)"),
     current_user: User = Depends(require_admin_or_vendedor),
@@ -32,13 +33,16 @@ async def get_collections(
     
     Note: Las categories siempre se retornan completas sin paginar.
     Solo las lines se paginan según los parámetros page y size.
+    
+    Si se especifica category_id, solo se incluirán líneas de clientes de esa categoría.
     """
     service = CollectionService(db)
     result = await service.get_collections(
         bank_id=bank_id,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
-        company_id=company_id
+        company_id=company_id,
+        category_id=category_id
     )
     
     # Convertir las categorías a CategorySummary (siempre todas, sin paginar)

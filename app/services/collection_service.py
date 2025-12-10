@@ -60,7 +60,8 @@ class CollectionService:
         bank_id: str,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> Dict[str, Any]:
         """Genera las líneas de cobro según el banco especificado y calcula categorías"""
         
@@ -83,7 +84,8 @@ class CollectionService:
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
-                company_id=company_id
+                company_id=company_id,
+                category_id=category_id
             )
         elif "banecuador" in bank_name_lower:
             collection_lines = await self._get_banecuador_collections(
@@ -91,7 +93,8 @@ class CollectionService:
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
-                company_id=company_id
+                company_id=company_id,
+                category_id=category_id
             )
         elif "guayaquil" in bank_name_lower:
             collection_lines = await self._get_guayaquil_collections(
@@ -99,7 +102,8 @@ class CollectionService:
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
-                company_id=company_id
+                company_id=company_id,
+                category_id=category_id
             )
         elif "pichincha" in bank_name_lower:
             collection_lines = await self._get_pichincha_collections(
@@ -107,7 +111,8 @@ class CollectionService:
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
-                company_id=company_id
+                company_id=company_id,
+                category_id=category_id
             )
         elif "internacional" in bank_name_lower:
             collection_lines = await self._get_internacional_collections(
@@ -115,7 +120,8 @@ class CollectionService:
                 bank=bank,
                 fecha_desde=fecha_desde,
                 fecha_hasta=fecha_hasta,
-                company_id=company_id
+                company_id=company_id,
+                category_id=category_id
             )
         
         # Calcular categorías con totales (solo del banco seleccionado)
@@ -124,7 +130,8 @@ class CollectionService:
             bank=bank,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
-            company_id=company_id
+            company_id=company_id,
+            category_id=category_id
         )
         
         return {
@@ -138,7 +145,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[str]:
         """Genera las líneas de cobro para Banco Pacífico según la plantilla especificada"""
         
@@ -176,6 +184,8 @@ class CollectionService:
         invoice_query = select(Invoice).options(
             selectinload(Invoice.client),
             selectinload(Invoice.items)
+        ).join(
+            Client, Invoice.client_id == Client.id
         ).where(
             and_(
                 Invoice.company_id == company_id,
@@ -185,17 +195,28 @@ class CollectionService:
             )
         )
         
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            invoice_query = invoice_query.where(Client.category_id == category_id)
+        
         invoice_result = await self.db.execute(invoice_query)
         invoices = invoice_result.scalars().all()
         
         # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
-        receivables_query = select(AccountReceivable).where(
+        receivables_query = select(AccountReceivable).join(
+            Client, AccountReceivable.client_id == Client.id
+        ).where(
             and_(
                 AccountReceivable.company_id == company_id,
                 AccountReceivable.date_due >= fecha_desde,
                 AccountReceivable.date_due <= fecha_hasta
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
+        
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
         
@@ -619,7 +640,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[str]:
         """Genera las líneas de cobro para Banco del Ecuador
         Formato: VALOR|CUENTA BAN|COD BAND|RELLENO|N FAC UTIMOS 9 DIGITOS|NOMBRE CLIENTE|CEDULA|FAC O NV Y NUMERACION/NUMERO DE CUOTAS
@@ -662,6 +684,8 @@ class CollectionService:
             selectinload(AccountReceivable.client),
             selectinload(AccountReceivable.invoice),
             selectinload(AccountReceivable.sales_note)
+        ).join(
+            Client, AccountReceivable.client_id == Client.id
         ).where(
             and_(
                 AccountReceivable.company_id == company_id,
@@ -670,6 +694,10 @@ class CollectionService:
                 AccountReceivable.balance > 0  # Solo cuotas con saldo pendiente
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
         
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
@@ -875,7 +903,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[str]:
         """Genera las líneas de cobro para Banco Internacional
         Formato separado por tabs: CO	CTA EMPRESA	SECUENCIAL	SECUENCIAL DE FC/NV	CEDULA		USD	VALOR	CTA	COD. BANC	AHORRO O CORRIENTE	CUENTA		CEDULA (C) RUC (R) PASAPORTE(P)		CED, RUC, PAS	NOMBRE	DIRECCION	TELF	CIUDAD	NUM FAC / NV	NUM FAC / NV	VALOR	NA	NA	NA	0	NA	NA
@@ -937,6 +966,8 @@ class CollectionService:
             selectinload(AccountReceivable.client),
             selectinload(AccountReceivable.invoice),
             selectinload(AccountReceivable.sales_note)
+        ).join(
+            Client, AccountReceivable.client_id == Client.id
         ).where(
             and_(
                 AccountReceivable.company_id == company_id,
@@ -945,6 +976,10 @@ class CollectionService:
                 AccountReceivable.balance > 0
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
         
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
@@ -1266,7 +1301,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[str]:
         """Genera las líneas de cobro para Banco de Guayaquil
         Formato separado por tabs según especificación del banco
@@ -1327,6 +1363,8 @@ class CollectionService:
             selectinload(AccountReceivable.client),
             selectinload(AccountReceivable.invoice),
             selectinload(AccountReceivable.sales_note)
+        ).join(
+            Client, AccountReceivable.client_id == Client.id
         ).where(
             and_(
                 AccountReceivable.company_id == company_id,
@@ -1335,6 +1373,10 @@ class CollectionService:
                 AccountReceivable.balance > 0
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
         
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
@@ -1667,7 +1709,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[str]:
         """Genera las líneas de cobro para Banco Pichincha según formato CM SHORT
         Incluye todos los clientes con cuentas de Pichincha (directas o interbancarias)
@@ -1698,6 +1741,8 @@ class CollectionService:
         invoice_query = select(Invoice).options(
             selectinload(Invoice.client),
             selectinload(Invoice.items)
+        ).join(
+            Client, Invoice.client_id == Client.id
         ).where(
             and_(
                 Invoice.company_id == company_id,
@@ -1707,17 +1752,28 @@ class CollectionService:
             )
         )
         
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            invoice_query = invoice_query.where(Client.category_id == category_id)
+        
         invoice_result = await self.db.execute(invoice_query)
         invoices = invoice_result.scalars().all()
         
         # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
-        receivables_query = select(AccountReceivable).where(
+        receivables_query = select(AccountReceivable).join(
+            Client, AccountReceivable.client_id == Client.id
+        ).where(
             and_(
                 AccountReceivable.company_id == company_id,
                 AccountReceivable.date_due >= fecha_desde,
                 AccountReceivable.date_due <= fecha_hasta
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
+        
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
         
@@ -1961,13 +2017,13 @@ class CollectionService:
         campos.append("USD")
         
         # 6: VALOR
-        campos.append(valor_str)
+        campos.append(valor_str + "00")
         
         # 7: CUENTA
         campos.append("CTA")
         
         # 8: CODIGO BANCO (si es interbancario, usar el código; si no, vacío)
-        campos.append(bank_code if bank_code else "")
+        campos.append(bank_code if bank_code else "10")
         
         # 9: AHO/CTE
         campos.append(account_type)
@@ -2011,8 +2067,8 @@ class CollectionService:
         # 21: NUM FC / NV
         campos.append(invoice_number)
         
-        # Campos vacíos adicionales al final (hasta 40 campos totales)
-        num_campos_adicionales = max(0, 40 - len(campos))
+        # Campos vacíos adicionales al final (hasta 72 campos totales)
+        num_campos_adicionales = max(0, 72 - len(campos))
         for _ in range(num_campos_adicionales):
             campos.append("")
         
@@ -2057,7 +2113,8 @@ class CollectionService:
         bank: Bank,
         fecha_desde: date,
         fecha_hasta: date,
-        company_id: int
+        company_id: int,
+        category_id: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         """Calcula el total adeudado por categoría de clientes en el rango de fechas
         Solo cuenta clientes que tienen cuentas bancarias del banco especificado.
@@ -2139,12 +2196,18 @@ class CollectionService:
             )
         )
         
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            invoice_query = invoice_query.where(Client.category_id == category_id)
+        
         invoice_result = await self.db.execute(invoice_query)
         invoices_data = invoice_result.all()
         
         # Obtener todas las cuotas (AccountReceivable) relacionadas con estas facturas
         # Usamos date_due en el rango para obtener las cuotas relevantes
-        receivables_query = select(AccountReceivable).where(
+        receivables_query = select(AccountReceivable).join(
+            Client, AccountReceivable.client_id == Client.id
+        ).where(
             and_(
                 AccountReceivable.company_id == company_id,
                 AccountReceivable.date_due >= fecha_desde,
@@ -2153,6 +2216,10 @@ class CollectionService:
                 AccountReceivable.client_id.in_(client_ids_with_accounts)  # Solo clientes con cuentas del banco
             )
         )
+        
+        # Filtrar por categoría si se especifica
+        if category_id is not None:
+            receivables_query = receivables_query.where(Client.category_id == category_id)
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
         
