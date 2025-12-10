@@ -105,13 +105,39 @@ class AccountingService:
         )
         return result.scalar_one_or_none()
 
-    async def list_journals(self, company_id: int, page: int, size: int) -> Tuple[List[JournalEntry], int]:
+    async def list_journals(
+        self, 
+        company_id: int, 
+        page: int, 
+        size: int,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+        account_ids: Optional[List[int]] = None
+    ) -> Tuple[List[JournalEntry], int]:
         base_q = (
             select(JournalEntry)
             .options(selectinload(JournalEntry.lines))
             .where(JournalEntry.company_id == company_id)
-            .order_by(JournalEntry.date.desc(), JournalEntry.id.desc())
         )
+        
+        # Filtrar por fechas
+        if date_from:
+            base_q = base_q.where(JournalEntry.date >= date_from)
+        if date_to:
+            base_q = base_q.where(JournalEntry.date <= date_to)
+        
+        # Filtrar por cuentas (si se especifican, solo mostrar journals que tengan líneas con esas cuentas)
+        if account_ids:
+            # Subquery para obtener journal_ids que tienen líneas con las cuentas especificadas
+            journal_ids_with_accounts = (
+                select(JournalLine.journal_id)
+                .where(JournalLine.account_id.in_(account_ids))
+                .distinct()
+            )
+            base_q = base_q.where(JournalEntry.id.in_(journal_ids_with_accounts))
+        
+        base_q = base_q.order_by(JournalEntry.date.desc(), JournalEntry.id.desc())
+        
         count_q = select(func.count()).select_from(base_q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = base_q.offset((page - 1) * size).limit(size)

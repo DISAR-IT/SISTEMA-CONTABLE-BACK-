@@ -129,12 +129,42 @@ def journal_to_dict(j: JournalEntry):
 async def list_journals(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
+    date_from: Optional[date] = Query(None, description="Fecha desde (YYYY-MM-DD)"),
+    date_to: Optional[date] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
+    account_ids: Optional[str] = Query(None, description="IDs de cuentas separados por coma (ej: 1,2,3)"),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
+    """
+    Listar asientos contables con filtros opcionales.
+    
+    - date_from: Filtrar asientos desde esta fecha
+    - date_to: Filtrar asientos hasta esta fecha
+    - account_ids: Filtrar asientos que contengan estas cuentas (separadas por coma)
+    """
+    # Parsear account_ids si se proporcionan
+    account_ids_list = None
+    if account_ids:
+        try:
+            account_ids_list = [int(id.strip()) for id in account_ids.split(',') if id.strip()]
+            if not account_ids_list:
+                account_ids_list = None
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="account_ids debe ser una lista de números enteros separados por coma"
+            )
+    
     service = AccountingService(db)
-    items, total = await service.list_journals(company_id, page, size)
+    items, total = await service.list_journals(
+        company_id, 
+        page, 
+        size,
+        date_from=date_from,
+        date_to=date_to,
+        account_ids=account_ids_list
+    )
     pages = (total + size - 1) // size
     responses = [JournalEntryResponse.model_validate(journal_to_dict(j)) for j in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de asientos")
