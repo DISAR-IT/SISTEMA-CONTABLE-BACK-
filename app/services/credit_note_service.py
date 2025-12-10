@@ -13,6 +13,8 @@ from app.models.client import Client
 from app.models.product import Product
 from app.models.service import Service
 from app.models.establishment import Establishment
+from app.models.receivables import AccountReceivable, AccountsReceivableStatus
+from app.models.payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptMethod
 from app.schemas.credit_note import CreditNoteCreate, CreditNoteUpdate, CreditNoteStatusUpdate
 from app.schemas.common import PaginationParams
 
@@ -215,6 +217,20 @@ class CreditNoteService:
 
         await self.db.commit()
         created = await self.get_by_id(credit_note.id, company_id)
+        
+        # Verificar si se debe crear un payment_receipt automáticamente
+        # Si en reason hay la palabra "descuento" (case-insensitive) y hay un document.id
+        if data.reason and data.document and data.document.id:
+            reason_lower = data.reason.lower()
+            if "descuento" in reason_lower:
+                await self._create_payment_receipt_for_discount(
+                    credit_note=created,
+                    company_id=company_id,
+                    document_id=data.document.id,
+                    document_type=data.document.type,
+                    reason=data.reason
+                )
+        
         return created
 
     async def update(self, credit_note_id: int, company_id: int, data: CreditNoteUpdate) -> CreditNote:
@@ -273,5 +289,127 @@ class CreditNoteService:
         await self.db.commit()
         await self.db.refresh(cn)
         return cn
+
+    async def _create_payment_receipt_for_discount(
+        self,
+        credit_note: CreditNote,
+        company_id: int,
+        document_id: int,
+        document_type: str,
+        reason: str
+    ):
+        """Crea automáticamente un payment_receipt cuando se detecta 'descuento' en el reason"""
+        from decimal import Decimal
+        
+        # Obtener las AccountReceivable relacionadas al documento
+        if document_type == "invoice":
+            receivables_result = await self.db.execute(
+                select(AccountReceivable)
+                .where(
+                    AccountReceivable.invoice_id == document_id,
+                    AccountReceivable.company_id == company_id,
+                    AccountReceivable.client_id == credit_note.client_id
+                )
+            )
+        elif document_type == "sales_note":
+            receivables_result = await self.db.execute(
+                select(AccountReceivable)
+                .where(
+                    AccountReceivable.sales_note_id == document_id,
+                    AccountReceivable.company_id == company_id,
+                    AccountReceivable.client_id == credit_note.client_id
+                )
+            )
+        else:
+            return  # No crear payment_receipt si el tipo de documento no es válido
+        
+        receivables = receivables_result.scalars().all()
+        
+        if not receivables:
+            return  # No hay cuentas por cobrar relacionadas, no crear payment_receipt
+        
+        # Calcular el monto total disponible en las AccountReceivable
+        total_available = sum(Decimal(str(r.balance)) for r in receivables if r.balance and r.balance > 0)
+        
+        if total_available == 0:
+            return  # No hay balance disponible, no crear payment_receipt
+        
+        # El monto del payment_receipt será el total_amount de la nota de crédito
+        receipt_amount = Decimal(str(credit_note.total_amount))
+        
+        # Si el monto de la nota de crédito es mayor al disponible, usar el disponible
+        amount_to_apply = min(receipt_amount, total_available)
+        
+        # Crear el payment_receipt
+        payment_receipt = PaymentReceipt(
+            company_id=company_id,
+            client_id=credit_note.client_id,
+            date=credit_note.issue_date,
+            description=f"N/C - {credit_note.credit_note_number} - {reason}",
+            total_amount=amount_to_apply
+        )
+        self.db.add(payment_receipt)
+        await self.db.flush()
+        
+        # Crear los items del payment_receipt
+        # Filtrar solo las receivables con balance > 0
+        receivables_with_balance = [r for r in receivables if r.balance and Decimal(str(r.balance)) > 0]
+        
+        if not receivables_with_balance:
+            # Si no hay receivables con balance, eliminar el payment_receipt creado
+            await self.db.delete(payment_receipt)
+            await self.db.commit()
+            return
+        
+        # Distribuir el monto proporcionalmente entre las AccountReceivable
+        remaining_amount = amount_to_apply
+        for i, receivable in enumerate(receivables_with_balance):
+            receivable_balance = Decimal(str(receivable.balance))
+            
+            if i == len(receivables_with_balance) - 1:
+                # Último item, usar el monto restante para evitar problemas de redondeo
+                item_amount = remaining_amount
+            else:
+                # Distribuir proporcionalmente
+                proportion = receivable_balance / total_available
+                item_amount = (amount_to_apply * proportion).quantize(Decimal('0.01'))
+                remaining_amount -= item_amount
+            
+            # Asegurar que no exceda el balance disponible
+            item_amount = min(item_amount, receivable_balance)
+            
+            if item_amount > 0:
+                receipt_item = PaymentReceiptItem(
+                    receipt_id=payment_receipt.id,
+                    accounts_receivable_id=receivable.id,
+                    amount=item_amount
+                )
+                self.db.add(receipt_item)
+                
+                # Actualizar balance y status de la CxC
+                new_balance = receivable_balance - item_amount
+                if new_balance <= 0:
+                    new_status = AccountsReceivableStatus.PAID
+                    new_balance = Decimal('0')
+                elif new_balance > 0 and new_balance < receivable.total_amount:
+                    new_status = AccountsReceivableStatus.PARTIAL
+                else:
+                    new_status = AccountsReceivableStatus.PENDING
+                
+                await self.db.execute(
+                    update(AccountReceivable)
+                    .where(AccountReceivable.id == receivable.id)
+                    .values(balance=new_balance, status=new_status)
+                )
+        
+        # Crear el método de pago con payment_form_id = 1
+        payment_method = PaymentReceiptMethod(
+            receipt_id=payment_receipt.id,
+            amount=amount_to_apply,
+            payment_form_id=1
+        )
+        self.db.add(payment_method)
+        
+        await self.db.commit()
 
 
