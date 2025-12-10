@@ -2144,6 +2144,22 @@ class CollectionService:
                 valid_bank_interbank_ids.append(relation.id)
         else:
             valid_bank_ids = [bank_id]
+
+        # Lógica específica para Pichincha: incluir interbancarios con nombre "pichincha"
+        # Esto alinea la lógica con _get_pichincha_collections
+        if "pichincha" in bank.name.lower():
+            pichincha_interbanks = await self.db.execute(
+                select(BankInterbank).where(
+                    and_(
+                        BankInterbank.is_active == True,
+                        BankInterbank.name.ilike("%pichincha%")
+                    )
+                )
+            )
+            pichincha_relations = pichincha_interbanks.scalars().all()
+            for relation in pichincha_relations:
+                if relation.id not in valid_bank_interbank_ids:
+                    valid_bank_interbank_ids.append(relation.id)
         
         # Obtener IDs de clientes que tienen cuentas bancarias del banco especificado
         account_conditions = [
@@ -2153,21 +2169,17 @@ class CollectionService:
             ])
         ]
         
-        if type_gestion.lower() == "propio":
-            account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
-        elif type_gestion.lower() == "interbancario":
-            if valid_bank_interbank_ids:
-                account_conditions.append(
-                    or_(
-                        ClientBankAccount.bank_id.in_(valid_bank_ids),
-                        ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
-                    )
+        # Si hay interbancarios válidos (ya sea por type_gestion o por lógica Pichincha), incluirlos
+        if valid_bank_interbank_ids:
+            account_conditions.append(
+                or_(
+                    ClientBankAccount.bank_id.in_(valid_bank_ids),
+                    ClientBankAccount.bank_interbank_id.in_(valid_bank_interbank_ids)
                 )
-            else:
-                account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
+            )
         else:
             account_conditions.append(ClientBankAccount.bank_id.in_(valid_bank_ids))
-        
+            
         accounts_query = select(ClientBankAccount.client_id).where(and_(*account_conditions)).distinct()
         accounts_result = await self.db.execute(accounts_query)
         client_ids_with_accounts = {row[0] for row in accounts_result.all()}
@@ -2185,7 +2197,7 @@ class CollectionService:
         ).join(
             Client, Invoice.client_id == Client.id
         ).outerjoin(
-            Category, Client.category_id == Category.id
+            Client.category
         ).where(
             and_(
                 Invoice.company_id == company_id,
