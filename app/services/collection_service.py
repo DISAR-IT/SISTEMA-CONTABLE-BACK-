@@ -2035,8 +2035,6 @@ class CollectionService:
         matris_normalizada = normalizar_nombre_cliente(matris_empresa) if matris_empresa else ""
         campos.append(matris_normalizada)
         
-        # 18: (vacío)
-        campos.append("")
         
         # 19: NUM FC / NV
         campos.append(invoice_number)
