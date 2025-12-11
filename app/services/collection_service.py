@@ -448,10 +448,10 @@ class CollectionService:
         
         # 72-101: Nombre del Tercero (30 caracteres) - normalizado a mayúsculas, sin tildes, respetando ñ
         nombre_tercero = ""
-        if client.business_name:
-            nombre_tercero = client.business_name
+        if client.full_name:
+            nombre_tercero = client.full_name
         else:
-            nombre_tercero = client.full_name or ""
+            nombre_tercero = client.business_name or ""
         # Normalizar el nombre (mayúsculas, sin tildes, sin guiones, respetando ñ)
         nombre_tercero = normalizar_nombre_cliente(nombre_tercero)
         nombre_tercero = nombre_tercero[:30].ljust(30)
@@ -607,10 +607,10 @@ class CollectionService:
         
         # NOMBRE: nombre del cliente normalizado (mayúsculas, sin tildes, respetando ñ)
         nombre_cliente = ""
-        if client.business_name:
-            nombre_cliente = client.business_name
+        if client.full_name:
+            nombre_cliente = client.full_name
         else:
-            nombre_cliente = client.full_name or ""
+            nombre_cliente = client.business_name or ""
         nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
         
         # Construir la línea separada por tabs
@@ -876,10 +876,10 @@ class CollectionService:
         
         # NOMBRE CLIENTE: nombre completo del cliente (mayúsculas, sin tildes, sin caracteres especiales excepto ñ)
         nombre_cliente = ""
-        if client.business_name:
-            nombre_cliente = client.business_name.strip()
-        else:
+        if client.full_name:
             nombre_cliente = client.full_name.strip()
+        else:
+            nombre_cliente = client.business_name.strip()
         # Remover espacios múltiples
         nombre_cliente = " ".join(nombre_cliente.split())
         # Normalizar: mayúsculas, sin tildes, sin caracteres especiales excepto ñ
@@ -1614,51 +1614,31 @@ class CollectionService:
         
         # 14. Nombre del Cliente (40): nombre normalizado (sin padding)
         nombre_cliente = ""
-        if client.business_name:
-            nombre_cliente = client.business_name
+        if client.full_name:
+            nombre_cliente = client.full_name
         else:
-            nombre_cliente = client.full_name or ""
+            nombre_cliente = client.business_name or ""
         nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
         nombre_cliente = nombre_cliente[:40] if nombre_cliente else ""
         
         # 15. Dirección (40): opcional (sin padding, vacío si no hay)
+        # Se solicita que siempre vaya vacío
         direccion = ""
-        if client.addresses and isinstance(client.addresses, list) and len(client.addresses) > 0:
-            primary_index = client.primary_address_index if client.primary_address_index is not None else 0
-            if primary_index < len(client.addresses):
-                direccion = str(client.addresses[primary_index]).strip()
-        elif client.address:
-            direccion = client.address.strip()
-        direccion = normalizar_nombre_cliente(direccion)
-        direccion = direccion[:40] if direccion else ""
         
         # 16. Ciudad (20): opcional (sin padding, vacío si no hay)
+        # Se solicita que siempre vaya vacío
         ciudad = ""
-        if client.canton:
-            ciudad = client.canton.strip()
-        elif client.province:
-            ciudad = client.province.strip()
-        ciudad = normalizar_nombre_cliente(ciudad)
-        ciudad = ciudad[:20] if ciudad else ""
         
         # 17. Teléfono (20): opcional (sin padding, vacío si no hay)
+        # Se solicita que siempre vaya vacío
         telefono = ""
-        if client.phones and isinstance(client.phones, list) and len(client.phones) > 0:
-            primary_index = client.primary_phone_index if client.primary_phone_index is not None else 0
-            if primary_index < len(client.phones):
-                phone_str = str(client.phones[primary_index]).strip()
-                telefono = ''.join(filter(str.isdigit, phone_str))
-        elif client.phone:
-            phone_str = str(client.phone).strip()
-            telefono = ''.join(filter(str.isdigit, phone_str))
-        telefono = telefono[:20] if telefono else ""
         
         # 18. Localidad de pago / cobro (20): opcional (vacío)
         localidad = ""
         
         # 19. Referencia (200): "Factura No. XXX Y/Z" o "Nota No. XXX Y/Z" (sin padding)
         if document_type == "Factura":
-            referencia = f"Factura No. {document_number} {cuota_actual}/{total_cuotas}"
+            referencia = f"Nota No. {document_number} {cuota_actual}/{total_cuotas}"
         else:
             referencia = f"Nota No. {document_number} {cuota_actual}/{total_cuotas}"
         referencia = referencia[:200] if referencia else ""
