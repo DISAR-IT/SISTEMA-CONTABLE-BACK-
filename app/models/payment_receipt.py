@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, Numeric, Date, DateTime, ForeignKey
+from app.models.treasury import BankAccount
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 
@@ -54,7 +55,7 @@ class PaymentReceiptMethod(Base):
     receipt_id = Column(Integer, ForeignKey("payment_receipts.id"), nullable=False, index=True)
     amount = Column(Numeric(14, 2), nullable=False)
     payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
-    client_bank_account_id = Column(String(36), ForeignKey("client_bank_accounts.id"), nullable=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -62,7 +63,7 @@ class PaymentReceiptMethod(Base):
     # Relaciones
     receipt = relationship("PaymentReceipt", back_populates="methods")
     payment_form = relationship("PaymentForm")
-    client_bank_account = relationship("ClientBankAccount")
+    bank_account = relationship("BankAccount")
 
     def __repr__(self):
         return f"<PaymentReceiptMethod(id={self.id}, receipt_id={self.receipt_id}, amount={self.amount})>"

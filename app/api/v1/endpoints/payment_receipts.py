@@ -25,6 +25,7 @@ def receipt_to_dict(receipt):
     """Convertir recibo a diccionario con datos enriquecidos"""
     return {
         "id": receipt.id,
+        "receipt_number": str(receipt.id).zfill(9),
         "company_id": receipt.company_id,
         "client_id": receipt.client_id,
         "date": receipt.date,
@@ -69,7 +70,7 @@ def receipt_to_dict(receipt):
                 "receipt_id": method.receipt_id,
                 "amount": method.amount,
                 "payment_form_id": method.payment_form_id,
-                "client_bank_account_id": method.client_bank_account_id,
+                "bank_account_id": method.bank_account_id,
                 "created_at": method.created_at,
                 "updated_at": method.updated_at,
                 "payment_form": ({
@@ -77,15 +78,12 @@ def receipt_to_dict(receipt):
                     "code": getattr(method.payment_form, "code", None),
                     "name": getattr(method.payment_form, "name", None),
                 } if getattr(method, "payment_form", None) else None),
-                "client_bank_account": ({
-                    "id": getattr(method.client_bank_account, "id", None),
-                    "account_number": getattr(method.client_bank_account, "account_number", None),
-                    "account_type": getattr(method.client_bank_account, "account_type", None),
-                    "bank": ({
-                        "id": getattr(method.client_bank_account.bank, "id", None),
-                        "name": getattr(method.client_bank_account.bank, "name", None),
-                    } if getattr(method.client_bank_account, "bank", None) else None),
-                } if getattr(method, "client_bank_account", None) else None),
+                "bank_account": ({
+                    "id": getattr(method.bank_account, "id", None),
+                    "account_number": getattr(method.bank_account, "account_number", None),
+                    "account_type": getattr(method.bank_account, "type", None),
+                    "bank_name": getattr(method.bank_account, "bank_name", None),
+                } if getattr(method, "bank_account", None) else None),
             }
             for method in getattr(receipt, "methods", [])
         ],
@@ -208,10 +206,10 @@ async def list_payment_receipts(
             
             # Referencia (número de cuenta bancaria o número de transacción)
             reference = ""
-            if method.client_bank_account:
-                if method.client_bank_account.account_number:
-                    reference = method.client_bank_account.account_number
-                elif method.client_bank_account.bank:
+            if method.bank_account:
+                if method.bank_account.account_number:
+                    reference = method.bank_account.account_number
+                elif method.bank_account.bank_name:
                     # Si no hay número de cuenta, usar ID del método como referencia
                     reference = str(method.id)
             else:

@@ -25,7 +25,10 @@ class PaymentReceiptItemResponse(PaymentReceiptItemBase, IDMixin, TimestampMixin
 class PaymentReceiptMethodBase(BaseModel):
     amount: Decimal = Field(..., gt=0, description="Monto de la forma de pago")
     payment_form_id: Optional[int] = None
-    client_bank_account_id: Optional[str] = None
+    bank_account_id: Optional[int] = Field(None, alias="client_bank_account_id")
+
+    class Config:
+        populate_by_name = True
 
 
 class PaymentReceiptMethodCreate(PaymentReceiptMethodBase):
@@ -35,7 +38,7 @@ class PaymentReceiptMethodCreate(PaymentReceiptMethodBase):
 class PaymentReceiptMethodResponse(PaymentReceiptMethodBase, IDMixin, TimestampMixin, BaseSchema):
     receipt_id: int
     payment_form: Optional[dict] = None
-    client_bank_account: Optional[dict] = None
+    bank_account: Optional[dict] = None
 
 
 # Schemas para PaymentReceipt
@@ -62,6 +65,7 @@ class PaymentReceiptUpdate(BaseModel):
 
 
 class PaymentReceiptResponse(PaymentReceiptBase, IDMixin, TimestampMixin, BaseSchema):
+    receipt_number: str = Field(..., description="Número del recibo (ID con ceros)")
     company_id: int
     items: List[PaymentReceiptItemResponse] = []
     methods: List[PaymentReceiptMethodResponse] = []

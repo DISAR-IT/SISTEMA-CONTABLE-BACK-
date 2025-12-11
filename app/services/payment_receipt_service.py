@@ -11,6 +11,7 @@ from app.models import (
     Client, AccountReceivable, AccountsReceivableStatus,
     PaymentForm, ClientBankAccount
 )
+from app.models.treasury import BankAccount
 from app.schemas.payment_receipt import (
     PaymentReceiptCreate, PaymentReceiptUpdate
 )
@@ -28,7 +29,7 @@ class PaymentReceiptService:
                 selectinload(PaymentReceipt.client),
                 selectinload(PaymentReceipt.items).selectinload(PaymentReceiptItem.receivable).selectinload(AccountReceivable.invoice),
                 selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.payment_form),
-                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.client_bank_account).selectinload(ClientBankAccount.bank),
+                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.bank_account),
             )
             .where(PaymentReceipt.id == receipt_id, PaymentReceipt.company_id == company_id)
         )
@@ -51,7 +52,7 @@ class PaymentReceiptService:
                 selectinload(PaymentReceipt.items).selectinload(PaymentReceiptItem.receivable).selectinload(AccountReceivable.invoice),
                 selectinload(PaymentReceipt.items).selectinload(PaymentReceiptItem.receivable).selectinload(AccountReceivable.sales_note),
                 selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.payment_form),
-                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.client_bank_account).selectinload(ClientBankAccount.bank),
+                selectinload(PaymentReceipt.methods).selectinload(PaymentReceiptMethod.bank_account),
             )
             .where(PaymentReceipt.company_id == company_id)
             .order_by(PaymentReceipt.date.desc(), PaymentReceipt.id.desc())
@@ -141,14 +142,14 @@ class PaymentReceiptService:
                 if missing_forms:
                     raise NotFoundException(f"Formas de pago no encontradas o inactivas: {sorted(missing_forms)}")
 
-            # Validar cuentas bancarias del cliente
-            bank_account_ids = [m.client_bank_account_id for m in data.methods if m.client_bank_account_id]
+            # Validar cuentas bancarias de la empresa (treasury)
+            bank_account_ids = [m.bank_account_id for m in data.methods if m.bank_account_id]
             if bank_account_ids:
                 bank_accounts = await self.db.execute(
-                    select(ClientBankAccount)
+                    select(BankAccount)
                     .where(
-                        ClientBankAccount.id.in_(bank_account_ids),
-                        ClientBankAccount.client_id == data.client_id
+                        BankAccount.id.in_(bank_account_ids),
+                        BankAccount.company_id == company_id
                     )
                 )
                 bank_accounts_list = bank_accounts.scalars().all()
@@ -156,7 +157,7 @@ class PaymentReceiptService:
                 missing_accounts = set(bank_account_ids) - found_account_ids
                 if missing_accounts:
                     raise NotFoundException(
-                        f"Cuentas bancarias no encontradas o no pertenecen al cliente: {sorted(missing_accounts)}"
+                        f"Cuentas bancarias de la empresa no encontradas: {sorted(missing_accounts)}"
                     )
 
         # Crear recibo
@@ -209,7 +210,7 @@ class PaymentReceiptService:
                 receipt_id=receipt.id,
                 amount=method_data.amount,
                 payment_form_id=method_data.payment_form_id,
-                client_bank_account_id=method_data.client_bank_account_id
+                bank_account_id=method_data.bank_account_id
             )
             self.db.add(method)
 
