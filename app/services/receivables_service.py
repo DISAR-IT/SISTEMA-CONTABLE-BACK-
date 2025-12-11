@@ -19,6 +19,27 @@ class ReceivablesService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    async def _get_next_receipt_number(self, company_id: int) -> str:
+        result = await self.db.execute(
+            select(AccountReceivable)
+            .where(AccountReceivable.company_id == company_id)
+            .order_by(AccountReceivable.id.desc())
+            .limit(1)
+        )
+        last_rec = result.scalar_one_or_none()
+        
+        if not last_rec or not last_rec.receipt_number:
+            return "000000001"
+            
+        try:
+            last_num_str = str(last_rec.receipt_number)
+            digits = "".join(ch for ch in last_num_str if ch.isdigit())
+            last_seq = int(digits[-9:]) if digits else 0
+            next_seq = str(last_seq + 1).zfill(9)
+            return next_seq
+        except Exception:
+            return "000000001"
+
     async def get_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
         res = await self.db.execute(
             select(AccountReceivable)
@@ -116,8 +137,12 @@ class ReceivablesService:
             if not sn:
                 raise NotFoundException("Nota de venta no encontrada")
 
+
+        receipt_number = await self._get_next_receipt_number(company_id)
+
         receivable = AccountReceivable(
             company_id=company_id,
+            receipt_number=receipt_number,
             client_id=data.client_id,
             invoice_id=data.invoice_id,
             sales_note_id=data.sales_note_id,

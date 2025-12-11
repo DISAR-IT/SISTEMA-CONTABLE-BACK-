@@ -21,6 +21,9 @@ class AccountReceivable(Base):
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=True)
     sales_note_id = Column(Integer, ForeignKey("sales_notes.id"), nullable=True)
+    
+    receipt_number = Column(String(20), nullable=True, index=True)
+
 
     date_issue = Column(Date, nullable=False)
     date_due = Column(Date, nullable=False)
