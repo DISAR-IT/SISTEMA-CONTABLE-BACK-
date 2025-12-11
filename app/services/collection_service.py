@@ -1961,10 +1961,10 @@ class CollectionService:
         
         # Obtener nombre del cliente
         nombre_cliente = ""
-        if client.business_name:
-            nombre_cliente = client.business_name
+        if client.full_name:
+            nombre_cliente = client.full_name
         else:
-            nombre_cliente = client.full_name or ""
+            nombre_cliente = client.business_name or ""
         
         # Normalizar nombre del cliente (mayúsculas, sin tildes, sin caracteres especiales excepto ñ)
         nombre_cliente = normalizar_nombre_cliente(nombre_cliente)
@@ -2067,9 +2067,8 @@ class CollectionService:
         # 21: NUM FC / NV
         campos.append(invoice_number)
         
-        # Campos vacíos adicionales al final (hasta 72 campos totales)
-        num_campos_adicionales = max(0, 72 - len(campos))
-        for _ in range(num_campos_adicionales):
+        # Agregar 12 tabs (campos vacíos) al final después de todos los datos
+        for _ in range(12):
             campos.append("")
         
         # Unir con tabs
