@@ -49,7 +49,7 @@ class ReceivablesService:
         q = (
             select(AccountReceivable)
             .options(
-                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
@@ -264,6 +264,14 @@ class ReceivablesService:
             q = q.where(AccountReceivable.date_issue <= fecha_hasta)
         
         # Filtro por pendientes (solo las que tienen balance > 0)
+        from app.models.invoice import InvoiceStatus
+        
+        # Excluir siempre las canceladas tanto de CxC como de facturas
+        q = q.where(
+            AccountReceivable.status != AccountsReceivableStatus.CANCELLED,
+            AccountReceivable.invoice.has(Invoice.status != InvoiceStatus.CANCELLED)
+        )
+        
         if only_pending:
             q = q.where(
                 AccountReceivable.balance > 0,

@@ -10,6 +10,7 @@ class AccountsReceivableStatus(str, enum.Enum):
     PENDING = "pending"
     PAID = "paid"
     PARTIAL = "partial"
+    CANCELLED = "cancelled"
 
 
 class AccountReceivable(Base):

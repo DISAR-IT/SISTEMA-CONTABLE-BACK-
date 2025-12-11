@@ -607,7 +607,19 @@ class InvoiceService:
             .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
             .values(status=InvoiceStatus.CANCELLED.value)
         )
+        
+        # También cancelar las cuentas por cobrar asociadas
+        from app.models.receivables import AccountReceivable, AccountsReceivableStatus
+        await self.db.execute(
+            update(AccountReceivable)
+            .where(
+                AccountReceivable.invoice_id == invoice_id
+            )
+            .values(status=AccountsReceivableStatus.CANCELLED.value)
+        )
+        
         await self.db.commit()
-        await self.db.refresh(invoice)
+        # Re-fetch invoice to ensure all relationships are loaded for serialization
+        invoice = await self.get_invoice_by_id(invoice_id, company_id)
         
         return invoice

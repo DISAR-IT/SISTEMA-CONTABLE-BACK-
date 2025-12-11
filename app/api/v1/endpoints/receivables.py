@@ -41,11 +41,15 @@ def receivable_to_dict(r):
             "full_name": getattr(r.client, "full_name", None),
             "business_name": getattr(r.client, "business_name", None),
             "identification": getattr(r.client, "identification", None),
+            "address": getattr(r.client, "address", None),
+            "mobile": getattr(r.client, "phone", None),
+            "category": getattr(r.client.category, "name", None) if getattr(r.client, "category", None) else None,
         } if getattr(r, "client", None) else None),
         # Del invoice: id, invoice_number, seller_id y seller_name
         "invoice": ({
             "id": getattr(r.invoice, "id", None),
             "invoice_number": getattr(r.invoice, "invoice_number", None),
+            "address": getattr(r.invoice, "address", None),
             "seller_id": getattr(r.invoice, "seller_id", None),
             "seller_name": (
                 getattr(r.invoice.seller, "full_name", None) 
