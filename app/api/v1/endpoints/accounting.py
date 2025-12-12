@@ -12,6 +12,7 @@ from app.schemas.accounting import (
     AccountCreate, AccountUpdate, AccountResponse,
     JournalEntryCreate, JournalEntryUpdate, JournalEntryResponse,
     ValidateEntryRequest, TrialBalanceResponse, TrialBalanceRow,
+    BalanceSheetResponse, GeneralBalanceResponse
 )
 from app.models.user import User
 from app.services.accounting_service import AccountingService
@@ -280,5 +281,43 @@ async def trial_balance(
 
     payload = TrialBalanceResponse(rows=rows, total_debit=total_debit, total_credit=total_credit)
     return DataResponse(data=payload, message="Balance de comprobación")
+
+
+@router.get("/reports/financial-position", response_model=DataResponse[BalanceSheetResponse])
+async def get_financial_position(
+    date_to: Optional[date] = Query(None, description="Fecha de corte"),
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Obtener Estado de Situación Financiera (Balance General Resumido).
+    Calcula Activos = Pasivos + Capital.
+    Incluye cálculo automático de la utilidad del ejercicio hasta la fecha de corte.
+    """
+    # Si no se envía fecha, usar hoy
+    cutoff_date = date_to or date.today()
+    
+    service = AccountingService(db)
+    report = await service.get_financial_position(company_id, cutoff_date)
+    return DataResponse(data=report, message="Estado de Situación Financiera")
+
+
+@router.get("/reports/general-balance", response_model=DataResponse[GeneralBalanceResponse])
+async def get_general_balance(
+    date_to: Optional[date] = Query(None, description="Fecha de corte"),
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Obtener Balance General (Detallado).
+    Muestra todas las cuentas de Activo, Pasivo y Patrimonio con sus saldos.
+    """
+    cutoff_date = date_to or date.today()
+    
+    service = AccountingService(db)
+    report = await service.get_general_balance(company_id, cutoff_date)
+    return DataResponse(data=report, message="Balance General")
 
 

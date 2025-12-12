@@ -219,3 +219,33 @@ class TrialBalanceResponse(BaseModel):
 
 AccountResponse.model_rebuild()
 
+
+class BalanceAccountLine(BaseModel):
+    account_id: Optional[int] = None
+    code: str
+    name: str
+    balance: condecimal(max_digits=14, decimal_places=2)
+    children: List["BalanceAccountLine"] = []
+
+
+class BalanceSheetSection(BaseModel):
+    total: condecimal(max_digits=14, decimal_places=2)
+    accounts: List[BalanceAccountLine] = []
+
+
+class BalanceSheetResponse(BaseModel):
+    assets: BalanceSheetSection
+    liabilities: BalanceSheetSection
+    equity: BalanceSheetSection
+    total_assets: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities: condecimal(max_digits=14, decimal_places=2)
+    total_equity: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities_equity: condecimal(max_digits=14, decimal_places=2)
+
+
+class GeneralBalanceResponse(BaseModel):
+    rows: List[BalanceAccountLine]
+    total_assets: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities: condecimal(max_digits=14, decimal_places=2)
+    total_equity: condecimal(max_digits=14, decimal_places=2)
+
