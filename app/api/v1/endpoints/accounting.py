@@ -120,6 +120,8 @@ def journal_to_dict(j: JournalEntry):
                 "description": l.description,
                 "debit": l.debit,
                 "credit": l.credit,
+                "account_code": l.account.code if l.account else None,
+                "account_name": l.account.name if l.account else None,
             } for l in (j.lines or [])
         ]
     }

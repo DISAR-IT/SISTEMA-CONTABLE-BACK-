@@ -100,7 +100,7 @@ class AccountingService:
     async def get_journal_by_id(self, journal_id: int, company_id: int) -> Optional[JournalEntry]:
         result = await self.db.execute(
             select(JournalEntry)
-            .options(selectinload(JournalEntry.lines))
+            .options(selectinload(JournalEntry.lines).selectinload(JournalLine.account))
             .where(JournalEntry.id == journal_id, JournalEntry.company_id == company_id)
         )
         return result.scalar_one_or_none()
@@ -116,7 +116,7 @@ class AccountingService:
     ) -> Tuple[List[JournalEntry], int]:
         base_q = (
             select(JournalEntry)
-            .options(selectinload(JournalEntry.lines))
+            .options(selectinload(JournalEntry.lines).selectinload(JournalLine.account))
             .where(JournalEntry.company_id == company_id)
         )
         
