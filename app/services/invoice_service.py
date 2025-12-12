@@ -24,6 +24,7 @@ from app.services.receivables_service import ReceivablesService
 from app.schemas.receivables import AccountReceivableCreate
 from app.services.inventory_service import InventoryService
 from app.schemas.stock import StockMovementCreate
+from app.models.accounting import JournalEntry
 
 
 class InvoiceService:
@@ -110,7 +111,8 @@ class InvoiceService:
                 selectinload(Invoice.payment_form),
                 selectinload(Invoice.created_by_user),
                 selectinload(Invoice.items).selectinload(InvoiceItem.product),
-                selectinload(Invoice.items).selectinload(InvoiceItem.service)
+                selectinload(Invoice.items).selectinload(InvoiceItem.service),
+                selectinload(Invoice.journal_entry)
             )
             .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
         )
@@ -138,7 +140,8 @@ class InvoiceService:
             selectinload(Invoice.payment_form),
             selectinload(Invoice.created_by_user),
             selectinload(Invoice.items).selectinload(InvoiceItem.product),
-            selectinload(Invoice.items).selectinload(InvoiceItem.service)
+            selectinload(Invoice.items).selectinload(InvoiceItem.service),
+            selectinload(Invoice.journal_entry)
         ).where(Invoice.company_id == company_id)
         
         # Aplicar filtros
@@ -256,6 +259,26 @@ class InvoiceService:
         
         # Determinar número de factura (formato serie: EEE-001-SSSSSSSSS)
         invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id, establishment_id)
+
+        # Si hay journal_id, buscarlo y actualizar descripción
+        if invoice_data.journal_id:
+            journal_query = select(JournalEntry).where(
+                JournalEntry.id == invoice_data.journal_id,
+                JournalEntry.company_id == company_id
+            )
+            journal_result = await self.db.execute(journal_query)
+            journal_entry = journal_result.scalar_one_or_none()
+            
+            if not journal_entry:
+                raise NotFoundException("Asiento contable no encontrado para esta empresa")
+            
+            # Actualizar descripción con el número de factura
+            current_desc = journal_entry.description or ""
+            # Evitar duplicar si ya está (por si acaso reintentos)
+            if invoice_number_to_use not in current_desc:
+                new_desc = f"{current_desc} - Factura {invoice_number_to_use}" if current_desc else f"Factura {invoice_number_to_use}"
+                journal_entry.description = new_desc
+                self.db.add(journal_entry)
 
         # Crear factura
         invoice_dict = invoice_data.model_dump(exclude={'items', 'establishment_id'})

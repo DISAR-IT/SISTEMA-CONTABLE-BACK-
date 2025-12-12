@@ -4,6 +4,7 @@ from datetime import datetime, date
 from decimal import Decimal
 from app.models.invoice import InvoiceStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+from app.schemas.accounting import JournalEntryResponse
 
 
 class InvoiceItemBase(BaseModel):
@@ -69,6 +70,7 @@ class InvoiceBase(BaseModel):
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
     no_authorization: Optional[str] = Field(None, max_length=60, description="Número de autorización opcional")
+    journal_id: Optional[int] = Field(None, description="ID del asiento contable (opcional)")
     
     # Subtotales por tipo de impuesto
     subtotal_15: Decimal = Field(0, ge=0, description="Subtotal con IVA 15%")
@@ -175,8 +177,13 @@ class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     category: Optional[dict] = None
     credit_type: Optional[dict] = None
     
+    # Contabilidad
+    journal_id: Optional[int] = Field(None, description="ID del asiento contable")
+
     # Información del usuario que creó la factura
     created_by_user: Optional[dict] = None
+    # Información contable
+    journal_entry: Optional[JournalEntryResponse] = None
     
     @property
     def is_paid(self) -> bool:
