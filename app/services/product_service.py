@@ -29,8 +29,14 @@ class ProductService:
     
     async def get_product_by_code(self, code: str, company_id: int) -> Optional[Product]:
         """Obtener producto por código y empresa"""
+        from app.models.price_type import ProductPrice
         result = await self.db.execute(
-            select(Product).where(Product.code == code, Product.company_id == company_id)
+            select(Product)
+            .options(
+                selectinload(Product.category),
+                selectinload(Product.prices).selectinload(ProductPrice.price_type)
+            )
+            .where(Product.code == code, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     

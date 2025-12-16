@@ -172,6 +172,55 @@ async def get_product(
     return DataResponse(data=ProductResponse.model_validate(data), message="Producto obtenido")
 
 
+@router.get("/code/{product_code}", response_model=DataResponse[ProductResponse])
+async def get_product_by_code_endpoint(
+    product_code: str,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener producto por código de la empresa del usuario"""
+    product_service = ProductService(db)
+    product = await product_service.get_product_by_code(product_code, company_id)
+    
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Producto con código {product_code} no encontrado"
+        )
+    
+    # total_stock del producto
+    from app.models.product_stock import ProductStock
+    row = await db.execute(
+        select(func.coalesce(func.sum(ProductStock.quantity), 0)).where(ProductStock.product_id == product.id)
+    )
+    total_stock = row.scalar() or 0
+    data = product_to_dict(product)
+    data["total_stock"] = total_stock
+    # Incluir precios si existen
+    if hasattr(product, 'prices') and product.prices:
+        from app.schemas.price_type import ProductPriceResponse
+        data["prices"] = [ProductPriceResponse.model_validate({
+            "id": p.id,
+            "product_id": p.product_id,
+            "price_type_id": p.price_type_id,
+            "price": p.price,
+            "currency": p.currency,
+            "created_at": p.created_at,
+            "updated_at": p.updated_at,
+            "price_type": {
+                "id": p.price_type.id,
+                "company_id": p.price_type.company_id,
+                "name": p.price_type.name,
+                "description": p.price_type.description,
+                "is_active": p.price_type.is_active,
+                "created_at": p.price_type.created_at,
+                "updated_at": p.price_type.updated_at
+            } if p.price_type else None
+        }) for p in product.prices]
+    return DataResponse(data=ProductResponse.model_validate(data), message="Producto obtenido por código")
+
+
 @router.post("/", response_model=DataResponse[ProductResponse])
 async def create_product(
     product_data: ProductCreate,
