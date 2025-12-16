@@ -3,7 +3,7 @@ from decimal import Decimal
 from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, update, func
+from sqlalchemy import select, update, delete, func
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models import (
@@ -226,18 +226,78 @@ class PaymentReceiptService:
         company_id: int,
         data: PaymentReceiptUpdate
     ) -> PaymentReceipt:
-        """Actualizar recibo (solo campos básicos, no items ni methods)"""
+        """Actualizar recibo (solo formas de pago)"""
         receipt = await self.get_by_id(receipt_id, company_id)
         if not receipt:
             raise NotFoundException("Recibo de cobro no encontrado")
 
-        values = data.model_dump(exclude_unset=True)
-        if values:
-            await self.db.execute(
+        if data.description is not None:
+             receipt.description = data.description
+             await self.db.execute(
                 update(PaymentReceipt)
-                .where(PaymentReceipt.id == receipt_id, PaymentReceipt.company_id == company_id)
-                .values(**values)
+                .where(PaymentReceipt.id == receipt_id)
+                .values(description=data.description)
+             )
+
+        if data.methods is not None:
+            # Calcular total de nuevos métodos
+            methods_total = sum(Decimal(str(method.amount)) for method in data.methods)
+            
+            # Validar que coincida con el total del recibo
+            if methods_total != receipt.total_amount:
+                raise ConflictException(
+                    f"La suma de los métodos de pago ({methods_total}) debe ser igual al total del recibo ({receipt.total_amount})"
+                )
+
+            # Validar métodos de pago (existencia)
+            payment_form_ids = [m.payment_form_id for m in data.methods if m.payment_form_id]
+            if payment_form_ids:
+                payment_forms = await self.db.execute(
+                    select(PaymentForm)
+                    .where(
+                        PaymentForm.id.in_(payment_form_ids),
+                        PaymentForm.company_id == company_id,
+                        PaymentForm.is_active == True
+                    )
+                )
+                found_form_ids = {pf.id for pf in payment_forms.scalars().all()}
+                missing_forms = set(payment_form_ids) - found_form_ids
+                if missing_forms:
+                    raise NotFoundException(f"Formas de pago no encontradas o inactivas: {sorted(missing_forms)}")
+
+            # Validar cuentas bancarias
+            bank_account_ids = [m.bank_account_id for m in data.methods if m.bank_account_id]
+            if bank_account_ids:
+                bank_accounts = await self.db.execute(
+                    select(BankAccount)
+                    .where(
+                        BankAccount.id.in_(bank_account_ids),
+                        BankAccount.company_id == company_id
+                    )
+                )
+                found_account_ids = {ba.id for ba in bank_accounts.scalars().all()}
+                missing_accounts = set(bank_account_ids) - found_account_ids
+                if missing_accounts:
+                    raise NotFoundException(
+                        f"Cuentas bancarias de la empresa no encontradas: {sorted(missing_accounts)}"
+                    )
+
+            # Eliminar métodos anteriores
+            await self.db.execute(
+                delete(PaymentReceiptMethod)
+                .where(PaymentReceiptMethod.receipt_id == receipt_id)
             )
+
+            # Crear nuevos métodos
+            for method_data in data.methods:
+                method = PaymentReceiptMethod(
+                    receipt_id=receipt.id,
+                    amount=method_data.amount,
+                    payment_form_id=method_data.payment_form_id,
+                    bank_account_id=method_data.bank_account_id
+                )
+                self.db.add(method)
+            
             await self.db.commit()
             await self.db.refresh(receipt)
         

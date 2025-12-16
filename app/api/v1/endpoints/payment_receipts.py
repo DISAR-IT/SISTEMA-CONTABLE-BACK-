@@ -328,7 +328,7 @@ async def update_payment_receipt(
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
-    """Actualizar recibo de cobro (solo campos básicos)"""
+    """Actualizar recibo de cobro (solo descripción y formas de pago)"""
     try:
         service = PaymentReceiptService(db)
         receipt = await service.update(receipt_id, company_id, body)

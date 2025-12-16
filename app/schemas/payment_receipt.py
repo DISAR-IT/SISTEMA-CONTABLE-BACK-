@@ -59,9 +59,8 @@ class PaymentReceiptCreate(BaseModel):
 
 
 class PaymentReceiptUpdate(BaseModel):
-    date: Optional[date] = None
     description: Optional[str] = None
-    total_amount: Optional[Decimal] = Field(None, gt=0)
+    methods: Optional[List[PaymentReceiptMethodCreate]] = Field(None, description="Nuevas formas de pago (reemplazan las anteriores)")
 
 
 class PaymentReceiptResponse(PaymentReceiptBase, IDMixin, TimestampMixin, BaseSchema):
