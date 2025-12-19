@@ -9,6 +9,7 @@ from app.models.product import Product, ProductStockMovement, StockMovementType
 from app.models.warehouse import Warehouse
 from app.models.product_stock import ProductStock
 from app.models.price_type import ProductPrice, PriceType
+from app.schemas.stock import StockMovementCreate
 
 
 class InventoryService:
@@ -47,7 +48,7 @@ class InventoryService:
             await self.db.flush()
         return stock
 
-    async def register_stock_movement(self, company_id: int, data, product_id: int) -> tuple[ProductStock, str]:
+    async def register_stock_movement(self, company_id: int, data, product_id: int, commit: bool = True) -> tuple[ProductStock, str]:
         product = await self._get_product(company_id, product_id)
         warehouse = await self._get_warehouse(company_id, data.warehouse_id)
 
@@ -150,9 +151,45 @@ class InventoryService:
         else:
             raise ConflictException("Tipo de movimiento no soportado")
 
-        await self.db.commit()
-        await self.db.refresh(stock)
+        if commit:
+            await self.db.commit()
+            await self.db.refresh(stock)
         return stock, warehouse.name or ""
+
+    async def register_stock_movements_batch(self, company_id: int, batch_data):
+        """
+        Registra múltiples movimientos de stock en uan sola transacción
+        """
+        results = []
+        for item in batch_data.items:
+            # Creamos el objeto de datos individual combinando datos generales y del item
+            movement_data = StockMovementCreate(
+                warehouse_id=batch_data.warehouse_id,
+                type=batch_data.type,
+                quantity=item.quantity,
+                reason=batch_data.reason,
+                reference_id=batch_data.reference_id,
+                target_warehouse_id=batch_data.target_warehouse_id
+            )
+            
+            # Reutilizamos la lógica de uno en uno pero sin commit individual
+            stock, warehouse_name = await self.register_stock_movement(
+                company_id=company_id,
+                data=movement_data,
+                product_id=item.product_id,
+                commit=False
+            )
+            results.append({
+                "product_id": item.product_id,
+                "warehouse_id": stock.warehouse_id,
+                "warehouse_name": warehouse_name,
+                "quantity": stock.quantity,
+                "updated_at": stock.updated_at
+            })
+        
+        # Commit final de toda la transacción
+        await self.db.commit()
+        return results
 
     async def list_kardex(self, product_id: int, warehouse_id: Optional[int]):
         stmt = select(ProductStockMovement).where(ProductStockMovement.product_id == product_id)

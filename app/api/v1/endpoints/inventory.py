@@ -8,6 +8,7 @@ from app.schemas.common import DataResponse, ListResponse
 from app.schemas.stock import (
     ProductStockResponse, 
     StockMovementCreate, 
+    StockMovementBatchRequest,
     StockMovementResponse, 
     StockAdjustmentRequest,
     KardexTotalResponse,
@@ -42,6 +43,18 @@ async def create_stock_movement(
         updated_at=stock.updated_at,
     )
     return DataResponse(data=response, message="Movimiento registrado correctamente")
+
+
+@router.post("/products/movements", response_model=DataResponse[List[dict]])
+async def create_stock_movements_batch(
+    data: StockMovementBatchRequest,
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = InventoryService(db)
+    results = await service.register_stock_movements_batch(company_id, data)
+    return DataResponse(data=results, message="Movimientos registrados correctamente")
 
 
 @router.get("/products/{product_id}/kardex", response_model=ListResponse[StockMovementResponse])

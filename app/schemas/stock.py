@@ -1,4 +1,4 @@
-from typing import Optional, Literal
+from typing import Optional, Literal, List
 from decimal import Decimal
 from pydantic import BaseModel
 from datetime import datetime
@@ -21,6 +21,20 @@ class StockMovementCreate(BaseModel):
     reason: Optional[str] = None
     reference_id: Optional[int] = None
     target_warehouse_id: Optional[int] = None  # Para transferencias
+
+
+class StockMovementItem(BaseModel):
+    product_id: int
+    quantity: Decimal
+
+
+class StockMovementBatchRequest(BaseModel):
+    warehouse_id: int
+    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT", "TRANSFER"]
+    reason: Optional[str] = None
+    reference_id: Optional[int] = None
+    target_warehouse_id: Optional[int] = None  # Para transferencias
+    items: List[StockMovementItem]
 
 
 class StockMovementResponse(BaseModel):
