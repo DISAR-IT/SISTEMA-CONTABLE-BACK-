@@ -34,6 +34,7 @@ from .audit_log import AuditLog
 from .payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptMethod
 from .price_type import PriceType, ProductPrice, ServicePrice
 from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
+from .transit import Transit, TransitDetail, TransitStatus
 
 __all__ = [
     "TaxType",
@@ -112,4 +113,6 @@ __all__ = [
     "ReceivedVoucher",
     "ReceivedVoucherItem",
     "ReceivedVoucherStatus",
+    "Transit",
+    "TransitDetail",
 ]
