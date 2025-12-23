@@ -4,62 +4,6 @@ from pydantic import BaseModel
 from datetime import datetime
 
 
-class ProductStockResponse(BaseModel):
-    warehouse_id: int
-    warehouse_name: str
-    quantity: Decimal
-    updated_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
-
-
-class StockMovementCreate(BaseModel):
-    warehouse_id: int
-    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT", "TRANSFER"]
-    quantity: Decimal
-    reason: Optional[str] = None
-    reference_id: Optional[int] = None
-    target_warehouse_id: Optional[int] = None  # Para transferencias
-
-
-class StockMovementItem(BaseModel):
-    product_id: int
-    quantity: Decimal
-
-
-class StockMovementBatchRequest(BaseModel):
-    warehouse_id: int
-    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT", "TRANSFER"]
-    reason: Optional[str] = None
-    reference_id: Optional[int] = None
-    target_warehouse_id: Optional[int] = None  # Para transferencias
-    items: List[StockMovementItem]
-
-
-class StockMovementResponse(BaseModel):
-    id: int
-    product_id: int
-    warehouse_id: Optional[int]
-    type: str
-    quantity: Decimal
-    balance_after: Optional[Decimal]
-    cost_unit: Optional[Decimal]
-    cost_total: Optional[Decimal]
-    reference: Optional[str] = None
-    note: Optional[str] = None
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class StockAdjustmentRequest(BaseModel):
-    warehouse_id: int
-    new_stock: Decimal
-    reason: Optional[str] = None
-
-
 class ProductDetail(BaseModel):
     """Información detallada del producto"""
     id: int
@@ -85,6 +29,83 @@ class WarehouseDetail(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ProductStockResponse(BaseModel):
+    warehouse_id: int
+    warehouse_name: str
+    quantity: Decimal
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class StockMovementCreate(BaseModel):
+    warehouse_id: int
+    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT", "TRANSFER"]
+    quantity: Decimal
+    reason: Optional[str] = None
+    observation: Optional[str] = None  # Nuevo campo opcional
+    reference_id: Optional[int] = None
+    target_warehouse_id: Optional[int] = None  # Para transferencias
+
+
+class StockMovementItem(BaseModel):
+    product_id: int
+    quantity: Decimal
+
+
+class StockMovementBatchRequest(BaseModel):
+    warehouse_id: int
+    type: Literal["INPUT", "OUTPUT", "ADJUSTMENT", "TRANSFER"]
+    reason: Optional[str] = None
+    observation: Optional[str] = None  # Nuevo campo opcional
+    reference_id: Optional[int] = None
+    target_warehouse_id: Optional[int] = None  # Para transferencias
+    items: List[StockMovementItem]
+
+
+class StockMovementResponse(BaseModel):
+    id: int
+    product_id: int
+    warehouse_id: Optional[int]
+    type: str
+    quantity: Decimal
+    balance_after: Optional[Decimal]
+    cost_unit: Optional[Decimal]
+    cost_total: Optional[Decimal]
+    reference: Optional[str] = None
+    note: Optional[str] = None
+    observation: Optional[str] = None
+    type_adjustment: Optional[str] = None
+    created_at: datetime
+    product: Optional[ProductDetail] = None
+    warehouse: Optional[WarehouseDetail] = None
+
+    class Config:
+        from_attributes = True
+
+
+class StockAdjustmentRequest(BaseModel):
+    warehouse_id: int
+    new_stock: Decimal
+    reason: Optional[str] = None
+    type_adjustment: Optional[str] = None  # Nuevo campo opcional
+    observation: Optional[str] = None  # Nuevo campo opcional
+
+
+class StockAdjustmentItem(BaseModel):
+    product_id: int
+    new_stock: Decimal
+
+
+class StockAdjustmentBatchRequest(BaseModel):
+    warehouse_id: int
+    reason: Optional[str] = None
+    type_adjustment: Optional[str] = None
+    observation: Optional[str] = None
+    items: List[StockAdjustmentItem]
 
 
 class KardexTotalResponse(BaseModel):
@@ -147,5 +168,3 @@ class KardexReportWithPricesResponse(BaseModel):
 
     class Config:
         from_attributes = True
-
-

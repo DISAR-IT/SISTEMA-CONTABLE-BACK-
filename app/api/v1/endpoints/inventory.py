@@ -11,6 +11,7 @@ from app.schemas.stock import (
     StockMovementBatchRequest,
     StockMovementResponse, 
     StockAdjustmentRequest,
+    StockAdjustmentBatchRequest,
     KardexTotalResponse,
     KardexReportResponse,
     KardexReportWithPricesResponse,
@@ -35,6 +36,7 @@ async def create_stock_movement(
     db: AsyncSession = Depends(get_db),
 ):
     service = InventoryService(db)
+    # create_stock_movement now uses data directly which has observation
     stock, warehouse_name = await service.register_stock_movement(company_id, data, product_id)
     response = ProductStockResponse(
         warehouse_id=stock.warehouse_id,
@@ -106,7 +108,15 @@ async def adjust_product_stock(
     db: AsyncSession = Depends(get_db),
 ):
     service = InventoryService(db)
-    stock, warehouse_name = await service.adjust_stock_to(company_id, product_id, body.warehouse_id, body.new_stock, body.reason)
+    stock, warehouse_name = await service.adjust_stock_to(
+        company_id=company_id, 
+        product_id=product_id, 
+        warehouse_id=body.warehouse_id, 
+        new_stock=body.new_stock, 
+        reason=body.reason,
+        type_adjustment=body.type_adjustment,
+        observation=body.observation
+    )
     response = ProductStockResponse(
         warehouse_id=stock.warehouse_id,
         warehouse_name=warehouse_name,
@@ -114,6 +124,97 @@ async def adjust_product_stock(
         updated_at=stock.updated_at,
     )
     return DataResponse(data=response, message="Ajuste de inventario aplicado correctamente")
+
+
+@router.post("/products/adjustments", response_model=DataResponse[List[dict]])
+async def create_stock_adjustments_batch(
+    data: StockAdjustmentBatchRequest,
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = InventoryService(db)
+    results = await service.register_adjustments_batch(company_id, data)
+    return DataResponse(data=results, message="Ajustes registrados correctamente")
+
+
+@router.get("/movements", response_model=ListResponse[StockMovementResponse])
+async def list_stock_movements(
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    warehouse_id: Optional[int] = Query(None, description="Filtrar por ID de bodega"),
+    product_id: Optional[int] = Query(None, description="Filtrar por ID de producto"),
+    type_movement: Optional[str] = Query(None, description="Filtrar por tipo de movimiento (INPUT, OUTPUT, ADJUSTMENT, TRANSFER)"),
+    fecha_desde: Optional[date] = Query(None, description="Fecha de inicio (YYYY-MM-DD)"),
+    fecha_hasta: Optional[date] = Query(None, description="Fecha de fin (YYYY-MM-DD)"),
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = InventoryService(db)
+    results, total = await service.list_all_movements(
+        company_id=company_id,
+        page=page,
+        size=size,
+        warehouse_id=warehouse_id,
+        product_id=product_id,
+        type_movement=type_movement,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+    )
+
+    items = []
+    for m, p, w in results:
+        # m is ProductStockMovement instance
+        # p is Product instance
+        # w is Warehouse instance
+        
+        # Create ProductDetail
+        product_detail = ProductDetail(
+            id=p.id,
+            code=p.code,
+            name=p.name,
+            description=p.description,
+            unit_price=p.unit_price,
+            cost_price=p.cost_price,
+            unit_measure=p.unit_measure,
+            created_at=p.created_at,
+        )
+
+        # Create WarehouseDetail if exists
+        warehouse_detail = None
+        if w:
+            warehouse_detail = WarehouseDetail(
+                id=w.id,
+                name=w.name,
+                location=w.location,
+                is_active=w.is_active,
+                created_at=w.created_at,
+            )
+
+        # Create StockMovementResponse manually because from_attributes might not pick up external objects easily 
+        # when mapped from a tuple unless structure matches exactly.
+        # Since we have separate objects, we construct it.
+        item = StockMovementResponse(
+            id=m.id,
+            product_id=m.product_id,
+            warehouse_id=m.warehouse_id,
+            type=m.type.value if hasattr(m.type, 'value') else m.type,
+            quantity=m.quantity,
+            balance_after=m.balance_after,
+            cost_unit=m.cost_unit,
+            cost_total=m.cost_total,
+            reference=m.reference,
+            note=m.note,
+            observation=m.observation,
+            type_adjustment=m.type_adjustment,
+            created_at=m.created_at,
+            product=product_detail,
+            warehouse=warehouse_detail
+        )
+        items.append(item)
+
+    return ListResponse(data=items, total=total, page=page, size=size, pages=(total + size - 1) // size)
 
 
 @router.get("/kardex-total", response_model=ListResponse[KardexReportResponse])

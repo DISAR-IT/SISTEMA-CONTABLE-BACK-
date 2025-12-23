@@ -132,9 +132,13 @@ class ProductStockMovement(Base):
     cost_unit = Column(Numeric(12, 4))
     cost_total = Column(Numeric(12, 4))
     
+    # Campo opcional para especificar tipo de ajuste (ej: "Dañado", "Robo", "Caducado")
+    type_adjustment = Column(String(50), nullable=True)
+    
     # Referencias y notas
     reference = Column(String(100))  # Referencia opcional (p. ej., número de documento)
     note = Column(Text)
+    observation = Column(String(200), nullable=True) # Observación opcional de hasta 200 caracteres
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     product = relationship("Product", back_populates="stock_movements")
