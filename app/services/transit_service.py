@@ -40,10 +40,19 @@ class TransitService:
         await self.db.refresh(transit)
         return transit
 
-    async def list_transits(self, company_id: int) -> List[TransitResponse]:
+    async def list_transits(self, company_id: int, invoice_number: Optional[str] = None, created_by: Optional[int] = None, status: Optional[str] = None) -> List[TransitResponse]:
         query = select(Transit).where(
             Transit.company_id == company_id
-        ).options(
+        )
+        
+        if invoice_number:
+            query = query.where(Transit.invoice_number.ilike(f"%{invoice_number}%"))
+        if created_by:
+            query = query.where(Transit.created_by == created_by)
+        if status:
+            query = query.where(Transit.status == status)
+            
+        query = query.options(
             selectinload(Transit.created_by_user),
             selectinload(Transit.details).selectinload(TransitDetail.product)
         ).order_by(desc(Transit.created_at))

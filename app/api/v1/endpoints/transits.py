@@ -1,5 +1,6 @@
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List, Optional
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -70,10 +71,13 @@ async def create_transit(
         ]
     )
 
-from datetime import datetime
+
 
 @router.get("/", response_model=List[TransitResponse])
 async def list_transits(
+    invoice_number: Optional[str] = Query(None, description="Filtrar por número de factura (parcial)"),
+    created_by: Optional[int] = Query(None, description="Filtrar por ID de usuario creador"),
+    status: Optional[str] = Query(None, description="Filtrar por estado"),
     db: AsyncSession = Depends(get_db),
     company_id: int = Depends(get_company_context),
     current_user: User = Depends(get_current_user)
@@ -82,7 +86,7 @@ async def list_transits(
     Listar tránsitos de la empresa.
     """
     service = TransitService(db)
-    return await service.list_transits(company_id)
+    return await service.list_transits(company_id, invoice_number, created_by, status)
 
 @router.delete("/{transit_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_transit(
