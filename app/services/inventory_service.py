@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, and_, func, case, delete
+from sqlalchemy.orm import selectinload
 from typing import Optional, List
 from decimal import Decimal
 from datetime import date, datetime
@@ -197,7 +198,10 @@ class InventoryService:
         return results
 
     async def list_kardex(self, product_id: int, warehouse_id: Optional[int]):
-        stmt = select(ProductStockMovement).where(ProductStockMovement.product_id == product_id)
+        stmt = select(ProductStockMovement).where(ProductStockMovement.product_id == product_id).options(
+            selectinload(ProductStockMovement.product),
+            selectinload(ProductStockMovement.warehouse)
+        )
         if warehouse_id:
             stmt = stmt.where(ProductStockMovement.warehouse_id == warehouse_id)
         stmt = stmt.order_by(ProductStockMovement.created_at)
