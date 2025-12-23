@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.product import Product, ProductCategory, ProductStockMovement, StockMovementType
 from app.models.ice_item import ICEItem
-from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch
+from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch, ProductCategoryUpdate
 from app.schemas.common import PaginationParams
 
 
@@ -182,10 +182,47 @@ class ProductService:
         return product
     
     async def delete_product(self, product_id: int, company_id: int) -> bool:
-        """Eliminar producto permanentemente"""
+        """Eliminar producto permanentemente y sus relaciones en cascada"""
         product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
+        
+        # Importar modelos necesarios para eliminación en cascada
+        from app.models.product import ProductStockMovement
+        from app.models.product_stock import ProductStock
+        from app.models.price_type import ProductPrice
+        from app.models.invoice import InvoiceItem
+        from app.models.sales_note import SalesNoteItem
+        
+        # Eliminar Movimientos de Stock
+        await self.db.execute(
+            delete(ProductStockMovement)
+            .where(ProductStockMovement.product_id == product_id, ProductStockMovement.company_id == company_id)
+        )
+        
+        # Eliminar Stocks (Inventario por bodega)
+        await self.db.execute(
+            delete(ProductStock)
+            .where(ProductStock.product_id == product_id)
+        )
+        
+        # Eliminar Precios
+        await self.db.execute(
+            delete(ProductPrice)
+            .where(ProductPrice.product_id == product_id)
+        )
+
+        # Eliminar Items de Notas de Venta
+        await self.db.execute(
+            delete(SalesNoteItem)
+            .where(SalesNoteItem.product_id == product_id)
+        )
+
+        # Eliminar Items de Facturas
+        await self.db.execute(
+            delete(InvoiceItem)
+            .where(InvoiceItem.product_id == product_id)
+        )
         
         # Eliminar producto permanentemente
         await self.db.execute(
@@ -340,3 +377,55 @@ class ProductService:
         await self.db.commit()
 
         return product
+
+    async def update_product_category(self, category_id: int, category_data: ProductCategoryUpdate, company_id: int):
+        """Actualizar categoría de producto"""
+        from app.models.product import ProductCategory
+        
+        # Buscar la categoría
+        result = await self.db.execute(
+            select(ProductCategory).where(ProductCategory.id == category_id, ProductCategory.company_id == company_id)
+        )
+        category = result.scalar_one_or_none()
+        
+        if not category:
+            raise NotFoundException("Categoría no encontrada")
+            
+        update_data = category_data.model_dump(exclude_unset=True)
+        
+        if update_data:
+            await self.db.execute(
+                update(ProductCategory)
+                .where(ProductCategory.id == category_id)
+                .values(**update_data)
+            )
+            await self.db.commit()
+            await self.db.refresh(category)
+            
+        return category
+
+    async def delete_product_category(self, category_id: int, company_id: int):
+        """Eliminar categoría de producto"""
+        from app.models.product import ProductCategory
+        
+        # Buscar la categoría
+        result = await self.db.execute(
+            select(ProductCategory).where(ProductCategory.id == category_id, ProductCategory.company_id == company_id)
+        )
+        category = result.scalar_one_or_none()
+        
+        if not category:
+            raise NotFoundException("Categoría no encontrada")
+            
+        # Verificar si hay productos asociados
+        products_result = await self.db.execute(
+            select(Product).where(Product.category_id == category_id)
+        )
+        if products_result.first():
+            raise ConflictException("No se puede eliminar la categoría porque tiene productos asociados")
+            
+        await self.db.execute(
+            delete(ProductCategory).where(ProductCategory.id == category_id)
+        )
+        await self.db.commit()
+        return True

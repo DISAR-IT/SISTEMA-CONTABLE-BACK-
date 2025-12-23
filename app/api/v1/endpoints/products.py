@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_current_active_seller
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
-from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch
+from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, ProductCategoryUpdate
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.models.seller import Seller
@@ -526,4 +526,46 @@ async def create_product_category(
             "updated_at": category.updated_at
         },
         message="Categoría creada exitosamente"
+    )
+
+
+@router.put("/categories/{category_id}", response_model=DataResponse)
+async def update_product_category(
+    category_id: int,
+    category_data: ProductCategoryUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Actualizar categoría de producto"""
+    product_service = ProductService(db)
+    category = await product_service.update_product_category(category_id, category_data, company_id)
+    
+    return DataResponse(
+        data={
+            "id": category.id,
+            "name": category.name,
+            "description": category.description,
+            "is_active": category.is_active,
+            "created_at": category.created_at,
+            "updated_at": category.updated_at
+        },
+        message="Categoría actualizada exitosamente"
+    )
+
+
+@router.delete("/categories/{category_id}", response_model=DataResponse[bool])
+async def delete_product_category(
+    category_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Eliminar categoría de producto"""
+    product_service = ProductService(db)
+    await product_service.delete_product_category(category_id, company_id)
+    
+    return DataResponse(
+        data=True,
+        message="Categoría eliminada exitosamente"
     )

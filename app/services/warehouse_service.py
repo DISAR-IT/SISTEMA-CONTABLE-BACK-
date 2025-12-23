@@ -1,5 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, update, delete
+from app.core.exceptions import NotFoundException, ConflictException
+from app.schemas.warehouse import WarehouseUpdate
 
 from app.models.warehouse import Warehouse
 from app.models.product import Product
@@ -75,3 +77,61 @@ class WarehouseService:
         return list(warehouse_map.values())
 
 
+
+    async def update_warehouse(self, warehouse_id: int, company_id: int, data: WarehouseUpdate) -> Warehouse:
+        warehouse = await self.db.execute(
+            select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
+        )
+        warehouse = warehouse.scalar_one_or_none()
+        if not warehouse:
+            raise NotFoundException("Bodega no encontrada")
+            
+        update_data = data.model_dump(exclude_unset=True)
+        if update_data:
+            await self.db.execute(
+                update(Warehouse)
+                .where(Warehouse.id == warehouse_id)
+                .values(**update_data)
+            )
+            await self.db.commit()
+            await self.db.refresh(warehouse)
+        return warehouse
+
+    async def delete_warehouse(self, warehouse_id: int, company_id: int) -> bool:
+        warehouse = await self.db.execute(
+            select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
+        )
+        warehouse = warehouse.scalar_one_or_none()
+        if not warehouse:
+            raise NotFoundException("Bodega no encontrada")
+            
+        # Verificar si tiene stock
+        stock_check = await self.db.execute(
+            select(ProductStock).where(ProductStock.warehouse_id == warehouse_id, ProductStock.quantity > 0)
+        )
+        if stock_check.first():
+            raise ConflictException("No se puede eliminar la bodega porque tiene productos con stock")
+
+        # Verificar si tiene movimientos (opcional, pero buena práctica para integridad referencial si no es cascade)
+        # Si eliminamos la bodega, el history queda huérfano si no es cascade.
+        # Asumamos que si no hay stock actual, podemos eliminar o desactivar.
+        # El user pidió eliminar.
+        # Si hay movimientos históricos, deberíamos bloquear o setear null.
+        # Dejaremos que la FK decida o bloqueamos si hay historial
+        from app.models.product import ProductStockMovement
+        move_check = await self.db.execute(
+            select(ProductStockMovement).where(ProductStockMovement.warehouse_id == warehouse_id).limit(1)
+        )
+        if move_check.first():
+             raise ConflictException("No se puede eliminar la bodega porque tiene movimientos de stock asociados")
+
+        # Eliminar stocks en 0 si existen (para limpiar)
+        await self.db.execute(
+            delete(ProductStock).where(ProductStock.warehouse_id == warehouse_id)
+        )
+        
+        await self.db.execute(
+            delete(Warehouse).where(Warehouse.id == warehouse_id)
+        )
+        await self.db.commit()
+        return True

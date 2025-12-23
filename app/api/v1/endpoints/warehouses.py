@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_company_context, require_admin_or_vendedor
 from app.schemas.common import DataResponse, ListResponse
-from app.schemas.warehouse import WarehouseCreate, WarehouseResponse, WarehouseWithProductsResponse
+from app.schemas.warehouse import WarehouseCreate, WarehouseResponse, WarehouseWithProductsResponse, WarehouseUpdate
 from app.services.warehouse_service import WarehouseService
 
 
@@ -46,3 +46,27 @@ async def list_warehouses_with_products(
     return ListResponse(data=items, total=total, page=1, size=total, pages=1)
 
 
+
+@router.put("/{warehouse_id}", response_model=DataResponse[WarehouseResponse])
+async def update_warehouse(
+    warehouse_id: int,
+    data: WarehouseUpdate,
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WarehouseService(db)
+    result = await service.update_warehouse(warehouse_id, company_id, data)
+    return DataResponse(data=result, message="Bodega actualizada correctamente")
+
+
+@router.delete("/{warehouse_id}", response_model=DataResponse[bool])
+async def delete_warehouse(
+    warehouse_id: int,
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WarehouseService(db)
+    await service.delete_warehouse(warehouse_id, company_id)
+    return DataResponse(data=True, message="Bodega eliminada correctamente")

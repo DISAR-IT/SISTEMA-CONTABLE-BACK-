@@ -15,6 +15,12 @@ class WarehouseCreate(WarehouseBase):
     pass
 
 
+class WarehouseUpdate(BaseModel):
+    name: Optional[str] = None
+    location: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
 class WarehouseResponse(WarehouseBase):
     id: int
     company_id: int

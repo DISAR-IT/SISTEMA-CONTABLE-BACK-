@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, and_, func, case
+from sqlalchemy import select, or_, and_, func, case, delete
 from typing import Optional, List
 from decimal import Decimal
 from datetime import date, datetime
@@ -622,3 +622,64 @@ class InventoryService:
         )
 
 
+
+    async def delete_stock_movement(self, company_id: int, movement_id: int) -> bool:
+        """
+        Elimina un movimiento de stock y revierte el cambio de inventario asociado.
+        Retorna True si se eliminó exitosamente.
+        """
+        # 1. Obtener el movimiento
+        result = await self.db.execute(
+            select(ProductStockMovement).where(
+                ProductStockMovement.id == movement_id,
+                ProductStockMovement.company_id == company_id
+            )
+        )
+        movement = result.scalar_one_or_none()
+        if not movement:
+            raise NotFoundException("Movimiento de stock no encontrado")
+
+        # 2. Revertir el stock (Lógica simplificada y segura)
+        product = await self._get_product(company_id, movement.product_id)
+        stock = None
+        if movement.warehouse_id:
+            # Si tiene bodega, intentar recuperar el stock
+            warehouse_res = await self.db.execute(
+                select(Warehouse).where(Warehouse.id == movement.warehouse_id)
+            )
+            warehouse = warehouse_res.scalar_one_or_none()
+            if warehouse:
+                stock_res = await self.db.execute(
+                    select(ProductStock).where(
+                        ProductStock.product_id == product.id,
+                        ProductStock.warehouse_id == warehouse.id
+                    )
+                )
+                stock = stock_res.scalar_one_or_none()
+        
+        revert_quantity = movement.quantity or 0
+        
+        if movement.type == StockMovementType.INPUT:
+             # Fue entrada -> Revertir restando (Salida)
+            if stock:
+                stock.quantity = (stock.quantity or 0) - revert_quantity
+            # Actualizar global
+            product.stock_quantity = (product.stock_quantity or 0) - revert_quantity
+
+        elif movement.type == StockMovementType.OUTPUT:
+            # Fue salida -> Revertir sumando (Entrada)
+            if stock:
+                stock.quantity = (stock.quantity or 0) + revert_quantity
+            # Actualizar global
+            product.stock_quantity = (product.stock_quantity or 0) + revert_quantity
+
+        # Para ADJUSTMENT y TRANSFER, solo eliminamos el registro histórico 
+        # para evitar corromper datos complejos sin más contexto.
+
+        # 3. Eliminar el movimiento
+        await self.db.execute(
+            delete(ProductStockMovement).where(ProductStockMovement.id == movement_id)
+        )
+        
+        await self.db.commit()
+        return True

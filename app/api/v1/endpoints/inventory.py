@@ -400,3 +400,18 @@ async def get_kardex_total_by_warehouse_name(
     )
 
 
+
+@router.delete("/movements/{movement_id}", response_model=DataResponse[bool])
+async def delete_stock_movement(
+    movement_id: int,
+    current_user = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Eliminar un movimiento de stock y revertir cambios de inventario.
+    Solo revierte stocks para entradas y salidas simples.
+    """
+    service = InventoryService(db)
+    await service.delete_stock_movement(company_id, movement_id)
+    return DataResponse(data=True, message="Movimiento eliminado y stock revertido correctamente")
