@@ -180,28 +180,6 @@ class CollectionService:
         else:
             valid_bank_ids = [bank_id]
         
-        # Obtener facturas autorizadas en el rango de fechas
-        invoice_query = select(Invoice).options(
-            selectinload(Invoice.client),
-            selectinload(Invoice.items)
-        ).join(
-            Client, Invoice.client_id == Client.id
-        ).where(
-            and_(
-                Invoice.company_id == company_id,
-                Invoice.status == InvoiceStatus.AUTHORIZED,
-                Invoice.issue_date >= fecha_desde,
-                Invoice.issue_date <= fecha_hasta
-            )
-        )
-        
-        # Filtrar por categoría si se especifica
-        if category_id is not None:
-            invoice_query = invoice_query.where(Client.category_id == category_id)
-        
-        invoice_result = await self.db.execute(invoice_query)
-        invoices = invoice_result.scalars().all()
-        
         # Obtener todas las cuotas (AccountReceivable) en el rango de fechas
         receivables_query = select(AccountReceivable).join(
             Client, AccountReceivable.client_id == Client.id
@@ -209,7 +187,9 @@ class CollectionService:
             and_(
                 AccountReceivable.company_id == company_id,
                 AccountReceivable.date_due >= fecha_desde,
-                AccountReceivable.date_due <= fecha_hasta
+                AccountReceivable.date_due <= fecha_hasta,
+                AccountReceivable.balance > 0,
+                AccountReceivable.invoice_id.isnot(None)
             )
         )
         
@@ -220,13 +200,38 @@ class CollectionService:
         receivables_result = await self.db.execute(receivables_query)
         receivables = receivables_result.scalars().all()
         
-        # Crear diccionario de cuotas por invoice_id
+        if not receivables:
+            return []
+            
+        # Obtener IDs de facturas únicos de las cuotas encontradas
+        invoice_ids = set()
         receivables_by_invoice = {}
         for rec in receivables:
             if rec.invoice_id:
+                invoice_ids.add(rec.invoice_id)
                 if rec.invoice_id not in receivables_by_invoice:
                     receivables_by_invoice[rec.invoice_id] = []
                 receivables_by_invoice[rec.invoice_id].append(rec)
+        
+        if not invoice_ids:
+            return []
+            
+        # Obtener facturas autorizadas relacionadas a las cuotas
+        invoice_query = select(Invoice).options(
+            selectinload(Invoice.client),
+            selectinload(Invoice.items)
+        ).join(
+            Client, Invoice.client_id == Client.id
+        ).where(
+            and_(
+                Invoice.company_id == company_id,
+                Invoice.status == InvoiceStatus.AUTHORIZED,
+                Invoice.id.in_(invoice_ids)
+            )
+        )
+        
+        invoice_result = await self.db.execute(invoice_query)
+        invoices = invoice_result.scalars().all()
         
         collection_lines = []
         
