@@ -13,7 +13,7 @@ from app.models.treasury import BankAccount, BankAccountType
 async def seed_bank_accounts():
     async with AsyncSessionLocal() as session:
         # 1. Buscar la empresa 'techcorp'
-        stmt = select(Company).where(Company.slug == "disar")
+        stmt = select(Company).where(Company.slug == "techcorp")
         result = await session.execute(stmt)
         company = result.scalar_one_or_none()
 
