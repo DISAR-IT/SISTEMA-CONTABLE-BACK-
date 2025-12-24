@@ -105,6 +105,7 @@ async def delete_transit(
 @router.patch("/{transit_id}/authorize", response_model=TransitResponse)
 async def authorize_transit(
     transit_id: int,
+    warehouse_id: int = Query(..., description="ID de la bodega para ingreso de stock"),
     db: AsyncSession = Depends(get_db),
     company_id: int = Depends(get_company_context),
     current_user: User = Depends(get_current_user)
@@ -113,7 +114,7 @@ async def authorize_transit(
     Autorizar un tránsito (cambiar estado a autorizada).
     """
     service = TransitService(db)
-    transit = await service.authorize_transit(transit_id, company_id, current_user.id)
+    transit = await service.authorize_transit(transit_id, company_id, current_user.id, warehouse_id)
     
     # Construct response similar to list, or just minimal. 
     # Ideally should use same response structure. 

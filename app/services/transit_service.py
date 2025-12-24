@@ -9,6 +9,8 @@ from app.models.user import User
 from app.models.product import Product
 from fastapi import HTTPException
 from app.models.common import TaxType
+from app.services.inventory_service import InventoryService
+from app.schemas.stock import StockMovementCreate
 
 class TransitService:
     def __init__(self, db: AsyncSession):
@@ -102,8 +104,11 @@ class TransitService:
         await self.db.commit()
         return True
 
-    async def authorize_transit(self, transit_id: int, company_id: int, user_id: int) -> Transit:
-        query = select(Transit).where(Transit.id == transit_id, Transit.company_id == company_id)
+    async def authorize_transit(self, transit_id: int, company_id: int, user_id: int, warehouse_id: int) -> Transit:
+        # Eager load details for stock movement creation
+        query = select(Transit).where(Transit.id == transit_id, Transit.company_id == company_id).options(
+             selectinload(Transit.details)
+        )
         result = await self.db.execute(query)
         transit = result.scalar_one_or_none()
 
@@ -113,8 +118,25 @@ class TransitService:
         if transit.status == TransitStatus.AUTHORIZED.value:
             raise HTTPException(status_code=400, detail="El tránsito ya está autorizado")
 
+        # Register stock movements
+        inventory_service = InventoryService(self.db)
+        
+        for detail in transit.details:
+            stock_data = StockMovementCreate(
+                warehouse_id=warehouse_id,
+                type="INPUT",
+                quantity=detail.quantity,
+                reason=transit.invoice_number or f"Transito #{transit.id}",
+                observation="paso de transito"
+            )
+            await inventory_service.register_stock_movement(
+                company_id=company_id,
+                data=stock_data,
+                product_id=detail.product_id,
+                commit=False # We commit at the end
+            )
+
         transit.status = TransitStatus.AUTHORIZED.value
-        # Podríamos guardar quien autorizó si hubiera campo, pero specs solo pide change status.
         
         await self.db.commit()
         await self.db.refresh(transit)
