@@ -285,83 +285,6 @@ async def create_sample_data():
         
         await session.commit()
         
-        # Obtener las categorías creadas
-        for category in categories:
-            await session.refresh(category)
-        
-        # Crear productos para cada empresa
-        products = []
-        for i, company in enumerate(companies):
-            # Obtener categorías de esta empresa
-            company_categories = [cat for cat in categories if cat.company_id == company.id]
-            
-            if company_categories:
-                software_cat = next(cat for cat in company_categories if cat.name == "Software")
-                hardware_cat = next(cat for cat in company_categories if cat.name == "Hardware")
-                accesorios_cat = next(cat for cat in company_categories if cat.name == "Accesorios")
-                
-                products.extend([
-                    Product(
-                        company_id=company.id,
-                        code=f"SW001_{company.slug}",
-                        name="Licencia Office 365",
-                        description="Licencia anual de Microsoft Office 365",
-                        category_id=software_cat.id,
-                        unit_price=99.99,
-                        cost_price=70.00,
-                        currency="USD",
-                        apply_iva=True,
-                        apply_ice=False,
-                        apply_irbpnr=False,
-                        tax_type=TaxType.ZERO,  # Software con 0% de IVA
-                        stock_quantity=50,
-                        min_stock=10,
-                        unit_measure="LIC",
-                        is_active=True
-                    ),
-                    Product(
-                        company_id=company.id,
-                        code=f"HW001_{company.slug}",
-                        name="Laptop Dell Inspiron",
-                        description="Laptop Dell Inspiron 15 pulgadas",
-                        category_id=hardware_cat.id,
-                        unit_price=899.99,
-                        cost_price=650.00,
-                        currency="USD",
-                        apply_iva=True,
-                        apply_ice=False,
-                        apply_irbpnr=False,
-                        tax_type=TaxType.EXEMPT,  # Hardware exento de IVA
-                        stock_quantity=10,
-                        min_stock=3,
-                        unit_measure="UN",
-                        is_active=True
-                    ),
-                    Product(
-                        company_id=company.id,
-                        code=f"ACC001_{company.slug}",
-                        name="Mouse Inalámbrico",
-                        description="Mouse inalámbrico Logitech",
-                        category_id=accesorios_cat.id,
-                        unit_price=25.99,
-                        cost_price=15.00,
-                        currency="USD",
-                        apply_iva=True,
-                        apply_ice=False,
-                        apply_irbpnr=False,
-                        tax_type=TaxType.FIVE,  # Accesorios con 5% de IVA
-                        stock_quantity=100,
-                        min_stock=20,
-                        unit_measure="UN",
-                        is_active=True
-                    )
-                ])
-        
-        for product in products:
-            session.add(product)
-        
-        await session.commit()
-
         # Crear bodegas por empresa (multi-almacén)
         company_warehouses = {}
         all_warehouses = []
@@ -385,37 +308,6 @@ async def create_sample_data():
             all_warehouses.extend([central, norte])
         await session.commit()
 
-        # Inicializar stock por bodega para cada producto: poner todo en Bodega Central como INPUT
-        for product in products:
-            # Buscar bodegas de la empresa del producto
-            whs = company_warehouses.get(product.company_id, [])
-            if not whs:
-                continue
-            central = next((w for w in whs if w.name == "Bodega Central"), whs[0])
-
-            # Crear registro de stock físico en la bodega central igual al stock_quantity del producto
-            initial_qty = product.stock_quantity or 0
-
-            # Crear o asegurar ProductStock (quantity = initial)
-            stock = ProductStock(product_id=product.id, warehouse_id=central.id, quantity=initial_qty)
-            session.add(stock)
-            await session.flush()
-
-            # Registrar movimiento de entrada (kardex) por esa cantidad
-            if initial_qty and initial_qty > 0:
-                movement = ProductStockMovement(
-                    company_id=product.company_id,
-                    product_id=product.id,
-                    warehouse_id=central.id,
-                    type=StockMovementType.INPUT,
-                    quantity=initial_qty,
-                    balance_after=initial_qty,
-                    note="Entrada inicial por seed",
-                )
-                session.add(movement)
-        
-        await session.commit()
-        
         # Crear servicios para cada empresa
         services = []
         for company in companies:
@@ -1963,103 +1855,7 @@ async def create_sample_data():
                 session.add(pt)
         
         await session.commit()
-        
-        # Refrescar los tipos de precios para obtener sus IDs
-        for pt in price_types:
-            await session.refresh(pt)
-        
-        # Crear diccionario para mapear nombres de tipos de precios a IDs por empresa
-        price_type_map = {}
-        for pt in price_types:
-            if pt.company_id not in price_type_map:
-                price_type_map[pt.company_id] = {}
-            price_type_map[pt.company_id][pt.name] = pt.id
-        
-        # Asociar precios a algunos productos de ejemplo
-        product_prices = []
-        for product in products:
-            company_price_types = price_type_map.get(product.company_id, {})
-            if company_price_types:
-                # Precio contado (mismo que unit_price)
-                if "Contado" in company_price_types:
-                    product_prices.append(ProductPrice(
-                        product_id=product.id,
-                        price_type_id=company_price_types["Contado"],
-                        price=product.unit_price,
-                        currency=product.currency
-                    ))
-                # Precio crédito (10% más caro)
-                if "Crédito" in company_price_types:
-                    product_prices.append(ProductPrice(
-                        product_id=product.id,
-                        price_type_id=company_price_types["Crédito"],
-                        price=product.unit_price * 1.10,
-                        currency=product.currency
-                    ))
-                # Precio 3 meses (15% más caro)
-                if "3 Meses" in company_price_types:
-                    product_prices.append(ProductPrice(
-                        product_id=product.id,
-                        price_type_id=company_price_types["3 Meses"],
-                        price=product.unit_price * 1.15,
-                        currency=product.currency
-                    ))
-                # Precio 6 meses (20% más caro)
-                if "6 Meses" in company_price_types:
-                    product_prices.append(ProductPrice(
-                        product_id=product.id,
-                        price_type_id=company_price_types["6 Meses"],
-                        price=product.unit_price * 1.20,
-                        currency=product.currency
-                    ))
-        
-        for pp in product_prices:
-            session.add(pp)
-        
-        await session.commit()
-        
-        # Asociar precios a algunos servicios de ejemplo
-        service_prices = []
-        for service in services:
-            company_price_types = price_type_map.get(service.company_id, {})
-            if company_price_types:
-                # Precio contado (mismo que unit_price)
-                if "Contado" in company_price_types:
-                    service_prices.append(ServicePrice(
-                        service_id=service.id,
-                        price_type_id=company_price_types["Contado"],
-                        price=service.unit_price,
-                        currency=service.currency
-                    ))
-                # Precio crédito (10% más caro)
-                if "Crédito" in company_price_types:
-                    service_prices.append(ServicePrice(
-                        service_id=service.id,
-                        price_type_id=company_price_types["Crédito"],
-                        price=service.unit_price * 1.10,
-                        currency=service.currency
-                    ))
-                # Precio 3 meses (15% más caro)
-                if "3 Meses" in company_price_types:
-                    service_prices.append(ServicePrice(
-                        service_id=service.id,
-                        price_type_id=company_price_types["3 Meses"],
-                        price=service.unit_price * 1.15,
-                        currency=service.currency
-                    ))
-                # Precio 6 meses (20% más caro)
-                if "6 Meses" in company_price_types:
-                    service_prices.append(ServicePrice(
-                        service_id=service.id,
-                        price_type_id=company_price_types["6 Meses"],
-                        price=service.unit_price * 1.20,
-                        currency=service.currency
-                    ))
-        
-        for sp in service_prices:
-            session.add(sp)
-        
-        await session.commit()
+    
         
         print("✅ Datos de muestra creados exitosamente!")
         print(f"📊 Empresas creadas: {len(companies)}")
@@ -2068,7 +1864,6 @@ async def create_sample_data():
         print(f"👨‍💼 Vendedores creados: 1 (solo para disar)")
         print(f"🏢 Establecimientos creados: {len(establishments)} (1 por empresa)")
         print(f"📦 Categorías creadas: {len(categories)}")
-        print(f"🛍️ Productos creados: {len(products)}")
         print(f"🏬 Bodegas creadas: {len(all_warehouses)} (2 por empresa)")
         print(f"🔧 Servicios creados: {len(services)}")
         if banks:
@@ -2078,8 +1873,6 @@ async def create_sample_data():
         print(f"💳 Tipos de crédito creados: {len(credit_types)} (solo para disar)")
         print(f"📁 Categorías creadas: {len(categories_list)} (solo para disar)")
         print(f"💰 Tipos de precios creados: {len(price_types)} ({len(price_types) // len(companies)} por empresa)")
-        print(f"💵 Precios de productos creados: {len(product_prices)}")
-        print(f"💵 Precios de servicios creados: {len(service_prices)}")
         
         print("\n🔑 Credenciales de acceso:")
         for company in companies:
