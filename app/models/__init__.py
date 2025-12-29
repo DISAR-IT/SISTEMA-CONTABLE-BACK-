@@ -35,6 +35,7 @@ from .payment_receipt import PaymentReceipt, PaymentReceiptItem, PaymentReceiptM
 from .price_type import PriceType, ProductPrice, ServicePrice
 from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
 from .transit import Transit, TransitDetail, TransitStatus
+from .referral_guide import ReferralGuide, ReferralGuideItem, ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
 
 __all__ = [
     "TaxType",
@@ -115,4 +116,9 @@ __all__ = [
     "ReceivedVoucherStatus",
     "Transit",
     "TransitDetail",
+    "ReferralGuide",
+    "ReferralGuideItem",
+    "ReferralGuideType",
+    "ReferralGuideStatus",
+    "ReferralGuideSriStatus",
 ]
