@@ -507,6 +507,7 @@ async def create_sample_data():
             banks = [
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Machala - Interbancario",
                     type_gestion="Interbancario",
@@ -515,6 +516,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Pacífico",
                     type_gestion="Propio",
@@ -523,6 +525,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Pacífico - Interbancario",
                     type_gestion="Interbancario",
@@ -531,6 +534,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Internacional",
                     type_gestion="Propio",
@@ -539,6 +543,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Pichincha",
                     type_gestion="Propio",
@@ -547,6 +552,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash BanEcuador",
                     type_gestion="Propio",
@@ -555,6 +561,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Pacífico - Autorizaciones",
                     type_gestion="Interbancario",
@@ -563,6 +570,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Guayaquil - Interbancario",
                     type_gestion="Interbancario",
@@ -571,6 +579,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    company_id=techcorp_company.id,
                     point_emission_id=pe_id,
                     name="Cash Guayaquil",
                     type_gestion="Propio",
@@ -655,6 +664,8 @@ async def create_sample_data():
                     BankInterbank(
                         id=str(uuid.uuid4()),
                         bank_id=cash_guayaquil_interbank_id,
+                        company_id=techcorp_company.id,
+                        point_emission_id=pe_id,
                         name=name,
                         bce_code=bce_code,
                         is_active=True
@@ -778,6 +789,8 @@ async def create_sample_data():
                     BankInterbank(
                         id=str(uuid.uuid4()),
                         bank_id=cash_pacifico_interbank_id,
+                        company_id=techcorp_company.id,
+                        point_emission_id=pe_id,
                         name=name,
                         bce_code=bce_code,
                         is_active=True
@@ -864,6 +877,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="FAL001",
                 name="Fallecimiento",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -883,6 +897,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TRA001",
                 name="Transferencia",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -892,6 +907,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TDE001",
                 name="Tarjeta de Débito",
                 payment_form_sri_id=sri_code_to_id.get("16"),
@@ -901,6 +917,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TCR001",
                 name="Tarjeta de crédito",
                 payment_form_sri_id=sri_code_to_id.get("19"),
@@ -910,6 +927,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="NCR001",
                 name="Nota de Crédito",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -919,6 +937,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DEP001",
                 name="Depósito",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -928,6 +947,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="WIL001",
                 name="Wildantec",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -937,6 +957,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="WAR001",
                 name="Wilson Araujo",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -946,6 +967,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="JQU001",
                 name="Juan Quilumba",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -955,6 +977,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="JRU001",
                 name="John Rumipamba",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -964,6 +987,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="RBE001",
                 name="Rafael Bernal",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -973,6 +997,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="MAL001",
                 name="Maria Alban",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -982,6 +1007,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="BGU001",
                 name="Byron Guerrero",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -991,6 +1017,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="RPA001",
                 name="Roberto Paucay",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1000,6 +1027,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="AAL001",
                 name="Alex Alban",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1009,6 +1037,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="VLO001",
                 name="Vinicio Lopez",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1018,6 +1047,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="MAR001",
                 name="Miguel Arcos",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1027,6 +1057,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="MAB001",
                 name="Martin Abril",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1036,6 +1067,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="AVR001",
                 name="Anticipo Varios",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1045,6 +1077,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="APR001",
                 name="Anticipo Proveedores",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1054,6 +1087,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TCP001",
                 name="Tarjeta De Credito Por Pagar",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1063,6 +1097,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DEC001",
                 name="Descuento En Compras",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1072,6 +1107,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="GND001",
                 name="Gastos No Deducible",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1081,6 +1117,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DCL001",
                 name="Devolucion Clientes",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1090,6 +1127,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="RDI001",
                 name="Rrefinanciamineto Ditec",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1099,6 +1137,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="AOR001",
                 name="Alexis Ortiz",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1108,6 +1147,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="KTA001",
                 name="Karina Tandalla",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1117,6 +1157,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TPE001",
                 name="Tatiana Perez",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1126,6 +1167,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="SMO001",
                 name="Stefania Morales",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1135,6 +1177,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="MVE001",
                 name="Mery Vera",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1144,6 +1187,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DTP001",
                 name="Decimo Tercero  Por Pagar",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1153,6 +1197,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DPA001",
                 name="Depositos Por Averiguar",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1162,6 +1207,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="REF001",
                 name="Refinanciamiento",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1171,6 +1217,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="MED001",
                 name="Mediacion",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1180,6 +1227,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="RPI001",
                 name="Refinanciamiento Por Imcumplimiento",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1189,6 +1237,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="IVR001",
                 name="Ingresos Varios",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1198,6 +1247,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="ACO001",
                 name="Ajuste Cobro",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1207,6 +1257,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DME001",
                 name="Devolucion Mercaderia",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1216,6 +1267,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DEV001",
                 name="Descuento en Ventas",
                 payment_form_sri_id=sri_code_to_id.get("01"),
@@ -1225,6 +1277,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="CIN001",
                 name="Cuentas Incobrables",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1234,6 +1287,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="CPC001",
                 name="Comision Por Cobro",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1243,6 +1297,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="CCO001",
                 name="Cuenta Contable",
                 payment_form_sri_id=sri_code_to_id.get("01"),
@@ -1252,6 +1307,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="DBA001",
                 name="Débito Bancario",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1280,6 +1336,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="8 Días",
                 cuotas=1,
                 aplica_compra=False,
@@ -1299,6 +1356,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="30 Días",
                 cuotas=1,
                 aplica_compra=True,
@@ -1308,6 +1366,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="45 Días",
                 cuotas=1,
                 aplica_compra=True,
@@ -1317,6 +1376,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="30-60 Días",
                 cuotas=2,
                 aplica_compra=True,
@@ -1326,6 +1386,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="30-60-90 Días",
                 cuotas=3,
                 aplica_compra=True,
@@ -1335,6 +1396,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="3M - semanal",
                 cuotas=13,
                 aplica_compra=False,
@@ -1344,6 +1406,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="4 Meses",
                 cuotas=4,
                 aplica_compra=True,
@@ -1353,6 +1416,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="5 Meses",
                 cuotas=5,
                 aplica_compra=False,
@@ -1362,6 +1426,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="6 Meses",
                 cuotas=6,
                 aplica_compra=True,
@@ -1371,6 +1436,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="6M - semanal",
                 cuotas=25,
                 aplica_compra=False,
@@ -1380,6 +1446,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="7 Meses",
                 cuotas=7,
                 aplica_compra=False,
@@ -1389,6 +1456,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="8 Meses",
                 cuotas=8,
                 aplica_compra=True,
@@ -1398,6 +1466,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="9 Meses",
                 cuotas=9,
                 aplica_compra=False,
@@ -1407,6 +1476,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="10 Meses",
                 cuotas=10,
                 aplica_compra=False,
@@ -1416,6 +1486,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="11Meses",
                 cuotas=11,
                 aplica_compra=False,
@@ -1425,6 +1496,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="12 Meses",
                 cuotas=12,
                 aplica_compra=False,
@@ -1434,6 +1506,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="13 Meses",
                 cuotas=13,
                 aplica_compra=False,
@@ -1443,6 +1516,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="14 Meses",
                 cuotas=14,
                 aplica_compra=False,
@@ -1452,6 +1526,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="15 Meses",
                 cuotas=15,
                 aplica_compra=False,
@@ -1461,6 +1536,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="16 Meses",
                 cuotas=16,
                 aplica_compra=False,
@@ -1470,6 +1546,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="17 Meses",
                 cuotas=17,
                 aplica_compra=False,
@@ -1479,6 +1556,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="18 Meses",
                 cuotas=18,
                 aplica_compra=False,
@@ -1488,6 +1566,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="19 Meses",
                 cuotas=19,
                 aplica_compra=False,
@@ -1497,6 +1576,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="20 Meses",
                 cuotas=20,
                 aplica_compra=False,
@@ -1506,6 +1586,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="21 Meses",
                 cuotas=21,
                 aplica_compra=False,
@@ -1515,6 +1596,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="22 Meses",
                 cuotas=22,
                 aplica_compra=False,
@@ -1524,6 +1606,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="23 Meses",
                 cuotas=23,
                 aplica_compra=False,
@@ -1533,6 +1616,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="24 Meses",
                 cuotas=24,
                 aplica_compra=False,
@@ -1542,6 +1626,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="25 Meses",
                 cuotas=25,
                 aplica_compra=False,
@@ -1551,6 +1636,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="26 Meses",
                 cuotas=26,
                 aplica_compra=False,
@@ -1560,6 +1646,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="27 meses",
                 cuotas=27,
                 aplica_compra=False,
@@ -1569,6 +1656,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="28 Meses",
                 cuotas=28,
                 aplica_compra=False,
@@ -1578,6 +1666,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="29 Meses",
                 cuotas=29,
                 aplica_compra=False,
@@ -1587,6 +1676,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="30 Meses",
                 cuotas=30,
                 aplica_compra=False,
@@ -1596,6 +1686,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="32 Meses",
                 cuotas=32,
                 aplica_compra=False,
@@ -1621,6 +1712,7 @@ async def create_sample_data():
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="CESANTE INCOBRABLE",
                 cash=True,
                 estado=CategoryEstado.activo
@@ -1634,192 +1726,224 @@ async def create_sample_data():
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="FUERZAS ARMADAS",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="FUERZAS ARMADAS-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="GAD",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="GAD-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="INCOBRABLES",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="JUBILADOS",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="JUBILADOS-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MEDIACION- BANCO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MEDIACION-BANCO-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MINISTERIO DE SALUD",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MINISTERIO DE SALUD-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MINISTERIOS",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MINISTERIOS-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="PRIVADOS",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="PRIVADOS-CANDADO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="REFIN - BANCO",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="ROL",
                 cash=True,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="COLABORADORES",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="CONTADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DEPOSITO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DEPOSITO-CANDADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DEPOSITO-DESCUENTO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DEPOSITO-DESCUENTO-CANDADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DESCUENTO-BANCO-CANDADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DESCUENTOS-BANCO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="EMPRESAS",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MEDIACION",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MEDIACION- REFINANCIAMIENTO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="MEDIACION-CANDADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="REF UNIFICADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="REFI- MEDIACION-CANDADO",
                 cash=False,
                 estado=CategoryEstado.activo
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="REFINANCIAMIENTO",
                 cash=False,
                 estado=CategoryEstado.activo
@@ -1991,12 +2115,14 @@ async def create_sample_data():
                 ),
                 PriceType(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="Crédito",
                     description="Precio a crédito",
                     is_active=True
                 ),
                 PriceType(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="3 Meses",
                     description="Precio a 3 meses",
                     is_active=True
