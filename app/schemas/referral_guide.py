@@ -3,6 +3,8 @@ from typing import Optional, List
 from datetime import date, datetime
 from app.models.referral_guide import ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+from app.schemas.supplier import SupplierResponse
+from app.schemas.warehouse import WarehouseResponse
 
 class ReferralGuideItemBase(BaseModel):
     product_id: int
@@ -61,10 +63,11 @@ class ReferralGuideResponse(ReferralGuideBase, IDMixin, TimestampMixin, BaseSche
     created_by_user_id: int
     items: List[ReferralGuideItemResponse] = []
     
+    
     # Relaciones expandidas para el frontend
-    supplier: Optional[dict] = None 
-    warehouse_origin: Optional[dict] = None
-    warehouse_destination: Optional[dict] = None
+    supplier: Optional[SupplierResponse] = None 
+    warehouse_origin: Optional[WarehouseResponse] = None
+    warehouse_destination: Optional[WarehouseResponse] = None
     reference_document: Optional[str] = None # Campo calculado para mostrar TRA - ... o VT - ...
 
     class Config:
