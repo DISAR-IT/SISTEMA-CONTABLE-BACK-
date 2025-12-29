@@ -92,7 +92,8 @@ class SalesNoteService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[SalesNoteSearch] = None
+        search_params: Optional[SalesNoteSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[SalesNote], int]:
         """Obtener lista de notas de venta con paginación filtradas por empresa"""
         query = select(SalesNote).options(
@@ -105,6 +106,9 @@ class SalesNoteService:
             selectinload(SalesNote.items).selectinload(SalesNoteItem.product),
             selectinload(SalesNote.items).selectinload(SalesNoteItem.service)
         ).where(SalesNote.company_id == company_id, SalesNote.deleted_at.is_(None))
+        
+        if point_emission_id:
+            query = query.where(SalesNote.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -157,7 +161,7 @@ class SalesNoteService:
         
         return sales_notes, total
     
-    async def create_sales_note(self, sales_note_data: SalesNoteCreate, company_id: int, user_id: int, establishment_id: int) -> SalesNote:
+    async def create_sales_note(self, sales_note_data: SalesNoteCreate, company_id: int, user_id: int, establishment_id: int, point_emission_id: Optional[int] = None) -> SalesNote:
         """Crear nueva nota de venta"""
         # Verificar número único si se proporciona
         if sales_note_data.sales_note_number:
@@ -229,6 +233,7 @@ class SalesNoteService:
         sales_note_dict['company_id'] = company_id
         sales_note_dict['created_by_user_id'] = user_id
         sales_note_dict['establishment_id'] = establishment_id
+        sales_note_dict['point_emission_id'] = point_emission_id
         # Generar due_date automáticamente si no se proporciona (usar la misma fecha de emisión)
         if 'due_date' not in sales_note_dict or sales_note_dict.get('due_date') is None:
             sales_note_dict['due_date'] = sales_note_dict.get('issue_date')

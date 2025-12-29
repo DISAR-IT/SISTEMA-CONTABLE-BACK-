@@ -9,6 +9,7 @@ class Seller(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (no único globalmente)
     seller_type = Column(String(32), nullable=False)
     full_name = Column(String(255), nullable=False)

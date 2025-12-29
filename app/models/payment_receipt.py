@@ -11,6 +11,7 @@ class PaymentReceipt(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
     date = Column(Date, nullable=False)
     description = Column(String, nullable=True)

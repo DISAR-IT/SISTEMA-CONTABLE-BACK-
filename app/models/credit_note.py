@@ -11,6 +11,7 @@ class CreditNote(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     credit_note_number = Column(String(30), index=True, nullable=False)  # Autogenerado
     # Documento origen: puede ser factura o nota de venta
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=True)
@@ -68,7 +69,7 @@ class CreditNote(Base):
     company = relationship("Company")
     client = relationship("Client")
     created_by_user = relationship("User")
-    establishment = relationship("Establishment")
+    establishment = relationship("Establishment", foreign_keys=[establishment_id])
     invoice = relationship("Invoice")
     sales_note = relationship("SalesNote")
     items = relationship("CreditNoteItem", back_populates="credit_note", cascade="all, delete-orphan")

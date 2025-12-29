@@ -48,7 +48,8 @@ class PurchaseSettlementService:
         self,
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[PurchaseSettlementSearch] = None
+        search_params: Optional[PurchaseSettlementSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[PurchaseSettlement], int]:
         query = select(PurchaseSettlement).options(
             selectinload(PurchaseSettlement.supplier),
@@ -56,6 +57,9 @@ class PurchaseSettlementService:
             selectinload(PurchaseSettlement.items).selectinload(PurchaseSettlementItem.product),
             selectinload(PurchaseSettlement.items).selectinload(PurchaseSettlementItem.service)
         ).where(PurchaseSettlement.company_id == company_id)
+
+        if point_emission_id:
+            query = query.where(PurchaseSettlement.point_emission_id == point_emission_id)
         
         if search_params:
             if search_params.search:
@@ -102,7 +106,7 @@ class PurchaseSettlementService:
         settlements = result.scalars().all()
         return settlements, total
     
-    async def create(self, data: PurchaseSettlementCreate, company_id: int, user_id: int) -> PurchaseSettlement:
+    async def create(self, data: PurchaseSettlementCreate, company_id: int, user_id: int, point_emission_id: Optional[int] = None) -> PurchaseSettlement:
         existing = await self.get_by_number(data.invoice_number, company_id)
         if existing:
             raise ConflictException("El número de liquidación ya está registrado en esta empresa")
@@ -128,6 +132,7 @@ class PurchaseSettlementService:
         settlement_dict = data.model_dump(exclude={'items'})
         settlement_dict['company_id'] = company_id
         settlement_dict['created_by_user_id'] = user_id
+        settlement_dict['point_emission_id'] = point_emission_id
         settlement_dict['access_code'] = ''.join(secrets.choice('0123456789') for _ in range(49))
         if 'ice_amount' in settlement_dict and settlement_dict['ice_amount'] is not None:
             settlement_dict['ice_amount'] = str(settlement_dict['ice_amount'])

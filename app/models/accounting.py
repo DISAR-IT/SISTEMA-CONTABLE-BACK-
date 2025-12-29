@@ -22,6 +22,7 @@ class Account(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(50), nullable=False, index=True)
     name = Column(String(255), nullable=False)
     type = Column(Enum(AccountType), nullable=False)
@@ -50,6 +51,7 @@ class JournalEntry(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     date = Column(Date, nullable=False)
     description = Column(Text)
     reference_id = Column(Integer)
@@ -100,6 +102,7 @@ class Tax(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(50), nullable=False)
     name = Column(String(255), nullable=False)
     percentage = Column(Numeric(5, 2), nullable=False)
@@ -121,6 +124,7 @@ class Retention(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     type = Column(Enum(RetentionType), nullable=False)
     base_amount = Column(Numeric(14, 2), nullable=False)
     percentage = Column(Numeric(5, 2), nullable=False)

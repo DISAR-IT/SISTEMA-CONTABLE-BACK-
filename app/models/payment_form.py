@@ -12,6 +12,7 @@ class PaymentForm(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(30), nullable=False)  # Código interno
     name = Column(String(100), nullable=False)
     description = Column(Text)

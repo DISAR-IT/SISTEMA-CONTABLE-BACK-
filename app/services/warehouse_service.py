@@ -1,3 +1,4 @@
+from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, update, delete
 from app.core.exceptions import NotFoundException, ConflictException
@@ -12,22 +13,26 @@ class WarehouseService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create_warehouse(self, company_id: int, data) -> Warehouse:
-        warehouse = Warehouse(company_id=company_id, **data.model_dump())
+    async def create_warehouse(self, company_id: int, data, point_emission_id: Optional[int] = None) -> Warehouse:
+        warehouse = Warehouse(company_id=company_id, point_emission_id=point_emission_id, **data.model_dump())
         self.db.add(warehouse)
         await self.db.commit()
         await self.db.refresh(warehouse)
         return warehouse
 
-    async def list_warehouses(self, company_id: int):
-        result = await self.db.execute(select(Warehouse).where(Warehouse.company_id == company_id))
+    async def list_warehouses(self, company_id: int, point_emission_id: Optional[int] = None):
+        query = select(Warehouse).where(Warehouse.company_id == company_id)
+        if point_emission_id:
+            query = query.where(Warehouse.point_emission_id == point_emission_id)
+        result = await self.db.execute(query)
         return result.scalars().all()
 
-    async def list_warehouses_with_products(self, company_id: int):
+    async def list_warehouses_with_products(self, company_id: int, point_emission_id: Optional[int] = None):
         # 1) Traer todas las bodegas de la empresa
-        wh_result = await self.db.execute(
-            select(Warehouse.id, Warehouse.name).where(Warehouse.company_id == company_id)
-        )
+        query = select(Warehouse.id, Warehouse.name).where(Warehouse.company_id == company_id)
+        if point_emission_id:
+            query = query.where(Warehouse.point_emission_id == point_emission_id)
+        wh_result = await self.db.execute(query)
         warehouses = wh_result.all()  # List[Tuple[int, str]]
         warehouse_map: dict[int, dict] = {
             wid: {"id": wid, "name": wname, "products": []} for (wid, wname) in warehouses

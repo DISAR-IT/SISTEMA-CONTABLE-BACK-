@@ -15,6 +15,7 @@ class Client(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (ya no es único globalmente)
     client_type = Column(Enum(ClientType), nullable=False)
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)

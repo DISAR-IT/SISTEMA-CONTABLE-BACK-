@@ -13,6 +13,7 @@ class Transit(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     
     invoice_number = Column(String(50), nullable=True) # "Una factura es decir el numero de esta, no quiero que tenga ninguna relacion con facturas"

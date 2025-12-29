@@ -16,6 +16,7 @@ class Employee(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)
     identification = Column(String(20), nullable=False)
@@ -68,6 +69,7 @@ class Payroll(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     period = Column(String(7), nullable=False)  # YYYY-MM
     total_gross = Column(Numeric(14, 2), default=0, nullable=False)
     total_net = Column(Numeric(14, 2), default=0, nullable=False)

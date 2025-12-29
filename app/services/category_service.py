@@ -28,8 +28,11 @@ class CategoryService:
         search: Optional[str] = None,
         estado: Optional[str] = None,
         cash: Optional[bool] = None,
+        point_emission_id: Optional[int] = None,
     ) -> tuple[List[Category], int]:
         query = select(Category).where(Category.company_id == company_id)
+        if point_emission_id:
+            query = query.where(Category.point_emission_id == point_emission_id)
         if search:
             like = f"%{search}%"
             query = query.where(Category.name.ilike(like))
@@ -43,7 +46,7 @@ class CategoryService:
         items = (await self.db.execute(query)).scalars().all()
         return items, total
 
-    async def create(self, data: CategoryCreate, company_id: int) -> Category:
+    async def create(self, data: CategoryCreate, company_id: int, point_emission_id: Optional[int] = None) -> Category:
         # Unicidad por company + name
         exists = await self.db.execute(
             select(Category).where(Category.company_id == company_id, Category.name == data.name)
@@ -52,6 +55,7 @@ class CategoryService:
             raise ConflictException("El nombre ya está registrado en esta empresa")
         obj = Category(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             name=data.name,
             cash=data.cash,
             estado=data.estado.value if hasattr(data.estado, "value") else data.estado,

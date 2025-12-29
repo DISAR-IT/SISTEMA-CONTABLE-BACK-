@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_company_context, require_admin_or_vendedor, get_current_active_seller
+from app.api.deps import get_db, get_company_context, require_admin_or_vendedor, get_current_active_seller, get_optional_establishment_context
 from app.schemas.common import DataResponse, ListResponse
 from app.schemas.stock import (
     ProductStockResponse, 
@@ -34,10 +34,11 @@ async def create_stock_movement(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = InventoryService(db)
     # create_stock_movement now uses data directly which has observation
-    stock, warehouse_name = await service.register_stock_movement(company_id, data, product_id)
+    stock, warehouse_name = await service.register_stock_movement(company_id, data, product_id, commit=True, point_emission_id=point_emission_id)
     response = ProductStockResponse(
         warehouse_id=stock.warehouse_id,
         warehouse_name=warehouse_name,
@@ -53,9 +54,10 @@ async def create_stock_movements_batch(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = InventoryService(db)
-    results = await service.register_stock_movements_batch(company_id, data)
+    results = await service.register_stock_movements_batch(company_id, data, point_emission_id)
     return DataResponse(data=results, message="Movimientos registrados correctamente")
 
 
@@ -106,6 +108,7 @@ async def adjust_product_stock(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = InventoryService(db)
     stock, warehouse_name = await service.adjust_stock_to(
@@ -115,7 +118,8 @@ async def adjust_product_stock(
         new_stock=body.new_stock, 
         reason=body.reason,
         type_adjustment=body.type_adjustment,
-        observation=body.observation
+        observation=body.observation,
+        point_emission_id=point_emission_id
     )
     response = ProductStockResponse(
         warehouse_id=stock.warehouse_id,
@@ -132,9 +136,10 @@ async def create_stock_adjustments_batch(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = InventoryService(db)
-    results = await service.register_adjustments_batch(company_id, data)
+    results = await service.register_adjustments_batch(company_id, data, point_emission_id)
     return DataResponse(data=results, message="Ajustes registrados correctamente")
 
 
@@ -150,6 +155,7 @@ async def list_stock_movements(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = InventoryService(db)
     results, total = await service.list_all_movements(
@@ -161,6 +167,7 @@ async def list_stock_movements(
         type_movement=type_movement,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
+        point_emission_id=point_emission_id,
     )
 
     items = []

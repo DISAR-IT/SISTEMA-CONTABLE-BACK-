@@ -10,6 +10,7 @@ class Supplier(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)
     client_type = Column(Enum(ClientType), nullable=False)
     full_name = Column(String(255), nullable=False)

@@ -20,6 +20,7 @@ class Service(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     name = Column(String(255), nullable=False)
     description = Column(Text)

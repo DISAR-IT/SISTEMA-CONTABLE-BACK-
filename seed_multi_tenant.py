@@ -113,10 +113,14 @@ async def create_sample_data():
         await session.commit()
         for est in establishments:
             await session.refresh(est)
+
+        # Mapa de company_id a first establishment_id (point_emission_id default)
+        company_to_establishment_id = {est.company_id: est.id for est in establishments}
         
         # Crear usuarios para cada empresa
         users = []
         for i, company in enumerate(companies):
+            pe_id = company_to_establishment_id.get(company.id)
             # Usuario admin para cada empresa
             admin_user = User(
                 company_id=company.id,
@@ -166,9 +170,11 @@ async def create_sample_data():
         for company in companies:
             # Clientes para TechCorp
             if company.slug == "techcorp":
+                pe_id = company_to_establishment_id.get(company.id)
                 clients.extend([
                     Client(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         identification="1234567890",
                         client_type=ClientType.PERSONA_NATURAL,
                         full_name="Juan Pérez",
@@ -187,6 +193,7 @@ async def create_sample_data():
                     ),
                     Client(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         identification="1234567890001",
                         client_type=ClientType.PERSONA_JURIDICA,
                         full_name="Empresa ABC S.A.",
@@ -207,9 +214,11 @@ async def create_sample_data():
             
             # Clientes para Consultoría ABC
             elif company.slug == "consultoria-abc":
+                pe_id = company_to_establishment_id.get(company.id)
                 clients.extend([
                     Client(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         identification="9876543210",
                         client_type=ClientType.PERSONA_NATURAL,
                         full_name="María González",
@@ -230,9 +239,11 @@ async def create_sample_data():
             
             # Clientes para Servicios XYZ
             elif company.slug == "servicios-xyz":
+                pe_id = company_to_establishment_id.get(company.id)
                 clients.extend([
                     Client(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         identification="4567891230",
                         client_type=ClientType.PERSONA_NATURAL,
                         full_name="Carlos López",
@@ -259,21 +270,25 @@ async def create_sample_data():
         # Crear categorías de productos para cada empresa
         categories = []
         for company in companies:
+            pe_id = company_to_establishment_id.get(company.id)
             categories.extend([
                 ProductCategory(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="Software",
                     description="Productos de software y licencias",
                     is_active=True
                 ),
                 ProductCategory(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="Hardware",
                     description="Equipos y dispositivos",
                     is_active=True
                 ),
                 ProductCategory(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="Accesorios",
                     description="Accesorios y periféricos",
                     is_active=True
@@ -294,6 +309,7 @@ async def create_sample_data():
         for i, company in enumerate(companies):
             # Obtener categorías de esta empresa
             company_categories = [cat for cat in categories if cat.company_id == company.id]
+            pe_id = company_to_establishment_id.get(company.id)
             
             if company_categories:
                 software_cat = next(cat for cat in company_categories if cat.name == "Software")
@@ -303,6 +319,7 @@ async def create_sample_data():
                 products.extend([
                     Product(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         code=f"SW001_{company.slug}",
                         name="Licencia Office 365",
                         description="Licencia anual de Microsoft Office 365",
@@ -321,6 +338,7 @@ async def create_sample_data():
                     ),
                     Product(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         code=f"HW001_{company.slug}",
                         name="Laptop Dell Inspiron",
                         description="Laptop Dell Inspiron 15 pulgadas",
@@ -339,6 +357,7 @@ async def create_sample_data():
                     ),
                     Product(
                         company_id=company.id,
+                        point_emission_id=pe_id,
                         code=f"ACC001_{company.slug}",
                         name="Mouse Inalámbrico",
                         description="Mouse inalámbrico Logitech",
@@ -366,14 +385,17 @@ async def create_sample_data():
         company_warehouses = {}
         all_warehouses = []
         for company in companies:
+            pe_id = company_to_establishment_id.get(company.id)
             central = Warehouse(
                 company_id=company.id,
+                point_emission_id=pe_id,
                 name="Bodega Central",
                 location="Principal",
                 is_active=True,
             )
             norte = Warehouse(
                 company_id=company.id,
+                point_emission_id=pe_id,
                 name="Sucursal Norte",
                 location="Norte",
                 is_active=True,
@@ -403,8 +425,10 @@ async def create_sample_data():
 
             # Registrar movimiento de entrada (kardex) por esa cantidad
             if initial_qty and initial_qty > 0:
+                pe_id = company_to_establishment_id.get(product.company_id)
                 movement = ProductStockMovement(
                     company_id=product.company_id,
+                    point_emission_id=pe_id,
                     product_id=product.id,
                     warehouse_id=central.id,
                     type=StockMovementType.INPUT,
@@ -421,9 +445,11 @@ async def create_sample_data():
         for company in companies:
             # Crear códigos cortos para evitar exceder el límite de 20 caracteres
             slug_short = company.slug[:8] if len(company.slug) > 8 else company.slug  # Limitar slug a 8 caracteres
+            pe_id = company_to_establishment_id.get(company.id)
             services.extend([
                 Service(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     code=f"CONS001_{slug_short}",
                     name="Consultoría IT",
                     description="Servicios de consultoría en tecnologías de información",
@@ -438,6 +464,7 @@ async def create_sample_data():
                 ),
                 Service(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     code=f"DES001_{slug_short}",
                     name="Desarrollo Web",
                     description="Desarrollo de aplicaciones web personalizadas",
@@ -452,6 +479,7 @@ async def create_sample_data():
                 ),
                 Service(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     code=f"MANT001_{slug_short}",
                     name="Mantenimiento de Sistemas",
                     description="Servicios de mantenimiento y soporte técnico",
@@ -475,9 +503,11 @@ async def create_sample_data():
         techcorp_company = next((c for c in companies if c.slug == "techcorp"), None)
         banks = []
         if techcorp_company:
+            pe_id = company_to_establishment_id.get(techcorp_company.id)
             banks = [
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Machala - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",
@@ -534,6 +564,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Guayaquil",
                     type_gestion="Propio",
                     operation="Cobro",
@@ -810,11 +841,13 @@ async def create_sample_data():
         
         # Obtener la primera empresa (techcorp) para asociar las formas de pago
         techcorp_company = next((c for c in companies if c.slug == "techcorp"), companies[0])
+        pe_id = company_to_establishment_id.get(techcorp_company.id)
         
         # Crear formas de pago
         payment_forms = [
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="EFE001",
                 name="Efectivo",
                 payment_form_sri_id=sri_code_to_id.get("01"),
@@ -833,6 +866,7 @@ async def create_sample_data():
             ),
             PaymentForm(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="CHE001",
                 name="Cheque",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1229,6 +1263,7 @@ async def create_sample_data():
         credit_types = [
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="Contado",
                 cuotas=1,
                 aplica_compra=True,
@@ -1247,6 +1282,7 @@ async def create_sample_data():
             ),
             CreditType(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="15 Días",
                 cuotas=1,
                 aplica_compra=True,
@@ -1571,6 +1607,7 @@ async def create_sample_data():
         categories_list = [
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="CESANTE",
                 cash=True,
                 estado=CategoryEstado.activo
@@ -1583,6 +1620,7 @@ async def create_sample_data():
             ),
             Category(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 name="DESCUENTO - INCUMPLIMIENTO",
                 cash=True,
                 estado=CategoryEstado.activo
@@ -1800,6 +1838,7 @@ async def create_sample_data():
         new_clients = [
             Client(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 identification="0987654321",
                 client_type=ClientType.PERSONA_NATURAL,
                 full_name="Roberto Martínez",
@@ -1840,6 +1879,7 @@ async def create_sample_data():
             ),
             Client(
                 company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 identification="0987654322",
                 client_type=ClientType.PERSONA_NATURAL,
                 full_name="Ana Rodríguez",
@@ -1908,6 +1948,7 @@ async def create_sample_data():
         # Crear 1 vendedor para techcorp
         seller = Seller(
             company_id=techcorp_company.id,
+            point_emission_id=pe_id,
             identification="0987654324",
             seller_type="persona_natural",
             full_name="Pedro Vendedor",
@@ -1932,9 +1973,11 @@ async def create_sample_data():
         # Crear tipos de precios para cada empresa
         price_types = []
         for company in companies:
+            pe_id = company_to_establishment_id.get(company.id)
             company_price_types = [
                 PriceType(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="Contado",
                     description="Precio de contado",
                     is_active=True
@@ -1953,6 +1996,7 @@ async def create_sample_data():
                 ),
                 PriceType(
                     company_id=company.id,
+                    point_emission_id=pe_id,
                     name="6 Meses",
                     description="Precio a 6 meses",
                     is_active=True

@@ -11,6 +11,8 @@ class Bank(Base):
 
     # Use String(36) to represent UUID for portability without DB extensions
     id = Column(String(36), primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     name = Column(String(100), nullable=False)
     type_gestion = Column(String(50), nullable=True)
     operation = Column(String(50), nullable=True)
@@ -57,6 +59,8 @@ class BankInterbank(Base):
 
     id = Column(String(36), primary_key=True, index=True)
     bank_id = Column(String(36), ForeignKey("banks.id", ondelete="CASCADE"), nullable=False, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     name = Column(String(100), nullable=False)
     bce_code = Column(String(10), nullable=False, index=True)
     is_active = Column(Boolean, default=True, nullable=False)

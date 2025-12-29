@@ -168,6 +168,14 @@ async def get_establishment_context(request: Request) -> int:
     return int(establishment_id)
 
 
+async def get_optional_establishment_context(request: Request) -> Optional[int]:
+    """Obtener establishment_id (punto de emisión) desde el middleware (headers) de forma opcional."""
+    establishment_id = getattr(request.state, "emission_point_id", None)
+    if establishment_id is None:
+        return None
+    return int(establishment_id)
+
+
 async def get_rbac_service(db: AsyncSession = Depends(get_db)) -> RBACService:
     return RBACService(db)
 

@@ -32,10 +32,14 @@ class ClientService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ClientSearch] = None
+        search_params: Optional[ClientSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Client], int]:
         """Obtener lista de clientes con paginación filtrados por empresa"""
         query = select(Client).where(Client.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(Client.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -66,7 +70,7 @@ class ClientService:
         
         return clients, total
     
-    async def create_client(self, client_data: ClientCreate, company_id: int) -> Client:
+    async def create_client(self, client_data: ClientCreate, company_id: int, point_emission_id: Optional[int] = None) -> Client:
         """Crear nuevo cliente"""
         # Verificar identificación única en la empresa
         existing_client = await self.get_client_by_identification(client_data.identification, company_id)
@@ -84,6 +88,8 @@ class ClientService:
         # Crear cliente
         client_data_dict = client_data.dict()
         client_data_dict['company_id'] = company_id
+        if point_emission_id:
+            client_data_dict['point_emission_id'] = point_emission_id
         client = Client(**client_data_dict)
         
         self.db.add(client)

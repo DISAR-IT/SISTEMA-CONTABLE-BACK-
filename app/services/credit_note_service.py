@@ -72,7 +72,7 @@ class CreditNoteService:
         )
         return result.scalar_one_or_none()
 
-    async def get_list(self, company_id: int, pagination: PaginationParams, establishment_id: Optional[int] = None) -> tuple[List[CreditNote], int]:
+    async def get_list(self, company_id: int, pagination: PaginationParams, establishment_id: Optional[int] = None, point_emission_id: Optional[int] = None) -> tuple[List[CreditNote], int]:
         query = select(CreditNote).options(
             selectinload(CreditNote.client),
             selectinload(CreditNote.created_by_user),
@@ -84,6 +84,9 @@ class CreditNoteService:
 
         if establishment_id:
             query = query.where(CreditNote.establishment_id == establishment_id)
+            
+        if point_emission_id:
+            query = query.where(CreditNote.point_emission_id == point_emission_id)
 
         if pagination.search:
             search_term = f"%{pagination.search}%"
@@ -103,7 +106,7 @@ class CreditNoteService:
         items = result.scalars().all()
         return items, total
 
-    async def create(self, data: CreditNoteCreate, company_id: int, user_id: int, establishment_id: int) -> CreditNote:
+    async def create(self, data: CreditNoteCreate, company_id: int, user_id: int, establishment_id: int, point_emission_id: Optional[int] = None) -> CreditNote:
         # Validar establecimiento
         est_result = await self.db.execute(
             select(Establishment).where(Establishment.id == establishment_id, Establishment.company_id == company_id)
@@ -153,6 +156,7 @@ class CreditNoteService:
             'company_id': company_id,
             'created_by_user_id': user_id,
             'establishment_id': establishment_id,
+            'point_emission_id': point_emission_id,
             'credit_note_number': credit_note_number,
             'document_type': document_type,
             'document_number': data.invoice_number,  # Número del documento origen

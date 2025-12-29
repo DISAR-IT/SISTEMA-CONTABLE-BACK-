@@ -49,7 +49,7 @@ class InventoryService:
             await self.db.flush()
         return stock
 
-    async def register_stock_movement(self, company_id: int, data, product_id: int, commit: bool = True) -> tuple[ProductStock, str]:
+    async def register_stock_movement(self, company_id: int, data, product_id: int, commit: bool = True, point_emission_id: Optional[int] = None) -> tuple[ProductStock, str]:
         product = await self._get_product(company_id, product_id)
         warehouse = await self._get_warehouse(company_id, data.warehouse_id)
 
@@ -91,6 +91,7 @@ class InventoryService:
                 balance_after=new_qty,
                 note=data.reason,
                 observation=getattr(data, "observation", None),
+                point_emission_id=point_emission_id,
             )
             self.db.add(movement)
 
@@ -109,6 +110,7 @@ class InventoryService:
                 balance_after=new_qty,
                 note=data.reason,
                 observation=getattr(data, "observation", None),
+                point_emission_id=point_emission_id,
             )
             self.db.add(movement)
 
@@ -133,6 +135,7 @@ class InventoryService:
                 note=data.reason,
                 observation=getattr(data, "observation", None),
                 reference=f"TRANSFER_TO:{data.target_warehouse_id}",
+                point_emission_id=point_emission_id,
             )
             self.db.add(move_out)
 
@@ -150,6 +153,7 @@ class InventoryService:
                 note=data.reason,
                 observation=getattr(data, "observation", None),
                 reference=f"TRANSFER_FROM:{warehouse.id}",
+                point_emission_id=point_emission_id,
             )
             self.db.add(move_in)
 
@@ -161,7 +165,7 @@ class InventoryService:
             await self.db.refresh(stock)
         return stock, warehouse.name or ""
 
-    async def register_stock_movements_batch(self, company_id: int, batch_data):
+    async def register_stock_movements_batch(self, company_id: int, batch_data, point_emission_id: Optional[int] = None):
         """
         Registra múltiples movimientos de stock en uan sola transacción
         """
@@ -183,7 +187,8 @@ class InventoryService:
                 company_id=company_id,
                 data=movement_data,
                 product_id=item.product_id,
-                commit=False
+                commit=False,
+                point_emission_id=point_emission_id
             )
             results.append({
                 "product_id": item.product_id,
@@ -219,7 +224,7 @@ class InventoryService:
         result = await self.db.execute(stmt)
         return result.all()  # List[Tuple[ProductStock, str]]
 
-    async def adjust_stock_to(self, company_id: int, product_id: int, warehouse_id: int, new_stock: Decimal, reason: Optional[str] = None, type_adjustment: Optional[str] = None, observation: Optional[str] = None) -> tuple[ProductStock, str]:
+    async def adjust_stock_to(self, company_id: int, product_id: int, warehouse_id: int, new_stock: Decimal, reason: Optional[str] = None, type_adjustment: Optional[str] = None, observation: Optional[str] = None, point_emission_id: Optional[int] = None) -> tuple[ProductStock, str]:
         product = await self._get_product(company_id, product_id)
         warehouse = await self._get_warehouse(company_id, warehouse_id)
         stock = await self._get_or_create_stock(product.id, warehouse.id)
@@ -230,7 +235,7 @@ class InventoryService:
         target = Decimal(str(new_stock))
 
         if target == current:
-            return stock
+            return stock, warehouse.name or ""
 
         if target > current:
             delta = target - current
@@ -245,6 +250,7 @@ class InventoryService:
                 note=reason,
                 type_adjustment=type_adjustment,
                 observation=observation,
+                point_emission_id=point_emission_id,
             )
             self.db.add(movement)
         else:
@@ -260,6 +266,7 @@ class InventoryService:
                 note=reason,
                 type_adjustment=type_adjustment,
                 observation=observation,
+                point_emission_id=point_emission_id,
             )
             self.db.add(movement)
 
@@ -636,7 +643,7 @@ class InventoryService:
 
 
 
-    async def register_adjustments_batch(self, company_id: int, batch_data):
+    async def register_adjustments_batch(self, company_id: int, batch_data, point_emission_id: Optional[int] = None):
         """
         Registra múltiples ajustes de stock en una sola transacción
         """
@@ -650,7 +657,8 @@ class InventoryService:
                 new_stock=item.new_stock,
                 reason=batch_data.reason,
                 type_adjustment=batch_data.type_adjustment,
-                observation=batch_data.observation
+                observation=batch_data.observation,
+                point_emission_id=point_emission_id
             )
             # Como adjust_stock_to hace commit, para batch idealmente deberíamos refactorizar para pasar commit=False
             # Pero dado que el método existente hace commit forzado, por ahora funcionará como transacciones separadas
@@ -697,6 +705,11 @@ class InventoryService:
             stmt = stmt.where(ProductStockMovement.created_at >= datetime.combine(fecha_desde, datetime.min.time()))
         if fecha_hasta:
             stmt = stmt.where(ProductStockMovement.created_at <= datetime.combine(fecha_hasta, datetime.max.time()))
+        
+        if point_emission_id:
+            stmt = stmt.where(ProductStockMovement.point_emission_id == point_emission_id)
+        
+
 
         stmt = stmt.order_by(ProductStockMovement.created_at.desc())
         

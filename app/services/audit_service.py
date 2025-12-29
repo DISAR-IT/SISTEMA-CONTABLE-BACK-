@@ -42,6 +42,9 @@ class AuditService:
             if search_params.end_date:
                 conditions.append(AuditLog.timestamp <= search_params.end_date)
             
+            if hasattr(search_params, "point_emission_id") and search_params.point_emission_id:
+                conditions.append(AuditLog.point_emission_id == search_params.point_emission_id)
+            
             if conditions:
                 query = query.where(and_(*conditions))
         

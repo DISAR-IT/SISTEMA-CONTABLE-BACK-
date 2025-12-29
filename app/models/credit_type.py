@@ -19,6 +19,7 @@ class CreditType(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
 
     name = Column(String(120), nullable=False, index=True)
     cuotas = Column(Integer, nullable=False, default=0)

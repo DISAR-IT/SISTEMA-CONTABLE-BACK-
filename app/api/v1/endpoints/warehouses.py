@@ -1,7 +1,8 @@
+from typing import Optional
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_company_context, require_admin_or_vendedor
+from app.api.deps import get_db, get_company_context, require_admin_or_vendedor, get_optional_establishment_context
 from app.schemas.common import DataResponse, ListResponse
 from app.schemas.warehouse import WarehouseCreate, WarehouseResponse, WarehouseWithProductsResponse, WarehouseUpdate
 from app.services.warehouse_service import WarehouseService
@@ -16,9 +17,10 @@ async def create_warehouse(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = WarehouseService(db)
-    result = await service.create_warehouse(company_id, data)
+    result = await service.create_warehouse(company_id, data, point_emission_id)
     return DataResponse(data=result, message="Bodega creada correctamente")
 
 
@@ -27,9 +29,10 @@ async def list_warehouses(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = WarehouseService(db)
-    items = await service.list_warehouses(company_id)
+    items = await service.list_warehouses(company_id, point_emission_id)
     total = len(items)
     return ListResponse(data=items, total=total, page=1, size=total, pages=1)
 
@@ -39,9 +42,10 @@ async def list_warehouses_with_products(
     current_user = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
 ):
     service = WarehouseService(db)
-    items = await service.list_warehouses_with_products(company_id)
+    items = await service.list_warehouses_with_products(company_id, point_emission_id)
     total = len(items)
     return ListResponse(data=items, total=total, page=1, size=total, pages=1)
 

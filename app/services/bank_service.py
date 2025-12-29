@@ -26,9 +26,13 @@ class BankService:
         search: Optional[str] = None,
         only_active: Optional[bool] = None,
         type_gestion: Optional[str] = None,
+
         operation: Optional[str] = None,
+        point_emission_id: Optional[int] = None,
     ) -> tuple[List[Bank], int]:
         query = select(Bank)
+        if point_emission_id:
+            query = query.where(Bank.point_emission_id == point_emission_id)
         if search:
             like = f"%{search}%"
             query = query.where(Bank.name.ilike(like))
@@ -44,7 +48,7 @@ class BankService:
         items = (await self.db.execute(query)).scalars().all()
         return items, total
 
-    async def create(self, data: BankCreate) -> Bank:
+    async def create(self, data: BankCreate, company_id: int, point_emission_id: Optional[int] = None) -> Bank:
         bank_id = data.id or str(uuid.uuid4())
         bank = Bank(
             id=bank_id,
@@ -52,6 +56,8 @@ class BankService:
             type_gestion=data.type_gestion or None,
             operation=data.operation or None,
             is_active=data.is_active,
+            company_id=company_id,
+            point_emission_id=point_emission_id,
         )
         self.db.add(bank)
         await self.db.commit()

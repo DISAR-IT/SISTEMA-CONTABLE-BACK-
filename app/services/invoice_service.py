@@ -129,7 +129,8 @@ class InvoiceService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[InvoiceSearch] = None
+        search_params: Optional[InvoiceSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Invoice], int]:
         """Obtener lista de facturas con paginación filtradas por empresa"""
         query = select(Invoice).options(
@@ -143,6 +144,9 @@ class InvoiceService:
             selectinload(Invoice.items).selectinload(InvoiceItem.service),
             selectinload(Invoice.journal_entry)
         ).where(Invoice.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(Invoice.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -194,7 +198,7 @@ class InvoiceService:
         
         return invoices, total
     
-    async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int, establishment_id: int) -> Invoice:
+    async def create_invoice(self, invoice_data: InvoiceCreate, company_id: int, user_id: int, establishment_id: int, point_emission_id: Optional[int] = None) -> Invoice:
         """Crear nueva factura"""
         # Verificar número de factura único si viene en la petición
         if invoice_data.invoice_number:
@@ -286,6 +290,7 @@ class InvoiceService:
         invoice_dict['company_id'] = company_id
         invoice_dict['created_by_user_id'] = user_id
         invoice_dict['establishment_id'] = establishment_id
+        invoice_dict['point_emission_id'] = point_emission_id
         # access_code se generará automáticamente cuando el estado pase a 'sent'
         
         # Convertir ice_amount a string si es necesario

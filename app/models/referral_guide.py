@@ -23,6 +23,7 @@ class ReferralGuide(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     
     # Datos de secuencia y emisión
     establishment_id = Column(Integer, nullable=False) # Se usará para generar el secuencial

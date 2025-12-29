@@ -24,15 +24,17 @@ class AccountingService:
         )
         return result.scalar_one_or_none()
 
-    async def list_accounts(self, company_id: int, search: Optional[str] = None) -> List[Account]:
+    async def list_accounts(self, company_id: int, search: Optional[str] = None, point_emission_id: Optional[int] = None) -> List[Account]:
         query = select(Account).where(Account.company_id == company_id).order_by(Account.code)
+        if point_emission_id:
+            query = query.where(Account.point_emission_id == point_emission_id)
         if search:
             like = f"%{search}%"
             query = query.where((Account.code.ilike(like)) | (Account.name.ilike(like)))
         result = await self.db.execute(query)
         return result.scalars().all()
 
-    async def create_account(self, company_id: int, data: AccountCreate) -> Account:
+    async def create_account(self, company_id: int, data: AccountCreate, point_emission_id: Optional[int] = None) -> Account:
         if data.parent_id:
             parent = await self.get_account_by_id(data.parent_id, company_id)
             if not parent:
@@ -46,6 +48,7 @@ class AccountingService:
 
         account = Account(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             code=data.code,
             name=data.name,
             type=data.type,  # Enum coerced by SQLAlchemy

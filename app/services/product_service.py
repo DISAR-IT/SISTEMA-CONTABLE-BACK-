@@ -51,7 +51,9 @@ class ProductService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ProductSearch] = None
+
+        search_params: Optional[ProductSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Product], int]:
         """Obtener lista de productos con paginación filtrados por empresa"""
         from app.models.price_type import ProductPrice
@@ -59,6 +61,9 @@ class ProductService:
             selectinload(Product.category),
             selectinload(Product.prices).selectinload(ProductPrice.price_type)
         ).where(Product.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(Product.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -93,7 +98,7 @@ class ProductService:
         
         return products, total
     
-    async def create_product(self, product_data: ProductCreate, company_id: int) -> Product:
+    async def create_product(self, product_data: ProductCreate, company_id: int, point_emission_id: Optional[int] = None) -> Product:
         """Crear nuevo producto"""
         # Verificar código único en la empresa
         existing_product = await self.get_product_by_code(product_data.code, company_id)
@@ -116,6 +121,7 @@ class ProductService:
         # Crear producto
         product_data_dict = product_data.dict(exclude_none=True)
         product_data_dict['company_id'] = company_id
+        product_data_dict['point_emission_id'] = point_emission_id
         
         # Si no se proporciona category_id, buscar una categoría existente
         if not product_data_dict.get('category_id'):

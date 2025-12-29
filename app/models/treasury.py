@@ -21,6 +21,7 @@ class BankAccount(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     bank_name = Column(String(100), nullable=False)
     account_number = Column(String(50), nullable=False)
     type = Column(Enum(BankAccountType), nullable=False)
@@ -40,6 +41,7 @@ class CashMovement(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
     type = Column(Enum(CashMovementType), nullable=False)
     reference = Column(String(100))

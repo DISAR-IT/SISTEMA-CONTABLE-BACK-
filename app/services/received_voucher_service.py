@@ -53,13 +53,17 @@ class ReceivedVoucherService:
         self,
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ReceivedVoucherSearch] = None
+        search_params: Optional[ReceivedVoucherSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[ReceivedVoucher], int]:
         """Obtener lista de comprobantes recibidos con paginación filtrados por empresa"""
         query = select(ReceivedVoucher).options(
             selectinload(ReceivedVoucher.supplier),
             selectinload(ReceivedVoucher.items)
         ).where(ReceivedVoucher.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(ReceivedVoucher.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -100,7 +104,7 @@ class ReceivedVoucherService:
         return supplier.id if supplier else None
     
     async def create_received_voucher(
-        self, voucher_data: ReceivedVoucherCreate, company_id: int, establishment_id: int
+        self, voucher_data: ReceivedVoucherCreate, company_id: int, establishment_id: int, point_emission_id: Optional[int] = None
     ) -> ReceivedVoucher:
         """Crear nuevo comprobante recibido"""
         # Verificar que el establecimiento pertenezca a la empresa
@@ -128,6 +132,7 @@ class ReceivedVoucherService:
         voucher_dict = voucher_data.model_dump(exclude={'items'})
         voucher_dict['company_id'] = company_id
         voucher_dict['establishment_id'] = establishment_id
+        voucher_dict['point_emission_id'] = point_emission_id
         voucher_dict['supplier_id'] = supplier_id
         
         voucher = ReceivedVoucher(**voucher_dict)

@@ -17,6 +17,7 @@ class ReceivedVoucher(Base):
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     
     # Información del comprobante
     voucher_type = Column(String(50), nullable=False)  # "Factura", "Nota de Crédito", etc.
@@ -53,7 +54,7 @@ class ReceivedVoucher(Base):
     
     # Relaciones
     company = relationship("Company", back_populates="received_vouchers")
-    establishment = relationship("Establishment")
+    establishment = relationship("Establishment", foreign_keys=[establishment_id])
     supplier = relationship("Supplier")
     items = relationship("ReceivedVoucherItem", back_populates="received_voucher", cascade="all, delete-orphan")
     

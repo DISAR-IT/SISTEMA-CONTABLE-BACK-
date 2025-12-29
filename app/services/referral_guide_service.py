@@ -76,7 +76,8 @@ class ReferralGuideService:
         self,
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ReferralGuideSearch] = None
+        search_params: Optional[ReferralGuideSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[ReferralGuide], int]:
         
         query = select(ReferralGuide).options(
@@ -87,6 +88,9 @@ class ReferralGuideService:
              selectinload(ReferralGuide.invoice),
              selectinload(ReferralGuide.sales_note)
         ).where(ReferralGuide.company_id == company_id)
+
+        if point_emission_id:
+            query = query.where(ReferralGuide.point_emission_id == point_emission_id)
 
         if search_params:
             if search_params.search:
@@ -131,7 +135,8 @@ class ReferralGuideService:
         data: ReferralGuideCreate, 
         company_id: int, 
         user_id: int,
-        establishment_id: int
+        establishment_id: int,
+        point_emission_id: Optional[int] = None
     ) -> ReferralGuide:
         
         # Validar bodegas
@@ -151,6 +156,7 @@ class ReferralGuideService:
         guide_dict['company_id'] = company_id
         guide_dict['created_by_user_id'] = user_id
         guide_dict['establishment_id'] = establishment_id
+        guide_dict['point_emission_id'] = point_emission_id
         guide_dict['sequential'] = sequential
         
         # Mapear alias de sales_note_id si viene

@@ -11,6 +11,7 @@ class DebitNote(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False)
     invoice_number = Column(String(20), index=True, nullable=False)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
@@ -62,7 +63,7 @@ class DebitNote(Base):
     company = relationship("Company")
     client = relationship("Client")
     created_by_user = relationship("User")
-    establishment = relationship("Establishment")
+    establishment = relationship("Establishment", foreign_keys=[establishment_id])
     invoice = relationship("Invoice")
     reasons = relationship("DebitNoteReason", back_populates="debit_note", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="debit_notes")
