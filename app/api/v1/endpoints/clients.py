@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, get_db, get_company_context, require_roles_or_permission
+from app.api.deps import get_current_active_user, get_db, get_company_context, require_roles_or_permission, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.schemas.client import ClientCreate, ClientUpdate, ClientResponse, ClientSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -19,6 +19,7 @@ async def get_clients(
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de clientes de la empresa del usuario"""
@@ -26,7 +27,7 @@ async def get_clients(
     search_params = ClientSearch(search=search) if search else None
     
     client_service = ClientService(db)
-    clients, total = await client_service.get_clients(company_id, pagination, search_params)
+    clients, total = await client_service.get_clients(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -68,11 +69,12 @@ async def create_client(
     client_data: ClientCreate,
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo cliente en la empresa del usuario"""
     client_service = ClientService(db)
-    client = await client_service.create_client(client_data, company_id)
+    client = await client_service.create_client(client_data, company_id, point_emission_id=emission_point_id)
     
     return DataResponse(
         data=ClientResponse.model_validate(client),

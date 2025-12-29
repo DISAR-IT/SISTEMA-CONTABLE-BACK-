@@ -2,7 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_company_context, require_roles_or_permission
+from app.api.deps import get_db, get_company_context, require_roles_or_permission, get_establishment_context, get_optional_establishment_context
 from app.schemas.common import ListResponse, DataResponse, PaginationParams
 from app.schemas.credit_type import CreditTypeCreate, CreditTypeUpdate, CreditTypeResponse
 from app.models.user import User, UserRole
@@ -22,6 +22,7 @@ async def list_credit_types(
     aplica_venta: Optional[bool] = Query(None, description="Filtrar por aplica_venta"),
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.CONTADOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
@@ -33,6 +34,7 @@ async def list_credit_types(
         estado=estado,
         aplica_compra=aplica_compra,
         aplica_venta=aplica_venta,
+        point_emission_id=emission_point_id,
     )
     pages = (total + size - 1) // size
     return ListResponse(
@@ -64,10 +66,11 @@ async def create_credit_type(
     body: CreditTypeCreate,
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.CONTADOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     service = CreditTypeService(db)
-    obj = await service.create(body, company_id)
+    obj = await service.create(body, company_id, emission_point_id)
     return DataResponse(data=CreditTypeResponse.model_validate(obj), message="Tipo de crédito creado")
 
 

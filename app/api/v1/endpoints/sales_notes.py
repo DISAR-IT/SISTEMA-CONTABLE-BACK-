@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.sales_note import (
@@ -173,6 +173,7 @@ async def get_sales_notes(
     is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de notas de venta de la empresa del usuario"""
@@ -192,7 +193,7 @@ async def get_sales_notes(
     ) if any([search, client_id, status, issue_date_from, issue_date_to, due_date_from, due_date_to, is_paid is not None, is_overdue is not None]) else None
     
     sales_note_service = SalesNoteService(db)
-    sales_notes, total = await sales_note_service.get_sales_notes(company_id, pagination, search_params)
+    sales_notes, total = await sales_note_service.get_sales_notes(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -235,12 +236,13 @@ async def create_sales_note(
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nueva nota de venta en la empresa del usuario"""
     try:
         sales_note_service = SalesNoteService(db)
-        sales_note = await sales_note_service.create_sales_note(sales_note_data, company_id, current_user.id, establishment_id)
+        sales_note = await sales_note_service.create_sales_note(sales_note_data, company_id, current_user.id, establishment_id, emission_point_id)
         
         return DataResponse(
             data=SalesNoteResponse.model_validate(sales_note_to_dict(sales_note)),

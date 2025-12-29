@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.invoice import (
@@ -177,6 +177,7 @@ async def get_invoices(
     is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de facturas de la empresa del usuario"""
@@ -192,7 +193,7 @@ async def get_invoices(
     )
     
     invoice_service = InvoiceService(db)
-    invoices, total = await invoice_service.get_invoices(company_id, pagination, search_params)
+    invoices, total = await invoice_service.get_invoices(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -237,13 +238,20 @@ async def create_invoice(
     invoice_data: InvoiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
-    establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nueva factura en la empresa del usuario"""
     try:
         invoice_service = InvoiceService(db)
-        invoice = await invoice_service.create_invoice(invoice_data, company_id, current_user.id, establishment_id)
+        # Se pasa emission_point_id como establishment_id y también como point_emission_id
+        invoice = await invoice_service.create_invoice(
+            invoice_data, 
+            company_id, 
+            current_user.id, 
+            establishment_id=emission_point_id,
+            point_emission_id=emission_point_id
+        )
         
         return DataResponse(
             data=InvoiceResponse.model_validate(invoice_to_dict(invoice)),

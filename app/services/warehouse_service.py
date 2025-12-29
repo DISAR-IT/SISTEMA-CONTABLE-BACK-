@@ -20,14 +20,14 @@ class WarehouseService:
         await self.db.refresh(warehouse)
         return warehouse
 
-    async def list_warehouses(self, company_id: int, point_emission_id: Optional[int] = None):
+    async def get_warehouses(self, company_id: int, point_emission_id: Optional[int] = None):
         query = select(Warehouse).where(Warehouse.company_id == company_id)
         if point_emission_id:
             query = query.where(Warehouse.point_emission_id == point_emission_id)
         result = await self.db.execute(query)
         return result.scalars().all()
 
-    async def list_warehouses_with_products(self, company_id: int, point_emission_id: Optional[int] = None):
+    async def get_warehouses_with_products(self, company_id: int, point_emission_id: Optional[int] = None):
         # 1) Traer todas las bodegas de la empresa
         query = select(Warehouse.id, Warehouse.name).where(Warehouse.company_id == company_id)
         if point_emission_id:
@@ -65,7 +65,6 @@ class WarehouseService:
         for warehouse_id, product_id, code, name, quantity, unit_price, apply_iva in rows.all():
             wh = warehouse_map.get(warehouse_id)
             if wh is None:
-                # Seguridad defensiva; debería existir por el where anterior.
                 continue
             wh["products"].append(
                 {
@@ -81,13 +80,14 @@ class WarehouseService:
         # 3) Devolver listado
         return list(warehouse_map.values())
 
-
-
-    async def update_warehouse(self, warehouse_id: int, company_id: int, data: WarehouseUpdate) -> Warehouse:
+    async def get_warehouse_by_id(self, warehouse_id: int, company_id: int) -> Optional[Warehouse]:
         warehouse = await self.db.execute(
             select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
         )
-        warehouse = warehouse.scalar_one_or_none()
+        return warehouse.scalar_one_or_none()
+
+    async def update_warehouse(self, warehouse_id: int, company_id: int, data: WarehouseUpdate) -> Warehouse:
+        warehouse = await self.get_warehouse_by_id(warehouse_id, company_id)
         if not warehouse:
             raise NotFoundException("Bodega no encontrada")
             
@@ -103,10 +103,7 @@ class WarehouseService:
         return warehouse
 
     async def delete_warehouse(self, warehouse_id: int, company_id: int) -> bool:
-        warehouse = await self.db.execute(
-            select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
-        )
-        warehouse = warehouse.scalar_one_or_none()
+        warehouse = await self.get_warehouse_by_id(warehouse_id, company_id)
         if not warehouse:
             raise NotFoundException("Bodega no encontrada")
             
@@ -117,12 +114,6 @@ class WarehouseService:
         if stock_check.first():
             raise ConflictException("No se puede eliminar la bodega porque tiene productos con stock")
 
-        # Verificar si tiene movimientos (opcional, pero buena práctica para integridad referencial si no es cascade)
-        # Si eliminamos la bodega, el history queda huérfano si no es cascade.
-        # Asumamos que si no hay stock actual, podemos eliminar o desactivar.
-        # El user pidió eliminar.
-        # Si hay movimientos históricos, deberíamos bloquear o setear null.
-        # Dejaremos que la FK decida o bloqueamos si hay historial
         from app.models.product import ProductStockMovement
         move_check = await self.db.execute(
             select(ProductStockMovement).where(ProductStockMovement.warehouse_id == warehouse_id).limit(1)
@@ -140,3 +131,31 @@ class WarehouseService:
         )
         await self.db.commit()
         return True
+
+    async def activate_warehouse(self, warehouse_id: int, company_id: int) -> Warehouse:
+        warehouse = await self.get_warehouse_by_id(warehouse_id, company_id)
+        if not warehouse:
+            raise NotFoundException("Bodega no encontrada")
+        
+        await self.db.execute(
+            update(Warehouse)
+            .where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
+            .values(is_active=True)
+        )
+        await self.db.commit()
+        await self.db.refresh(warehouse)
+        return warehouse
+
+    async def deactivate_warehouse(self, warehouse_id: int, company_id: int) -> Warehouse:
+        warehouse = await self.get_warehouse_by_id(warehouse_id, company_id)
+        if not warehouse:
+            raise NotFoundException("Bodega no encontrada")
+        
+        await self.db.execute(
+            update(Warehouse)
+            .where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        await self.db.refresh(warehouse)
+        return warehouse

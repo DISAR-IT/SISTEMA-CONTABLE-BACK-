@@ -25,7 +25,7 @@ class PurchaseSettlementService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_by_id(self, settlement_id: int, company_id: int) -> Optional[PurchaseSettlement]:
+    async def get_purchase_settlement_by_id(self, settlement_id: int, company_id: int) -> Optional[PurchaseSettlement]:
         result = await self.db.execute(
             select(PurchaseSettlement)
             .options(
@@ -38,13 +38,13 @@ class PurchaseSettlementService:
         )
         return result.scalar_one_or_none()
     
-    async def get_by_number(self, invoice_number: str, company_id: int) -> Optional[PurchaseSettlement]:
+    async def get_purchase_settlement_by_number(self, invoice_number: str, company_id: int) -> Optional[PurchaseSettlement]:
         result = await self.db.execute(
             select(PurchaseSettlement).where(PurchaseSettlement.invoice_number == invoice_number, PurchaseSettlement.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
-    async def get_many(
+    async def get_purchase_settlements(
         self,
         company_id: int,
         pagination: PaginationParams,
@@ -106,8 +106,8 @@ class PurchaseSettlementService:
         settlements = result.scalars().all()
         return settlements, total
     
-    async def create(self, data: PurchaseSettlementCreate, company_id: int, user_id: int, point_emission_id: Optional[int] = None) -> PurchaseSettlement:
-        existing = await self.get_by_number(data.invoice_number, company_id)
+    async def create_purchase_settlement(self, data: PurchaseSettlementCreate, company_id: int, user_id: int, point_emission_id: Optional[int] = None) -> PurchaseSettlement:
+        existing = await self.get_purchase_settlement_by_number(data.invoice_number, company_id)
         if existing:
             raise ConflictException("El número de liquidación ya está registrado en esta empresa")
         
@@ -178,12 +178,12 @@ class PurchaseSettlementService:
             self.db.add(item)
         
         await self.db.commit()
-        created = await self.get_by_id(settlement.id, company_id)
+        created = await self.get_purchase_settlement_by_id(settlement.id, company_id)
 
         # Crear CxP automáticamente
         try:
             pay_service = PayablesService(self.db)
-            await pay_service.create(company_id, AccountPayableCreate(
+            await pay_service.create_account_payable(company_id, AccountPayableCreate(
                 supplier_id=settlement.supplier_id,
                 purchase_settlement_id=settlement.id,
                 date_issue=settlement.issue_date,
@@ -195,13 +195,13 @@ class PurchaseSettlementService:
             print(f"[WARN] Error creando CxP para liquidación {settlement.id}: {e}")
         return created
     
-    async def update(self, settlement_id: int, data: PurchaseSettlementUpdate, company_id: int) -> PurchaseSettlement:
-        settlement = await self.get_by_id(settlement_id, company_id)
+    async def update_purchase_settlement(self, settlement_id: int, data: PurchaseSettlementUpdate, company_id: int) -> PurchaseSettlement:
+        settlement = await self.get_purchase_settlement_by_id(settlement_id, company_id)
         if not settlement:
             raise NotFoundException("Liquidación no encontrada")
         
         if data.invoice_number and data.invoice_number != settlement.invoice_number:
-            existing = await self.get_by_number(data.invoice_number, company_id)
+            existing = await self.get_purchase_settlement_by_number(data.invoice_number, company_id)
             if existing:
                 raise ConflictException("El número de liquidación ya está registrado en esta empresa")
         
@@ -231,8 +231,8 @@ class PurchaseSettlementService:
             await self.db.refresh(settlement)
         return settlement
     
-    async def update_authorization(self, settlement_id: int, company_id: int, data: PurchaseSettlementAuthorizationUpdate) -> PurchaseSettlement:
-        settlement = await self.get_by_id(settlement_id, company_id)
+    async def update_purchase_settlement_authorization(self, settlement_id: int, company_id: int, data: PurchaseSettlementAuthorizationUpdate) -> PurchaseSettlement:
+        settlement = await self.get_purchase_settlement_by_id(settlement_id, company_id)
         if not settlement:
             raise NotFoundException("Liquidación no encontrada")
         update_data = data.model_dump(exclude_unset=True)
@@ -245,8 +245,8 @@ class PurchaseSettlementService:
         await self.db.refresh(settlement)
         return settlement
     
-    async def update_status(self, settlement_id: int, status_data: PurchaseSettlementStatusUpdate, company_id: int) -> PurchaseSettlement:
-        settlement = await self.get_by_id(settlement_id, company_id)
+    async def update_purchase_settlement_status(self, settlement_id: int, status_data: PurchaseSettlementStatusUpdate, company_id: int) -> PurchaseSettlement:
+        settlement = await self.get_purchase_settlement_by_id(settlement_id, company_id)
         if not settlement:
             raise NotFoundException("Liquidación no encontrada")
         if settlement.status == InvoiceStatus.PAID and status_data.status != InvoiceStatus.PAID:
@@ -268,8 +268,8 @@ class PurchaseSettlementService:
             await self.db.refresh(settlement)
         return settlement
     
-    async def delete(self, settlement_id: int, company_id: int) -> bool:
-        settlement = await self.get_by_id(settlement_id, company_id)
+    async def delete_purchase_settlement(self, settlement_id: int, company_id: int) -> bool:
+        settlement = await self.get_purchase_settlement_by_id(settlement_id, company_id)
         if not settlement:
             raise NotFoundException("Liquidación no encontrada")
         if settlement.status != InvoiceStatus.DRAFT:
@@ -287,8 +287,8 @@ class PurchaseSettlementService:
         await self.db.commit()
         return True
     
-    async def cancel(self, settlement_id: int, company_id: int) -> PurchaseSettlement:
-        settlement = await self.get_by_id(settlement_id, company_id)
+    async def cancel_purchase_settlement(self, settlement_id: int, company_id: int) -> PurchaseSettlement:
+        settlement = await self.get_purchase_settlement_by_id(settlement_id, company_id)
         if not settlement:
             raise NotFoundException("Liquidación no encontrada")
         if settlement.status == InvoiceStatus.PAID:

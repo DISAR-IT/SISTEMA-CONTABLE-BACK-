@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierResponse
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
@@ -17,11 +17,12 @@ async def get_suppliers(
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size)
     supplier_service = SupplierService(db)
-    suppliers, total = await supplier_service.get_suppliers(company_id, pagination)
+    suppliers, total = await supplier_service.get_suppliers(company_id, pagination, point_emission_id=emission_point_id)
     pages = (total + size - 1) // size
     return ListResponse(
         data=[SupplierResponse.model_validate(s) for s in suppliers],
@@ -52,10 +53,11 @@ async def create_supplier(
     supplier_data: SupplierCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     supplier_service = SupplierService(db)
-    supplier = await supplier_service.create_supplier(supplier_data, company_id)
+    supplier = await supplier_service.create_supplier(supplier_data, company_id, emission_point_id)
     return DataResponse(data=SupplierResponse.model_validate(supplier), message="Proveedor creado exitosamente")
 
 

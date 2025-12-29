@@ -4,7 +4,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
-from app.api.deps import require_admin_or_contador, get_company_context
+from app.api.deps import require_admin_or_contador, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -42,10 +42,11 @@ async def list_accounts(
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = AccountingService(db)
-    items = await service.list_accounts(company_id, search)
+    items = await service.list_accounts(company_id, search, emission_point_id)
     responses = [AccountResponse.model_validate(account_to_dict(a)) for a in items]
     return ListResponse(data=responses, total=len(responses), page=1, size=len(responses) or 1, pages=1, message="Lista de cuentas")
 
@@ -55,11 +56,12 @@ async def create_account(
     body: AccountCreate,
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        created = await service.create_account(company_id, body)
+        created = await service.create_account(company_id, body, emission_point_id)
         return DataResponse(data=AccountResponse.model_validate(account_to_dict(created)), message="Cuenta creada")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -166,7 +168,8 @@ async def list_journals(
         size,
         date_from=date_from,
         date_to=date_to,
-        account_ids=account_ids_list
+        account_ids=account_ids_list,
+        point_emission_id=emission_point_id
     )
     pages = (total + size - 1) // size
     responses = [JournalEntryResponse.model_validate(journal_to_dict(j)) for j in items]
@@ -178,11 +181,12 @@ async def create_journal(
     body: JournalEntryCreate,
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = AccountingService(db)
-        created = await service.create_journal(company_id, current_user.id, body)
+        created = await service.create_journal(company_id, current_user.id, body, emission_point_id)
         return DataResponse(data=JournalEntryResponse.model_validate(journal_to_dict(created)), message="Asiento creado")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

@@ -37,13 +37,17 @@ class ServiceService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ServiceSearch] = None
+        search_params: Optional[ServiceSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Service], int]:
         """Obtener lista de servicios con paginación filtrados por empresa"""
         from app.models.price_type import ServicePrice
         query = select(Service).options(
             selectinload(Service.prices).selectinload(ServicePrice.price_type)
         ).where(Service.company_id == company_id)
+
+        if point_emission_id:
+            query = query.where(Service.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -72,7 +76,7 @@ class ServiceService:
         
         return services, total
     
-    async def create_service(self, service_data: ServiceCreate, company_id: int) -> Service:
+    async def create_service(self, service_data: ServiceCreate, company_id: int, point_emission_id: Optional[int] = None) -> Service:
         """Crear nuevo servicio"""
         # Verificar código único en la empresa
         existing_service = await self.get_service_by_code(service_data.code, company_id)
@@ -89,6 +93,7 @@ class ServiceService:
         # Crear servicio
         service_data_dict = service_data.dict()
         service_data_dict['company_id'] = company_id
+        service_data_dict['point_emission_id'] = point_emission_id
         service = Service(**service_data_dict)
         
         self.db.add(service)

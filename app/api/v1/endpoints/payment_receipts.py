@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_company_context, get_db, require_admin_or_vendedor
+from app.api.deps import get_company_context, get_db, require_admin_or_vendedor, get_establishment_context, get_optional_establishment_context
 from app.schemas.common import DataResponse, ListResponse
 from app.schemas.payment_receipt import (
     PaymentReceiptCreate,
@@ -95,12 +95,13 @@ async def create_payment_receipt(
     body: PaymentReceiptCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear un nuevo recibo de cobro"""
     try:
         service = PaymentReceiptService(db)
-        receipt = await service.create(company_id, body)
+        receipt = await service.create(company_id, body, emission_point_id)
         return DataResponse(
             data=PaymentReceiptResponse.model_validate(receipt_to_dict(receipt)),
             message="Recibo de cobro creado exitosamente"
@@ -123,6 +124,7 @@ async def list_payment_receipts(
     client_id: Optional[int] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Listar recibos de cobro con paginación
@@ -144,7 +146,13 @@ async def list_payment_receipts(
         return f"{amount_float:,.2f}"
     
     service = PaymentReceiptService(db)
-    items, total = await service.list(company_id, client_id=client_id, page=page, size=size)
+    items, total = await service.list(
+        company_id, 
+        client_id=client_id, 
+        page=page, 
+        size=size,
+        emission_point_id=emission_point_id
+    )
     pages = (total + size - 1) // size
     
     # Convertir a formato completo para el listado

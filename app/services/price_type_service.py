@@ -33,18 +33,22 @@ class PriceTypeService:
         self,
         company_id: int,
         pagination: Optional[PaginationParams] = None,
-        is_active: Optional[bool] = None
+        is_active: Optional[bool] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[PriceType], int]:
         """Obtener lista de tipos de precios con paginación filtrados por empresa"""
         query = select(PriceType).where(PriceType.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(PriceType.point_emission_id == point_emission_id)
         
         if is_active is not None:
             query = query.where(PriceType.is_active == is_active)
         
         # Contar total
-        count_query = select(PriceType.id).select_from(query.subquery())
+        count_query = select(func.count(PriceType.id)).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = total_result.scalar_one()
         
         # Aplicar paginación si se proporciona
         if pagination:
@@ -55,17 +59,19 @@ class PriceTypeService:
         
         return price_types, total
     
-    async def create_price_type(self, price_type_data: PriceTypeCreate, company_id: int) -> PriceType:
+    async def create_price_type(self, price_type_data: PriceTypeCreate, company_id: int, point_emission_id: Optional[int] = None) -> PriceType:
         """Crear nuevo tipo de precio"""
         # Verificar nombre único en la empresa
         existing = await self.get_price_type_by_name(price_type_data.name, company_id)
         if existing:
             raise ConflictException("El nombre del tipo de precio ya está registrado en esta empresa")
         
-        price_type = PriceType(
-            company_id=company_id,
-            **price_type_data.model_dump()
-        )
+        data_dict = price_type_data.dict()
+        data_dict['company_id'] = company_id
+        if point_emission_id:
+            data_dict['point_emission_id'] = point_emission_id
+            
+        price_type = PriceType(**data_dict)
         self.db.add(price_type)
         await self.db.commit()
         await self.db.refresh(price_type)
@@ -110,6 +116,38 @@ class PriceTypeService:
         await self.db.commit()
         
         return True
+    
+    async def activate_price_type(self, price_type_id: int, company_id: int) -> PriceType:
+        """Activar tipo de precio"""
+        price_type = await self.get_price_type_by_id(price_type_id, company_id)
+        if not price_type:
+            raise NotFoundException("Tipo de precio no encontrado")
+        
+        await self.db.execute(
+            update(PriceType)
+            .where(PriceType.id == price_type_id, PriceType.company_id == company_id)
+            .values(is_active=True)
+        )
+        await self.db.commit()
+        await self.db.refresh(price_type)
+        
+        return price_type
+    
+    async def deactivate_price_type(self, price_type_id: int, company_id: int) -> PriceType:
+        """Desactivar tipo de precio"""
+        price_type = await self.get_price_type_by_id(price_type_id, company_id)
+        if not price_type:
+            raise NotFoundException("Tipo de precio no encontrado")
+        
+        await self.db.execute(
+            update(PriceType)
+            .where(PriceType.id == price_type_id, PriceType.company_id == company_id)
+            .values(is_active=False)
+        )
+        await self.db.commit()
+        await self.db.refresh(price_type)
+        
+        return price_type
     
     async def create_product_price(self, product_id: int, price_data: ProductPriceCreate, company_id: int) -> ProductPrice:
         """Crear precio de producto"""

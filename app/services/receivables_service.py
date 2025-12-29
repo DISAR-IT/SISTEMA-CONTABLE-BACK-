@@ -40,7 +40,7 @@ class ReceivablesService:
         except Exception:
             return "000000001"
 
-    async def get_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
+    async def get_account_receivable_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
         res = await self.db.execute(
             select(AccountReceivable)
             .options(
@@ -53,7 +53,7 @@ class ReceivablesService:
         )
         return res.scalar_one_or_none()
 
-    async def list(
+    async def get_accounts_receivable(
         self, 
         company_id: int, 
         client_id: Optional[int] = None, 
@@ -63,7 +63,8 @@ class ReceivablesService:
         invoice_id: Optional[int] = None,
         sales_note_id: Optional[int] = None,
         fecha_desde: Optional[date] = None,
-        fecha_hasta: Optional[date] = None
+        fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[AccountReceivable], int]:
         from app.models import Invoice, PaymentReceiptItem, PaymentReceipt
         
@@ -91,7 +92,11 @@ class ReceivablesService:
             q = q.where(AccountReceivable.date_issue >= fecha_desde)
         if fecha_hasta:
             q = q.where(AccountReceivable.date_issue <= fecha_hasta)
-        count_q = select(func.count()).select_from(q.subquery())
+            
+        if point_emission_id:
+            q = q.where(AccountReceivable.point_emission_id == point_emission_id)
+            
+        count_q = select(func.count(AccountReceivable.id)).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
@@ -123,7 +128,7 @@ class ReceivablesService:
         )
         return res.scalars().all()
 
-    async def create(self, company_id: int, data: AccountReceivableCreate) -> AccountReceivable:
+    async def create_account_receivable(self, company_id: int, data: AccountReceivableCreate, point_emission_id: Optional[int] = None) -> AccountReceivable:
         # Validate client and optional links
         client = await self.db.scalar(select(Client).where(Client.id == data.client_id, Client.company_id == company_id))
         if not client:
@@ -142,6 +147,7 @@ class ReceivablesService:
 
         receivable = AccountReceivable(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             receipt_number=receipt_number,
             client_id=data.client_id,
             invoice_id=data.invoice_id,
@@ -158,8 +164,8 @@ class ReceivablesService:
         await self.db.refresh(receivable)
         return receivable
 
-    async def update(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
-        rec = await self.get_by_id(receivable_id, company_id)
+    async def update_account_receivable(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
+        rec = await self.get_account_receivable_by_id(receivable_id, company_id)
         if not rec:
             raise NotFoundException("Cuenta por cobrar no encontrada")
         values = data.model_dump(exclude_unset=True)

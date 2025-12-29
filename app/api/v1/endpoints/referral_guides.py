@@ -3,7 +3,7 @@ from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import date
 
-from app.api.deps import get_db, get_current_active_user, get_company_context, get_establishment_context
+from app.api.deps import get_db, get_current_active_user, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.models.user import User
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -25,12 +25,13 @@ async def create_referral_guide(
     current_user: User = Depends(get_current_active_user),
     company_id: int = Depends(get_company_context),
     establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nueva guía de remisión"""
     try:
         service = ReferralGuideService(db)
-        guide = await service.create_referral_guide(data, company_id, current_user.id, establishment_id)
+        guide = await service.create_referral_guide(data, company_id, current_user.id, establishment_id, emission_point_id)
         return DataResponse(
             data=ReferralGuideResponse.model_validate(guide, from_attributes=True),
             message="Guía de remisión creada exitosamente"
@@ -53,6 +54,7 @@ async def get_referral_guides(
     warehouse_destination_id: Optional[int] = None,
     current_user: User = Depends(get_current_active_user),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Listar guías de remisión"""
@@ -68,7 +70,7 @@ async def get_referral_guides(
         warehouse_destination_id=warehouse_destination_id
     )
     
-    guides, total = await service.get_referral_guides(company_id, pagination, search_params)
+    guides, total = await service.get_referral_guides(company_id, pagination, search_params, point_emission_id=emission_point_id)
     pages = (total + size - 1) // size
     
     return ListResponse(

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_contador, get_db, get_company_context, get_establishment_context
+from app.api.deps import get_current_active_user, require_admin_or_contador, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.received_voucher import (
@@ -72,6 +72,7 @@ async def get_received_vouchers(
     date_to: Optional[str] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de comprobantes recibidos con filtros opcionales"""
@@ -102,7 +103,7 @@ async def get_received_vouchers(
     )
     
     voucher_service = ReceivedVoucherService(db)
-    vouchers, total = await voucher_service.get_received_vouchers(company_id, pagination, search_params)
+    vouchers, total = await voucher_service.get_received_vouchers(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + limit - 1) // limit
     
@@ -289,13 +290,14 @@ async def load_xml_vouchers(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Cargar/guardar comprobantes desde XML (preview guardado)"""
     try:
         voucher_service = ReceivedVoucherService(db)
         saved_vouchers = await voucher_service.load_xml_vouchers(
-            request.vouchers, company_id, establishment_id
+            request.vouchers, company_id, establishment_id, emission_point_id
         )
         
         voucher_responses = [

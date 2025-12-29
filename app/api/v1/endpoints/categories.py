@@ -2,7 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_company_context, require_roles_or_permission
+from app.api.deps import get_db, get_company_context, require_roles_or_permission, get_establishment_context, get_optional_establishment_context
 from app.schemas.common import ListResponse, DataResponse, PaginationParams
 from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryResponse
 from app.models.user import User, UserRole
@@ -21,6 +21,7 @@ async def list_categories(
     cash: Optional[bool] = Query(None, description="Solo efectivo"),
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.CONTADOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
@@ -31,6 +32,7 @@ async def list_categories(
         search=search,
         estado=estado,
         cash=cash,
+        point_emission_id=emission_point_id,
     )
     pages = (total + size - 1) // size
     return ListResponse(
@@ -62,10 +64,11 @@ async def create_category(
     body: CategoryCreate,
     current_user: User = Depends(require_roles_or_permission([UserRole.ADMIN, UserRole.CONTADOR])),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     service = CategoryService(db)
-    obj = await service.create(body, company_id)
+    obj = await service.create(body, company_id, emission_point_id)
     return DataResponse(data=CategoryResponse.model_validate(obj), message="Categoría creada")
 
 

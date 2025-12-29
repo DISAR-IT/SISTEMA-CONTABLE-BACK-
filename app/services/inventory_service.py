@@ -281,6 +281,7 @@ class InventoryService:
         product_ids: Optional[List[int]] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None,
     ):
         """
         Lista el kardex total de todos los productos por bodega con filtros opcionales.
@@ -291,6 +292,7 @@ class InventoryService:
             product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
             fecha_desde: Fecha de inicio para filtrar (considera movimientos y creación de productos)
             fecha_hasta: Fecha de fin para filtrar (considera movimientos y creación de productos)
+            point_emission_id: ID del punto de emisión para filtrar
         
         Returns:
             Lista de tuplas (ProductStockMovement, Product, Warehouse)
@@ -302,6 +304,9 @@ class InventoryService:
             .outerjoin(Warehouse, ProductStockMovement.warehouse_id == Warehouse.id)
             .where(ProductStockMovement.company_id == company_id)
         )
+        
+        if point_emission_id:
+            stmt = stmt.where(ProductStockMovement.point_emission_id == point_emission_id)
         
         # Filtrar por bodegas
         if warehouse_ids:
@@ -364,6 +369,7 @@ class InventoryService:
         product_ids: Optional[List[int]] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None,
     ):
         """
         Obtiene un reporte consolidado del kardex agrupado por producto y bodega.
@@ -375,12 +381,16 @@ class InventoryService:
             product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
             fecha_desde: Fecha de inicio para filtrar
             fecha_hasta: Fecha de fin para filtrar
+            point_emission_id: ID del punto de emisión para filtrar
         
         Returns:
             Lista de tuplas con datos agregados: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, Product, Warehouse)
         """
         # Construir condiciones base
         base_conditions = [ProductStockMovement.company_id == company_id]
+        
+        if point_emission_id:
+            base_conditions.append(ProductStockMovement.point_emission_id == point_emission_id)
         
         # Filtrar por bodegas
         if warehouse_ids:
@@ -450,6 +460,8 @@ class InventoryService:
                 ProductStockMovement.warehouse_id == row.warehouse_id,
                 ProductStockMovement.company_id == company_id
             ]
+            if point_emission_id:
+                last_movement_conditions.append(ProductStockMovement.point_emission_id == point_emission_id)
             # Aplicar filtros de fecha si existen
             if fecha_desde:
                 last_movement_conditions.append(
@@ -525,6 +537,7 @@ class InventoryService:
         product_ids: Optional[List[int]] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None,
     ):
         """
         Obtiene un reporte consolidado del kardex agrupado por producto y bodega con precios.
@@ -536,6 +549,7 @@ class InventoryService:
             product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
             fecha_desde: Fecha de inicio para filtrar
             fecha_hasta: Fecha de fin para filtrar
+            point_emission_id: ID del punto de emisión para filtrar
         
         Returns:
             Lista de tuplas con datos agregados y precios: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse, prices_list)
@@ -547,6 +561,7 @@ class InventoryService:
             product_ids=product_ids,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
+            point_emission_id=point_emission_id
         )
         
         # Obtener todos los IDs de productos para cargar precios
@@ -603,6 +618,7 @@ class InventoryService:
         product_ids: Optional[List[int]] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None,
     ):
         """
         Obtiene un reporte consolidado del kardex agrupado por producto y bodega con precios,
@@ -614,6 +630,7 @@ class InventoryService:
             product_ids: Lista opcional de IDs de productos. Si es None, muestra todos.
             fecha_desde: Fecha de inicio para filtrar
             fecha_hasta: Fecha de fin para filtrar
+            point_emission_id: ID del punto de emisión para filtrar
         
         Returns:
             Lista de tuplas con datos agregados y precios: (product_id, warehouse_id, total_entradas, total_salidas, total_ajustes, stock_final, product, warehouse, prices_list)
@@ -639,6 +656,7 @@ class InventoryService:
             product_ids=product_ids,
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
+            point_emission_id=point_emission_id,
         )
 
 

@@ -115,7 +115,8 @@ class AccountingService:
         size: int,
         date_from: Optional[date] = None,
         date_to: Optional[date] = None,
-        account_ids: Optional[List[int]] = None
+        account_ids: Optional[List[int]] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[JournalEntry], int]:
         base_q = (
             select(JournalEntry)
@@ -137,7 +138,12 @@ class AccountingService:
                 .where(JournalLine.account_id.in_(account_ids))
                 .distinct()
             )
+
             base_q = base_q.where(JournalEntry.id.in_(journal_ids_with_accounts))
+        
+        # Filtrar por punto de emisión si se proporciona
+        if point_emission_id:
+            base_q = base_q.where(JournalEntry.point_emission_id == point_emission_id)
         
         base_q = base_q.order_by(JournalEntry.date.desc(), JournalEntry.id.desc())
         
@@ -154,7 +160,7 @@ class AccountingService:
             raise ConflictException("El asiento no está balanceado (débitos != créditos)")
         return total_debit, total_credit
 
-    async def create_journal(self, company_id: int, user_id: int, data: JournalEntryCreate) -> JournalEntry:
+    async def create_journal(self, company_id: int, user_id: int, data: JournalEntryCreate, point_emission_id: Optional[int] = None) -> JournalEntry:
         # Validate accounts and balance
         account_ids = [l.account_id for l in data.lines]
         if account_ids:
@@ -174,7 +180,9 @@ class AccountingService:
             origin=data.origin,
             total_debit=total_debit,
             total_credit=total_credit,
+
             created_by=user_id,
+            point_emission_id=point_emission_id,
         )
         self.db.add(journal)
         await self.db.flush()

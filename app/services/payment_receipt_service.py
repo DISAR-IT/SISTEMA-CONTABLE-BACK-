@@ -40,7 +40,8 @@ class PaymentReceiptService:
         company_id: int,
         client_id: Optional[int] = None,
         page: int = 1,
-        size: int = 10
+        size: int = 10,
+        emission_point_id: Optional[int] = None
     ) -> Tuple[List[PaymentReceipt], int]:
         """Listar recibos con paginación y todas las relaciones necesarias"""
         from app.models import Invoice, SalesNote
@@ -60,13 +61,16 @@ class PaymentReceiptService:
         if client_id:
             q = q.where(PaymentReceipt.client_id == client_id)
         
+        if emission_point_id:
+            q = q.where(PaymentReceipt.point_emission_id == emission_point_id)
+        
         count_q = select(func.count()).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
         return res.scalars().all(), total
 
-    async def create(self, company_id: int, data: PaymentReceiptCreate) -> PaymentReceipt:
+    async def create(self, company_id: int, data: PaymentReceiptCreate, emission_point_id: Optional[int] = None) -> PaymentReceipt:
         """Crear un nuevo recibo de cobro con validaciones"""
         # Validar cliente
         client = await self.db.scalar(
@@ -166,7 +170,8 @@ class PaymentReceiptService:
             client_id=data.client_id,
             date=data.date,
             description=data.description,
-            total_amount=total_amount
+            total_amount=total_amount,
+            point_emission_id=emission_point_id
         )
         self.db.add(receipt)
         await self.db.flush()  # Para obtener el ID del recibo

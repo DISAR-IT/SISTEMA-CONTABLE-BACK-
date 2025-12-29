@@ -515,6 +515,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Pacífico",
                     type_gestion="Propio",
                     operation="Cobro",
@@ -522,6 +523,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Pacífico - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",
@@ -529,6 +531,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Internacional",
                     type_gestion="Propio",
                     operation="Cobro",
@@ -536,6 +539,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Pichincha",
                     type_gestion="Propio",
                     operation="Cobro",
@@ -543,6 +547,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash BanEcuador",
                     type_gestion="Propio",
                     operation="Cobro",
@@ -550,6 +555,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Pacífico - Autorizaciones",
                     type_gestion="Interbancario",
                     operation="Autorización",
@@ -557,6 +563,7 @@ async def create_sample_data():
                 ),
                 Bank(
                     id=str(uuid.uuid4()),
+                    point_emission_id=pe_id,
                     name="Cash Guayaquil - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",

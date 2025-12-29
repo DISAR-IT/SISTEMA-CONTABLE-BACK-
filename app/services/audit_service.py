@@ -15,7 +15,8 @@ class AuditService:
     async def get_audit_logs(
         self,
         pagination: PaginationParams,
-        search_params: Optional[AuditLogSearch] = None
+        search_params: Optional[AuditLogSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[AuditLog], int]:
         """Obtener logs de auditoría con paginación y filtros"""
         query = select(AuditLog)
@@ -48,6 +49,10 @@ class AuditService:
             if conditions:
                 query = query.where(and_(*conditions))
         
+        # Filtrar por punto de emisión si se proporciona
+        if point_emission_id:
+            query = query.where(AuditLog.point_emission_id == point_emission_id)
+        
         # Contar total antes de aplicar paginación y ordenamiento
         count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
@@ -73,18 +78,19 @@ class AuditService:
         """Obtener logs de auditoría filtrados por tabla específica"""
         search = search_params or AuditLogSearch()
         search.table_name = table_name
-        return await self.get_audit_logs(pagination, search)
+        return await self.get_audit_logs(pagination, search, point_emission_id)
     
     async def get_logs_by_record(
         self,
         table_name: str,
         record_id: str,
-        pagination: Optional[PaginationParams] = None
+        pagination: Optional[PaginationParams] = None,
+        point_emission_id: Optional[int] = None
     ) -> Tuple[List[AuditLog], int]:
         """Obtener todos los logs de auditoría de un registro específico"""
         pagination = pagination or PaginationParams(page=1, size=100)
         search = AuditLogSearch(table_name=table_name, record_id=record_id)
-        return await self.get_audit_logs(pagination, search)
+        return await self.get_audit_logs(pagination, search, point_emission_id)
     
     async def get_audit_log_by_id(self, log_id: int) -> Optional[AuditLog]:
         """Obtener un log de auditoría por ID"""

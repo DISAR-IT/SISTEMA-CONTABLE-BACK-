@@ -417,7 +417,7 @@ class ReceivedVoucherService:
         }
     
     async def load_xml_vouchers(
-        self, vouchers: List[ReceivedVoucherCreate], company_id: int, establishment_id: int
+        self, vouchers: List[ReceivedVoucherCreate], company_id: int, establishment_id: int, point_emission_id: Optional[int] = None
     ) -> List[ReceivedVoucher]:
         """Cargar/guardar comprobantes desde XML (preview guardado)"""
         saved_vouchers = []
@@ -451,7 +451,7 @@ class ReceivedVoucherService:
                 else:
                     # Crear nuevo
                     created = await self.create_received_voucher(
-                        voucher_data, company_id, establishment_id
+                        voucher_data, company_id, establishment_id, point_emission_id
                     )
                     saved_vouchers.append(created)
             except Exception as e:

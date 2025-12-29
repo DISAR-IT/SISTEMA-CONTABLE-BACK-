@@ -2,7 +2,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, require_admin
+from app.api.deps import get_db, require_admin, get_establishment_context, get_optional_establishment_context
 from app.schemas.bank import BankCreate, BankUpdate, BankResponse
 from app.schemas.common import ListResponse, DataResponse, PaginationParams
 from app.services.bank_service import BankService
@@ -20,6 +20,7 @@ async def list_banks(
     type_gestion: Optional[str] = Query(None, description="Filter by type_gestion"),
     operation: Optional[str] = Query(None, description="Filter by operation"),
     _: object = Depends(require_admin),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
@@ -30,6 +31,7 @@ async def list_banks(
         only_active=only_active,
         type_gestion=type_gestion,
         operation=operation,
+        point_emission_id=emission_point_id,
     )
     pages = (total + size - 1) // size
     return ListResponse(
@@ -59,6 +61,8 @@ async def get_bank(
 async def create_bank(
     body: BankCreate,
     _: object = Depends(require_admin),
+    company_id: int = Depends(get_establishment_context), # Assumed from context
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db),
 ):
     service = BankService(db)

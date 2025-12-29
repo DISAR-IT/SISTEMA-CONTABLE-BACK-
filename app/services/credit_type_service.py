@@ -29,8 +29,11 @@ class CreditTypeService:
         estado: Optional[str] = None,
         aplica_compra: Optional[bool] = None,
         aplica_venta: Optional[bool] = None,
+        point_emission_id: Optional[int] = None,
     ) -> tuple[List[CreditType], int]:
         query = select(CreditType).where(CreditType.company_id == company_id)
+        if point_emission_id:
+            query = query.where(CreditType.point_emission_id == point_emission_id)
         if search:
             like = f"%{search}%"
             query = query.where(CreditType.name.ilike(like))
@@ -47,7 +50,7 @@ class CreditTypeService:
         items = (await self.db.execute(query)).scalars().all()
         return items, total
 
-    async def create(self, data: CreditTypeCreate, company_id: int) -> CreditType:
+    async def create(self, data: CreditTypeCreate, company_id: int, point_emission_id: Optional[int] = None) -> CreditType:
         # Unicidad por company + name
         exists = await self.db.execute(
             select(CreditType).where(CreditType.company_id == company_id, CreditType.name == data.name)
@@ -56,6 +59,7 @@ class CreditTypeService:
             raise ConflictException("El nombre ya está registrado en esta empresa")
         obj = CreditType(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             name=data.name,
             cuotas=data.cuotas,
             aplica_compra=data.aplica_compra,

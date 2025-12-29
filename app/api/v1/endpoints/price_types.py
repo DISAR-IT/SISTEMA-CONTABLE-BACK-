@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_db, get_company_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.price_type import PriceTypeCreate, PriceTypeUpdate, PriceTypeResponse, ProductPriceCreate, ProductPriceUpdate, ServicePriceCreate, ServicePriceUpdate
@@ -20,12 +20,13 @@ async def get_price_types(
     is_active: Optional[bool] = Query(None, description="Si está activo"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de tipos de precios de la empresa del usuario"""
     pagination = PaginationParams(page=page, size=size)
     price_type_service = PriceTypeService(db)
-    price_types, total = await price_type_service.get_price_types(company_id, pagination, is_active)
+    price_types, total = await price_type_service.get_price_types(company_id, pagination, is_active, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -67,12 +68,13 @@ async def create_price_type(
     price_type_data: PriceTypeCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo tipo de precio en la empresa del usuario"""
     try:
         price_type_service = PriceTypeService(db)
-        price_type = await price_type_service.create_price_type(price_type_data, company_id)
+        price_type = await price_type_service.create_price_type(price_type_data, company_id, emission_point_id)
         
         return DataResponse(
             data=PriceTypeResponse.model_validate(price_type),
@@ -129,6 +131,52 @@ async def delete_price_type(
         return DataResponse(
             data=None,
             message="Tipo de precio eliminado exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
+
+@router.patch("/{price_type_id}/activate", response_model=DataResponse[PriceTypeResponse])
+async def activate_price_type(
+    price_type_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Activar tipo de precio"""
+    try:
+        price_type_service = PriceTypeService(db)
+        price_type = await price_type_service.activate_price_type(price_type_id, company_id)
+        
+        return DataResponse(
+            data=PriceTypeResponse.model_validate(price_type),
+            message="Tipo de precio activado exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+
+
+@router.patch("/{price_type_id}/deactivate", response_model=DataResponse[PriceTypeResponse])
+async def deactivate_price_type(
+    price_type_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Desactivar tipo de precio"""
+    try:
+        price_type_service = PriceTypeService(db)
+        price_type = await price_type_service.deactivate_price_type(price_type_id, company_id)
+        
+        return DataResponse(
+            data=PriceTypeResponse.model_validate(price_type),
+            message="Tipo de precio desactivado exitosamente"
         )
     except NotFoundException as e:
         raise HTTPException(

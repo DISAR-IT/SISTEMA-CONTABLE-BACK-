@@ -5,7 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from pydantic import BaseModel
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_current_active_seller, get_optional_establishment_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_current_active_seller, get_optional_establishment_context, get_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse, ProductSearch, ProductCategoryUpdate
@@ -227,13 +227,13 @@ async def create_product(
     product_data: ProductCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
-    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo producto en la empresa del usuario"""
     try:
         product_service = ProductService(db)
-        product = await product_service.create_product(product_data, company_id, point_emission_id)
+        product = await product_service.create_product(product_data, company_id, emission_point_id)
         
         return DataResponse(
             data=ProductResponse.model_validate(product_to_dict(product)),

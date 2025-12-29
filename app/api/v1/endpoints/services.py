@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceResponse, ServiceSearch
@@ -26,6 +26,7 @@ async def get_services(
     tax_type: Optional[str] = Query(None, description="Tipo de impuesto"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de servicios de la empresa del usuario"""
@@ -41,7 +42,7 @@ async def get_services(
     )
     
     service_service = ServiceService(db)
-    services, total = await service_service.get_services(company_id, pagination, search_params)
+    services, total = await service_service.get_services(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -170,12 +171,13 @@ async def create_service(
     service_data: ServiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo servicio en la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.create_service(service_data, company_id)
+        service = await service_service.create_service(service_data, company_id, emission_point_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),

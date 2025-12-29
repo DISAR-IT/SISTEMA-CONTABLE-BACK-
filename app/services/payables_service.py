@@ -20,25 +20,28 @@ class PayablesService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_by_id(self, payable_id: int, company_id: int) -> Optional[AccountPayable]:
+    async def get_account_payable_by_id(self, payable_id: int, company_id: int) -> Optional[AccountPayable]:
         res = await self.db.execute(
             select(AccountPayable).where(AccountPayable.id == payable_id, AccountPayable.company_id == company_id)
         )
         return res.scalar_one_or_none()
 
-    async def list(self, company_id: int, supplier_id: Optional[int] = None, status: Optional[AccountsPayableStatus] = None, page: int = 1, size: int = 10) -> Tuple[List[AccountPayable], int]:
+    async def get_accounts_payable(self, company_id: int, supplier_id: Optional[int] = None, status: Optional[AccountsPayableStatus] = None, page: int = 1, size: int = 10, point_emission_id: Optional[int] = None) -> Tuple[List[AccountPayable], int]:
         q = select(AccountPayable).where(AccountPayable.company_id == company_id).order_by(AccountPayable.date_issue.desc(), AccountPayable.id.desc())
         if supplier_id:
             q = q.where(AccountPayable.supplier_id == supplier_id)
         if status:
             q = q.where(AccountPayable.status == status)
-        count_q = select(func.count()).select_from(q.subquery())
+        if point_emission_id:
+            q = q.where(AccountPayable.point_emission_id == point_emission_id)
+            
+        count_q = select(func.count(AccountPayable.id)).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
         return res.scalars().all(), total
 
-    async def create(self, company_id: int, data: AccountPayableCreate) -> AccountPayable:
+    async def create_account_payable(self, company_id: int, data: AccountPayableCreate, point_emission_id: Optional[int] = None) -> AccountPayable:
         supplier = await self.db.scalar(select(Supplier).where(Supplier.id == data.supplier_id, Supplier.company_id == company_id))
         if not supplier:
             raise NotFoundException("Proveedor no encontrado")
@@ -48,6 +51,7 @@ class PayablesService:
                 raise NotFoundException("Liquidación de compra no encontrada")
         payable = AccountPayable(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             supplier_id=data.supplier_id,
             purchase_settlement_id=data.purchase_settlement_id,
             date_issue=data.date_issue,
@@ -62,8 +66,8 @@ class PayablesService:
         await self.db.refresh(payable)
         return payable
 
-    async def update(self, payable_id: int, company_id: int, data: AccountPayableUpdate) -> AccountPayable:
-        pay = await self.get_by_id(payable_id, company_id)
+    async def update_account_payable(self, payable_id: int, company_id: int, data: AccountPayableUpdate) -> AccountPayable:
+        pay = await self.get_account_payable_by_id(payable_id, company_id)
         if not pay:
             raise NotFoundException("Cuenta por pagar no encontrada")
         values = data.model_dump(exclude_unset=True)
@@ -115,8 +119,8 @@ class PayablesService:
             resolved["bank_cash"] = defaults["bank_cash"]
         return resolved
 
-    async def register_payment(self, company_id: int, user_id: int, data: AccountPayablePaymentCreate) -> AccountPayable:
-        pay = await self.get_by_id(data.accounts_payable_id, company_id)
+    async def create_account_payable_payment(self, company_id: int, user_id: int, data: AccountPayablePaymentCreate, point_emission_id: Optional[int] = None) -> AccountPayable:
+        pay = await self.get_account_payable_by_id(data.accounts_payable_id, company_id)
         if not pay:
             raise NotFoundException("Cuenta por pagar no encontrada")
         if pay.status == AccountsPayableStatus.PAID:
@@ -133,6 +137,7 @@ class PayablesService:
                 raise NotFoundException("Cuenta bancaria no encontrada")
         mov = CashMovement(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             bank_account_id=data.bank_account_id,
             type=CashMovementType.EXPENSE,
             reference=f"Pago CxP #{pay.id}",
@@ -146,6 +151,7 @@ class PayablesService:
         accounts = await self._resolve_accounts(company_id, debit_account_id=data.debit_account_id, credit_account_id=data.credit_account_id)
         journal = JournalEntry(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             date=data.date,
             description=f"Pago CxP #{pay.id}",
             reference_id=pay.id,
@@ -162,6 +168,7 @@ class PayablesService:
 
         payment = AccountPayablePayment(
             company_id=company_id,
+            point_emission_id=point_emission_id,
             accounts_payable_id=pay.id,
             date=data.date,
             amount=data.amount,

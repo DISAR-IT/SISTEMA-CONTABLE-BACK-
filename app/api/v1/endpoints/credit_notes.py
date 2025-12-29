@@ -3,7 +3,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from decimal import Decimal
 
-from app.api.deps import require_admin_or_vendedor, get_company_context, get_establishment_context
+from app.api.deps import require_admin_or_vendedor, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -144,11 +144,12 @@ async def get_credit_notes(
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = CreditNoteService(db)
-    items, total = await service.get_list(company_id, pagination, establishment_id)
+    items, total = await service.get_list(company_id, pagination, establishment_id, point_emission_id=emission_point_id)
     pages = (total + size - 1) // size
     responses = [CreditNoteResponse.model_validate(credit_note_to_dict(cn)) for cn in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de notas de crédito obtenida")
@@ -174,11 +175,12 @@ async def create_credit_note(
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     establishment_id: int = Depends(get_establishment_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = CreditNoteService(db)
-        cn = await service.create(credit_note_data, company_id, current_user.id, establishment_id)
+        cn = await service.create(credit_note_data, company_id, current_user.id, establishment_id, point_emission_id=emission_point_id)
         return DataResponse(data=CreditNoteResponse.model_validate(credit_note_to_dict(cn)), message="Nota de crédito creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

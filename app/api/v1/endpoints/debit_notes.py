@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_company_context, get_optional_establishment_context
+from app.api.deps import require_admin_or_vendedor, get_company_context, get_optional_establishment_context, get_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -122,7 +122,7 @@ async def create_debit_note(
     debit_note_data: DebitNoteCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
-    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
+    point_emission_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:

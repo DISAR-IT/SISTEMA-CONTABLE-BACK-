@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 from datetime import date
 
-from app.api.deps import require_admin_or_contador, get_company_context
+from app.api.deps import require_admin_or_contador, get_company_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse
@@ -20,23 +20,40 @@ router = APIRouter()
 
 
 @router.post("/bank_accounts", response_model=DataResponse[BankAccountResponse])
-async def create_bank_account(body: BankAccountCreate, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
+async def create_bank_account(
+    body: BankAccountCreate,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
     service = TreasuryService(db)
-    acct = await service.create_bank_account(company_id, body)
+    acct = await service.create_bank_account(company_id, body, emission_point_id)
     return DataResponse(data=acct, message="Cuenta bancaria creada")
 
 
 @router.get("/bank_accounts", response_model=ListResponse[BankAccountResponse])
-async def list_bank_accounts(current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
+async def get_bank_accounts(
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
     service = TreasuryService(db)
-    items = await service.list_bank_accounts(company_id)
+    items = await service.get_bank_accounts(company_id, emission_point_id)
     return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Cuentas bancarias")
 
 
 @router.post("/cash_movements", response_model=DataResponse[CashMovementResponse])
-async def create_cash_movement(body: CashMovementCreate, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
+async def create_cash_movement(
+    body: CashMovementCreate,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
     service = TreasuryService(db)
-    movement = await service.register_cash_movement(
+    movement = await service.create_cash_movement(
         company_id,
         bank_account_id=body.bank_account_id,
         movement_type=CashMovementType(body.type),
@@ -44,27 +61,35 @@ async def create_cash_movement(body: CashMovementCreate, current_user: User = De
         date=body.date,
         reference=body.reference,
         description=body.description,
+        point_emission_id=emission_point_id
     )
     return DataResponse(data=movement, message="Movimiento registrado")
 
 
 @router.get("/cash_movements", response_model=ListResponse[CashMovementResponse])
-async def list_cash_movements(
+async def get_cash_movements(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
     movement_type: Optional[CashMovementType] = Query(None, alias="type"),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = TreasuryService(db)
-    items, total = await service.list_cash_movements(company_id, page, size, movement_type)
+    items, total = await service.get_cash_movements(company_id, page, size, movement_type, emission_point_id)
     pages = (total + size - 1) // size
     return ListResponse(data=items, total=total, page=page, size=size, pages=pages, message="Movimientos de caja")
 
 
 @router.get("/reports/cashflow", response_model=DataResponse[dict])
-async def cashflow_report(month: str, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
+async def cashflow_report(
+    month: str,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
     """Reporte mensual de flujo de caja: resumen, agregaciones diarias y movimientos con cuenta bancaria opcional.
     - month: YYYY-MM
     """
@@ -80,6 +105,9 @@ async def cashflow_report(month: str, current_user: User = Depends(require_admin
         CashMovement.date >= start_date,
         CashMovement.date <= end_date,
     ]
+    
+    if emission_point_id:
+        base_filters.append(CashMovement.point_emission_id == emission_point_id)
 
     # Resumen
     inc_q = await db.execute(

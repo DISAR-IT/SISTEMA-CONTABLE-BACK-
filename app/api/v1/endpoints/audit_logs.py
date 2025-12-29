@@ -3,7 +3,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 
-from app.api.deps import get_current_active_user, get_db, require_admin
+from app.api.deps import get_current_active_user, get_db, require_admin, get_optional_establishment_context
 from app.core.database import get_db
 from app.schemas.audit_log import AuditLogResponse, AuditLogSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -24,6 +24,7 @@ async def get_audit_logs(
     start_date: Optional[datetime] = Query(None, description="Fecha de inicio para filtrar"),
     end_date: Optional[datetime] = Query(None, description="Fecha de fin para filtrar"),
     current_user: User = Depends(require_admin),  # Solo admins pueden ver logs de auditoría
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de logs de auditoría con filtros opcionales"""
@@ -42,7 +43,7 @@ async def get_audit_logs(
         )
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_audit_logs(pagination, search_params)
+    logs, total = await audit_service.get_audit_logs(pagination, search_params, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -100,7 +101,7 @@ async def get_audit_logs_by_table(
         )
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_logs_by_table(table_name, pagination, search_params)
+    logs, total = await audit_service.get_logs_by_table(table_name, pagination, search_params, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -127,7 +128,7 @@ async def get_audit_logs_by_record(
     pagination = PaginationParams(page=page, size=size)
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_logs_by_record(table_name, record_id, pagination)
+    logs, total = await audit_service.get_logs_by_record(table_name, record_id, pagination, emission_point_id)
     
     pages = (total + size - 1) // size
     

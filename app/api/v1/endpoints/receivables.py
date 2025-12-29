@@ -3,7 +3,7 @@ from typing import Optional, List
 from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_company_context, get_db, require_admin_or_vendedor
+from app.api.deps import get_company_context, get_db, require_admin_or_vendedor, get_optional_establishment_context
 from app.schemas.common import DataResponse, ListResponse
 from app.schemas.receivables import (
     AccountReceivableCreate,
@@ -83,7 +83,7 @@ def receivable_to_dict(r):
 
 
 @router.get("/", response_model=ListResponse[AccountReceivableResponse])
-async def list_receivables(
+async def get_accounts_receivable(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
     client_id: Optional[int] = Query(None),
@@ -94,13 +94,14 @@ async def list_receivables(
     fecha_hasta: Optional[date] = Query(None, description="Fecha hasta (YYYY-MM-DD)"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     from sqlalchemy import select
     from app.models import PaymentReceiptItem, PaymentReceipt
     
     service = ReceivablesService(db)
-    items, total = await service.list(
+    items, total = await service.get_accounts_receivable(
         company_id, 
         client_id=client_id, 
         status=status, 
@@ -109,7 +110,8 @@ async def list_receivables(
         invoice_id=invoice_id,
         sales_note_id=sales_note_id,
         fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta
+        fecha_hasta=fecha_hasta,
+        point_emission_id=emission_point_id
     )
     pages = (total + size - 1) // size
     
@@ -318,29 +320,30 @@ async def get_client_account_statement(
 
 
 @router.get("/{receivable_id}", response_model=DataResponse[AccountReceivableResponse])
-async def get_receivable(
+async def get_account_receivable(
     receivable_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = ReceivablesService(db)
-    rec = await service.get_by_id(receivable_id, company_id)
+    rec = await service.get_account_receivable_by_id(receivable_id, company_id)
     if not rec:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cuenta por cobrar no encontrada")
     return DataResponse(data=AccountReceivableResponse.model_validate(receivable_to_dict(rec)))
 
 
 @router.post("/", response_model=DataResponse[AccountReceivableResponse])
-async def create_receivable(
+async def create_account_receivable(
     body: AccountReceivableCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = ReceivablesService(db)
-        rec = await service.create(company_id, body)
+        rec = await service.create_account_receivable(company_id, body, emission_point_id)
         return DataResponse(data=AccountReceivableResponse.model_validate(receivable_to_dict(rec)), message="Cuenta por cobrar creada")
     except HTTPException:
         raise
@@ -351,7 +354,7 @@ async def create_receivable(
 
 
 @router.put("/{receivable_id}", response_model=DataResponse[AccountReceivableResponse])
-async def update_receivable(
+async def update_account_receivable(
     receivable_id: int,
     body: AccountReceivableUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
@@ -360,7 +363,7 @@ async def update_receivable(
 ):
     try:
         service = ReceivablesService(db)
-        rec = await service.update(receivable_id, company_id, body)
+        rec = await service.update_account_receivable(receivable_id, company_id, body)
         return DataResponse(data=AccountReceivableResponse.model_validate(receivable_to_dict(rec)), message="Cuenta por cobrar actualizada")
     except HTTPException:
         raise
@@ -381,6 +384,58 @@ async def update_receivable_schedule(
         updated = await service.update_installment_schedule(company_id, invoice_id, [i.model_dump() for i in body.installments])
         responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in updated]
         return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1, message="Plan de cuotas actualizado")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/invoices/{invoice_id}/installments", response_model=ListResponse[AccountReceivableResponse])
+async def get_invoice_installments(
+    invoice_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtiene todas las cuotas (installments) de una factura"""
+    service = ReceivablesService(db)
+    installments = await service.list_by_invoice(company_id, invoice_id)
+    responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in installments]
+    return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1)
+
+
+@router.get("/sales-notes/{sales_note_id}/installments", response_model=ListResponse[AccountReceivableResponse])
+async def get_sales_note_installments(
+    sales_note_id: int,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtiene todas las cuotas (installments) de una nota de venta"""
+    service = ReceivablesService(db)
+    installments = await service.list_by_sales_note(company_id, sales_note_id)
+    responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in installments]
+    return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1)
+
+
+@router.put("/sales-notes/{sales_note_id}/schedule", response_model=ListResponse[AccountReceivableResponse])
+async def update_sales_note_receivable_schedule(
+    sales_note_id: int,
+    body: ReceivableScheduleUpdate,
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Actualiza el plan de cuotas de una nota de venta.
+    Permite modificar las fechas de vencimiento y montos de las cuotas.
+    La suma de los montos debe ser igual al total de la nota de venta.
+    """
+    try:
+        service = ReceivablesService(db)
+        updated = await service.update_sales_note_installment_schedule(company_id, sales_note_id, [i.model_dump() for i in body.installments])
+        responses = [AccountReceivableResponse.model_validate(receivable_to_dict(r)) for r in updated]
+        return ListResponse(data=responses, total=len(responses), page=1, size=len(responses), pages=1, message="Plan de cuotas de nota de venta actualizado")
     except HTTPException:
         raise
     except Exception as e:
