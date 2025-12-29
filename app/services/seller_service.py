@@ -75,10 +75,15 @@ class SellerService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[SellerSearch] = None
+        search_params: Optional[SellerSearch] = None,
+        emission_point_id: Optional[int] = None
     ) -> tuple[List[Seller], int]:
-        """Obtener lista de vendedores con paginación filtrados por empresa"""
+        """Obtener lista de vendedores con paginación filtrados por empresa y punto de emisión opcional"""
         query = select(Seller).where(Seller.company_id == company_id)
+        
+        # Filtrar por punto de emisión si se proporciona
+        if emission_point_id:
+            query = query.where(Seller.point_emission_id == emission_point_id)
         
         # Aplicar filtros
         if search_params:
@@ -109,7 +114,7 @@ class SellerService:
         
         return sellers, total
     
-    async def create_seller(self, seller_data: SellerCreate, company_id: int) -> Seller:
+    async def create_seller(self, seller_data: SellerCreate, company_id: int, emission_point_id: Optional[int] = None) -> Seller:
         """Crear nuevo vendedor"""
         # Verificar identificación única en la empresa
         existing = await self.get_seller_by_identification(seller_data.identification, company_id)
@@ -119,6 +124,11 @@ class SellerService:
         # Crear vendedor
         seller_data_dict = seller_data.dict()
         seller_data_dict['company_id'] = company_id
+        
+        # Asignar punto de emisión si se proporciona
+        if emission_point_id:
+            seller_data_dict['point_emission_id'] = emission_point_id
+            
         seller = Seller(**seller_data_dict)
         
         self.db.add(seller)
