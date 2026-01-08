@@ -16,10 +16,7 @@ from app.models.user import User, UserRole
 from app.models.service import Service
 from app.schemas.dashboard import (
     DashboardOverview,
-    SalesHistoryPoint,
     StockAlertItem,
-    TopServiceItem,
-    VehicleTodayItem,
     SmartComparison,
     SmartKPI,
 )
@@ -85,111 +82,6 @@ def _stable_color_from_int(n: int) -> str:
     g = max(g, 80)
     b = max(b, 80)
     return f"#{r:02X}{g:02X}{b:02X}"
-
-
-def _sales_statuses():
-    # Consideramos “venta” cuando el trabajo ya fue completado o facturado.
-    return (WorkOrderStatus.COMPLETED, WorkOrderStatus.BILLED)
-
-
-@router.get("/overview", response_model=DashboardOverview)
-async def dashboard_overview(
-    current_user: User = Depends(
-        require_roles_or_permission([UserRole.ADMIN, UserRole.VENDEDOR, UserRole.CONTADOR, UserRole.USUARIO])
-    ),
-    company_id: int = Depends(get_company_context),
-    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db),
-):
-    now = datetime.now(timezone.utc).date()
-    today_start, today_end = _day_bounds_utc(now)
-    yday_start, yday_end = _day_bounds_utc(now - timedelta(days=1))
-
-    base_filters = [WorkOrder.company_id == company_id, WorkOrder.status.in_(_sales_statuses())]
-    if emission_point_id:
-        base_filters.append(WorkOrder.point_emission_id == emission_point_id)
-
-    # Sales (sum of work orders total_amount)
-    sales_today = _to_float(
-        (
-            await db.execute(
-                select(func.coalesce(func.sum(WorkOrder.total_amount), 0)).where(
-                    *base_filters, WorkOrder.start_time >= today_start, WorkOrder.start_time < today_end
-                )
-            )
-        ).scalar_one()
-    )
-    sales_yday = _to_float(
-        (
-            await db.execute(
-                select(func.coalesce(func.sum(WorkOrder.total_amount), 0)).where(
-                    *base_filters, WorkOrder.start_time >= yday_start, WorkOrder.start_time < yday_end
-                )
-            )
-        ).scalar_one()
-    )
-
-    # Services count (sum of service item quantities)
-    services_today = _to_float(
-        (
-            await db.execute(
-                select(func.coalesce(func.sum(WorkOrderItem.quantity), 0))
-                .join(WorkOrder, WorkOrder.id == WorkOrderItem.work_order_id)
-                .where(
-                    WorkOrder.company_id == company_id,
-                    WorkOrder.status.in_(_sales_statuses()),
-                    WorkOrder.start_time >= today_start,
-                    WorkOrder.start_time < today_end,
-                    WorkOrderItem.service_id.is_not(None),
-                    *( [WorkOrder.point_emission_id == emission_point_id] if emission_point_id else [] ),
-                )
-            )
-        ).scalar_one()
-    )
-    services_yday = _to_float(
-        (
-            await db.execute(
-                select(func.coalesce(func.sum(WorkOrderItem.quantity), 0))
-                .join(WorkOrder, WorkOrder.id == WorkOrderItem.work_order_id)
-                .where(
-                    WorkOrder.company_id == company_id,
-                    WorkOrder.status.in_(_sales_statuses()),
-                    WorkOrder.start_time >= yday_start,
-                    WorkOrder.start_time < yday_end,
-                    WorkOrderItem.service_id.is_not(None),
-                    *( [WorkOrder.point_emission_id == emission_point_id] if emission_point_id else [] ),
-                )
-            )
-        ).scalar_one()
-    )
-
-    sales_kpi = _make_kpi(
-        current=sales_today,
-        previous=sales_yday,
-        period="today",
-        message=(
-            "You sold 18% more than yesterday"
-            if sales_today > sales_yday
-            else ("You sold less than yesterday" if sales_today < sales_yday else "Same as yesterday")
-        ),
-    )
-
-    delta_services = int(round(services_today - services_yday))
-    services_kpi = _make_kpi(
-        current=services_today,
-        previous=services_yday,
-        period="today",
-        message=(
-            f"{abs(delta_services)} more services than yesterday"
-            if delta_services > 0
-            else (f"{abs(delta_services)} fewer services than yesterday" if delta_services < 0 else "Same as yesterday")
-        ),
-    )
-
-    return DashboardOverview(
-        sales=sales_kpi,
-        servicesCount=services_kpi,
-    )
 
 
 @router.get("/stock-alerts", response_model=List[StockAlertItem])
