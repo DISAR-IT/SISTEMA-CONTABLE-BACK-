@@ -68,9 +68,6 @@ class Company(Base):
     price_types = relationship("PriceType", back_populates="company")
     received_vouchers = relationship("ReceivedVoucher", back_populates="company")
     transits = relationship("Transit", back_populates="company")
-    vehicles = relationship("Vehicle", back_populates="company")
-    work_orders = relationship("WorkOrder", back_populates="company")
-    oil_change_reminders = relationship("OilChangeReminder", back_populates="company")
     purchases = relationship("Purchase", back_populates="company")
     
     def __repr__(self):
