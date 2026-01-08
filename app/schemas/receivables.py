@@ -8,6 +8,7 @@ from app.models.receivables import AccountsReceivableStatus
 
 
 class AccountReceivableBase(BaseModel):
+    point_emission_id: Optional[int] = None
     client_id: int
     invoice_id: Optional[int] = None
     sales_note_id: Optional[int] = None

@@ -7,6 +7,7 @@ from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
 
 class SupplierBase(BaseModel):
     company_id: int
+    point_emission_id: Optional[int] = None
     identification: str = Field(..., min_length=10, max_length=13)
     client_type: ClientType
     full_name: str = Field(..., min_length=2, max_length=255)

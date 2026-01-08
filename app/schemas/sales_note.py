@@ -9,6 +9,7 @@ from app.models.sales_note import SalesNoteStatus
 class SalesNoteItemBase(BaseModel):
     product_id: Optional[int] = None
     service_id: Optional[int] = None
+    warehouse_id: Optional[int] = Field(None, description="ID de la bodega desde donde sale el producto")
     description: str = Field(..., min_length=1, max_length=500)
     quantity: Decimal = Field(..., gt=0)
     unit_price: Decimal = Field(..., ge=0)
@@ -20,6 +21,12 @@ class SalesNoteItemBase(BaseModel):
     ice_amount: Decimal = Field(0, ge=0, description="Monto de ICE del item")
     irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR del item")
     total_amount: Decimal = Field(0, ge=0, description="Total del item")
+    
+    @validator('warehouse_id', 'product_id', 'service_id', pre=True)
+    def validate_optional_ids(cls, v):
+        if v == 0 or v == '0':
+            return None
+        return v
 
 
 class SalesNoteItemCreate(SalesNoteItemBase):
@@ -29,6 +36,7 @@ class SalesNoteItemCreate(SalesNoteItemBase):
 class SalesNoteItemUpdate(BaseModel):
     product_id: Optional[int] = None
     service_id: Optional[int] = None
+    warehouse_id: Optional[int] = Field(None, description="ID de la bodega desde donde sale el producto")
     description: Optional[str] = Field(None, min_length=1, max_length=500)
     quantity: Optional[Decimal] = Field(None, gt=0)
     unit_price: Optional[Decimal] = Field(None, ge=0)
@@ -59,7 +67,6 @@ class SalesNoteBase(BaseModel):
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
     establishment_id: int = Field(..., description="ID del punto de emisión")
-    warehouse_id: int = Field(..., description="ID de la bodega desde donde salen los productos")
     sales_note_number: str = Field(...)
     issue_date: date = Field(..., description="Fecha de emisión")
     payment_date: Optional[date] = None
@@ -98,6 +105,13 @@ class SalesNoteBase(BaseModel):
             return "0"
         return str(v)
 
+    @validator('seller_id', 'category_id', 'credit_type_id', 'payment_form_id', pre=True)
+    def validate_optional_fks(cls, v):
+        """Convertir 0 a None para claves foráneas opcionales"""
+        if v == 0 or v == '0':
+            return None
+        return v
+
 
 class SalesNoteCreate(SalesNoteBase):
     # El número de nota de venta ya no es requerido al crear; se genera en backend
@@ -115,7 +129,6 @@ class SalesNoteUpdate(BaseModel):
     category_id: Optional[int] = None
     credit_type_id: Optional[int] = None
     establishment_id: Optional[int] = None
-    warehouse_id: Optional[int] = None
     sales_note_number: Optional[str] = None
     issue_date: Optional[date] = None
     payment_date: Optional[date] = None
@@ -143,6 +156,13 @@ class SalesNoteUpdate(BaseModel):
     iva_amount_5: Optional[Decimal] = Field(None, ge=0, description="Monto de IVA 5%")
     ice_amount: Optional[str] = Field(None, description="Monto de ICE")
     irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR")
+    
+    @validator('seller_id', 'category_id', 'credit_type_id', 'payment_form_id', pre=True)
+    def validate_optional_fks(cls, v):
+        """Convertir 0 a None para claves foráneas opcionales"""
+        if v == 0 or v == '0':
+            return None
+        return v
     
     # Totales
     discount_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de descuento")

@@ -11,7 +11,6 @@ class ProductDetail(BaseModel):
     name: str
     description: Optional[str] = None
     unit_price: Decimal
-    cost_price: Optional[Decimal] = None
     unit_measure: str
     created_at: datetime
 

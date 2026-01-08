@@ -10,6 +10,7 @@ from app.schemas.accounting import JournalEntryResponse
 class InvoiceItemBase(BaseModel):
     product_id: Optional[int] = None
     service_id: Optional[int] = None
+    warehouse_id: Optional[int] = Field(None, description="ID de la bodega desde donde sale el producto")
     description: str = Field(..., min_length=1, max_length=500)
     quantity: Decimal = Field(..., gt=0)
     unit_price: Decimal = Field(..., ge=0)
@@ -21,6 +22,12 @@ class InvoiceItemBase(BaseModel):
     ice_amount: Decimal = Field(0, ge=0, description="Monto de ICE del item")
     irbpnr_amount: Decimal = Field(0, ge=0, description="Monto de IRBPNR del item")
     total_amount: Decimal = Field(0, ge=0, description="Total del item")
+    
+    @validator('warehouse_id', 'product_id', 'service_id', pre=True)
+    def validate_optional_ids(cls, v):
+        if v == 0 or v == '0':
+            return None
+        return v
 
 
 class InvoiceItemCreate(InvoiceItemBase):
@@ -30,6 +37,7 @@ class InvoiceItemCreate(InvoiceItemBase):
 class InvoiceItemUpdate(BaseModel):
     product_id: Optional[int] = None
     service_id: Optional[int] = None
+    warehouse_id: Optional[int] = Field(None, description="ID de la bodega desde donde sale el producto")
     description: Optional[str] = Field(None, min_length=1, max_length=500)
     quantity: Optional[Decimal] = Field(None, gt=0)
     unit_price: Optional[Decimal] = Field(None, ge=0)
@@ -60,7 +68,6 @@ class InvoiceBase(BaseModel):
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
     establishment_id: int = Field(..., description="ID del punto de emisión")
-    warehouse_id: int = Field(..., description="ID de la bodega desde donde salen los productos")
     invoice_number: str = Field(..., min_length=1, max_length=20)
     issue_date: date = Field(..., description="Fecha de emisión")
     due_date: date = Field(..., description="Fecha de vencimiento")
@@ -123,7 +130,6 @@ class InvoiceUpdate(BaseModel):
     category_id: Optional[int] = None
     credit_type_id: Optional[int] = None
     establishment_id: Optional[int] = None
-    warehouse_id: Optional[int] = None
     invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
@@ -159,17 +165,20 @@ class InvoiceUpdate(BaseModel):
     total_amount: Optional[Decimal] = Field(None, ge=0, description="Total de la factura")
 
 
+from app.schemas.client import ClientResponse
+
 class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     created_by_user_id: int
     status: InvoiceStatus
     access_code: Optional[str] = None
+    reason_error: Optional[str] = None
     client_name: Optional[str] = None
     seller_name: Optional[str] = None
     items: List[InvoiceItemResponse] = []
     
     # Información del cliente
-    client: Optional[dict] = None
+    client: Optional[ClientResponse] = None
     # Información del vendedor
     seller: Optional[dict] = None
     # Información de catálogos asociados
@@ -218,6 +227,7 @@ class InvoiceStatusUpdate(BaseModel):
     status: InvoiceStatus = Field(..., description="Nuevo estado de la factura")
     payment_date: Optional[date] = None
     notes: Optional[str] = None
+    ambient: Optional[int] = Field(None, description="Ambiente para firma electrónica (1: Pruebas, 2: Producción)")
 
 
 class InvoiceAuthorizationUpdate(BaseModel):

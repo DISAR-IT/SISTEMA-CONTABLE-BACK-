@@ -52,6 +52,7 @@ class Service(Base):
     company = relationship("Company", back_populates="services")
     ice_item = relationship("ICEItem", foreign_keys=[ice_item_id])
     invoice_items = relationship("InvoiceItem", back_populates="service")
+    purchase_items = relationship("PurchaseItem", back_populates="service")
     sales_note_items = relationship("SalesNoteItem", back_populates="service")
     prices = relationship("ServicePrice", back_populates="service", cascade="all, delete-orphan")
     

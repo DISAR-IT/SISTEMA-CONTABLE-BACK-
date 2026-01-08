@@ -29,7 +29,6 @@ class SalesNote(Base):
     credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
-    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     # NOTA: NO se genera access_code ni no_authorization para notas de venta
     
     # Fechas
@@ -79,7 +78,6 @@ class SalesNote(Base):
     items = relationship("SalesNoteItem", back_populates="sales_note", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="sales_notes")
     payment_form = relationship("PaymentForm")
-    warehouse = relationship("Warehouse")
 
     def __repr__(self):
         return f"<SalesNote(id={self.id}, sales_note_number='{self.sales_note_number}', status='{self.status}')>"
@@ -105,6 +103,7 @@ class SalesNoteItem(Base):
     sales_note_id = Column(Integer, ForeignKey("sales_notes.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"))
     service_id = Column(Integer, ForeignKey("services.id"))
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
     
     # Detalles del item
     description = Column(String(500), nullable=False)
@@ -126,6 +125,7 @@ class SalesNoteItem(Base):
     sales_note = relationship("SalesNote", back_populates="items")
     product = relationship("Product", back_populates="sales_note_items")
     service = relationship("Service", back_populates="sales_note_items")
+    warehouse = relationship("Warehouse")
 
     def __repr__(self):
         return f"<SalesNoteItem(id={self.id}, description='{self.description}', quantity={self.quantity})>"

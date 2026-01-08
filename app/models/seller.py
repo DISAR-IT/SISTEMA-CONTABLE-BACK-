@@ -11,9 +11,7 @@ class Seller(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (no único globalmente)
-    seller_type = Column(String(32), nullable=False)
     full_name = Column(String(255), nullable=False)
-    business_name = Column(String(255))  # Para personas jurídicas
     
     # Ubicación
     province = Column(String(100))
@@ -33,10 +31,6 @@ class Seller(Base):
     tax_phone = Column(String(20))
     tax_email = Column(String(255))
     
-    # Configuración de facturación
-    is_taxpayer = Column(Boolean, default=True, nullable=False)  # Contribuyente especial
-    retention_percentage = Column(Integer, default=0, nullable=False)  # Porcentaje de retención
-    
     # Metadatos
     is_active = Column(Boolean, default=True, nullable=False)
     notes = Column(Text)
@@ -53,8 +47,6 @@ class Seller(Base):
     
     @property
     def display_name(self) -> str:
-        if self.seller_type == "persona_juridica" and self.business_name:
-            return self.business_name
         return self.full_name
     
     @property

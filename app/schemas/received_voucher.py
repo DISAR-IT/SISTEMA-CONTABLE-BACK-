@@ -15,6 +15,7 @@ class ReceivedVoucherItemBase(BaseModel):
     price_without_tax: Decimal = Field(..., ge=0)
     tax_rate_percentage: Decimal = Field(0, ge=0, le=100, description="Porcentaje de IVA (0, 5, 15)")
     tax: Decimal = Field(0, ge=0, description="Monto de IVA")
+    product_id: Optional[int] = Field(None, description="ID del producto interno")
 
 
 class ReceivedVoucherItemCreate(ReceivedVoucherItemBase):
@@ -34,6 +35,7 @@ class ReceivedVoucherItemUpdate(BaseModel):
 
 class ReceivedVoucherItemResponse(ReceivedVoucherItemBase, IDMixin, BaseSchema):
     created_at: datetime
+    product_id: Optional[int] = Field(None, description="ID del producto interno homologado")
     
     class Config:
         from_attributes = True
@@ -54,7 +56,8 @@ class ReceivedVoucherBase(BaseModel):
     modified_document_number: Optional[str] = Field(None, max_length=50)
     issuer_ruc: str = Field(..., min_length=13, max_length=13, description="RUC del emisor")
     issuer_business_name: str = Field(..., max_length=255, description="Razón social del emisor")
-    receiver_identification: str = Field(..., min_length=13, max_length=13, description="RUC del receptor")
+    establishment_address: Optional[str] = Field(None, max_length=500, description="Dirección del establecimiento")
+    receiver_identification: str = Field(..., min_length=10, max_length=13, description="RUC o Cédula del receptor")
     value_without_taxes: Decimal = Field(0, ge=0)
     tax: Decimal = Field(0, ge=0)
     total_amount: Decimal = Field(0, ge=0)
@@ -97,22 +100,10 @@ class ReceivedVoucherSearch(BaseModel):
     date_to: Optional[date] = Field(None, description="Fecha hasta")
 
 
-class ImportTxtVoucherData(BaseModel):
-    """Datos de un comprobante parseado del TXT"""
-    voucher_type: str
-    voucher_series: str
-    issue_date: date
-    authorization_number: str
-    authorization_date: datetime
-    issuer_ruc: str
-    issuer_business_name: str
-    receiver_identification: str
-    value_without_taxes: Decimal
-    tax: Decimal
-    total_amount: Decimal
-    modified_document_number: Optional[str] = None
+class ImportTxtVoucherData(ReceivedVoucherBase):
+    """Datos de un comprobante parseado del TXT (y enriquecido con XML)"""
     supplier_exists: Optional[bool] = None
-    supplier_id: Optional[int] = None
+    items: List[ReceivedVoucherItemCreate] = Field(default_factory=list)
 
 
 class ImportTxtResponse(BaseModel):
@@ -122,9 +113,7 @@ class ImportTxtResponse(BaseModel):
     data: List[ImportTxtVoucherData]
 
 
-class RegisterSuppliersRequest(BaseModel):
-    """Request para registrar proveedores automáticamente"""
-    vouchers: List[ImportTxtVoucherData]
+
 
 
 class SupplierRegistrationResult(BaseModel):
@@ -135,6 +124,7 @@ class SupplierRegistrationResult(BaseModel):
     error: Optional[str] = None
 
 
+
 class RegisterSuppliersResponse(BaseModel):
     """Respuesta del registro de proveedores"""
     success: bool = True
@@ -142,14 +132,21 @@ class RegisterSuppliersResponse(BaseModel):
     data: dict = Field(..., description="Contiene registered, failed y details")
 
 
-class LoadXmlRequest(BaseModel):
-    """Request para cargar/guardar comprobantes desde XML"""
-    vouchers: List[ReceivedVoucherCreate]
+class FetchVoucherRequest(BaseModel):
+    """Request para obtener comprobante desde SRI"""
+    access_key: str = Field(..., description="Clave de acceso del comprobante")
 
 
-class LoadXmlResponse(BaseModel):
-    """Respuesta de carga de XML"""
-    success: bool = True
-    message: str = "Comprobantes guardados exitosamente"
-    data: List[ReceivedVoucherResponse]
+class HomologateItem(BaseModel):
+    item_id: int = Field(..., description="ID del item del voucher (received_voucher_item.id)")
+    product_id: Optional[int] = Field(None, description="ID del producto interno para homologar")
+
+
+class HomologateVoucherRequest(BaseModel):
+    items: List[HomologateItem]
+
+
+class ProcessVouchersRequest(BaseModel):
+    voucher_ids: List[int] = Field(..., description="Lista de IDs de vouchers a procesar")
+
 

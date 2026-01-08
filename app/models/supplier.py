@@ -38,6 +38,8 @@ class Supplier(Base):
     company = relationship("Company", back_populates="suppliers")
     purchase_settlements = relationship("PurchaseSettlement", back_populates="supplier")
     received_vouchers = relationship("ReceivedVoucher", back_populates="supplier")
+    product_suppliers = relationship("ProductSupplier", back_populates="supplier")
+    purchases = relationship("Purchase", back_populates="supplier")
     
     def __repr__(self):
         return f"<Supplier(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"

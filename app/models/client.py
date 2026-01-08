@@ -63,6 +63,8 @@ class Client(Base):
     sales_notes = relationship("SalesNote", back_populates="client")
     category = relationship("Category")
     credit_type = relationship("CreditType")
+    vehicles = relationship("Vehicle", back_populates="client")
+    work_orders = relationship("WorkOrder", back_populates="client")
     
     def __repr__(self):
         return f"<Client(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"
@@ -83,3 +85,16 @@ class Client(Base):
     def is_cedula(self) -> bool:
         """Verificar si es cédula (10 dígitos)"""
         return len(self.identification) == 10
+        
+    @property
+    def primary_address(self) -> str:
+        """Obtener dirección principal"""
+        if self.addresses and isinstance(self.addresses, list) and len(self.addresses) > 0:
+            idx = self.primary_address_index if self.primary_address_index is not None else 0
+            if 0 <= idx < len(self.addresses):
+                addr = self.addresses[idx]
+                if isinstance(addr, dict):
+                    # Fallback if addresses stored as dict (though schema says List[str], DB might have JSON objects)
+                    return addr.get("direccion", "") or addr.get("address", "") or str(addr)
+                return str(addr)
+        return self.address or ""

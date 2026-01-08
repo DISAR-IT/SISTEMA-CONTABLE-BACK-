@@ -10,6 +10,9 @@ class CompanyBase(BaseModel):
     address: str
     phone: Optional[str] = None
     email: Optional[EmailStr] = None
+
+    # Identificador opcional para integración SRI (solo ID)
+    sri_id: Optional[int] = None
     
     # (Campos de impuestos y facturación eliminados)
     
@@ -45,9 +48,11 @@ class CompanyCreate(CompanyBase):
 
 class CompanyUpdate(BaseModel):
     name: Optional[str] = None
+    ruc: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[EmailStr] = None
+    sri_id: Optional[int] = None
     
     # (Campos de impuestos y facturación eliminados)
     
@@ -63,6 +68,14 @@ class CompanyUpdate(BaseModel):
     is_active: Optional[bool] = None
     is_verified: Optional[bool] = None
     subscription_plan: Optional[str] = None
+
+    @validator('ruc')
+    def validate_ruc(cls, v):
+        if v is None:
+            return v
+        if not v.isdigit() or len(v) != 13:
+            raise ValueError('El RUC debe tener exactamente 13 dígitos')
+        return v
 
 
 class CompanyInDB(CompanyBase):

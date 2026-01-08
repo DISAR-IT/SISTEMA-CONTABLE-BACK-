@@ -40,7 +40,6 @@ class Product(Base):
     
     # Precios e impuestos
     unit_price = Column(Numeric(10, 2), nullable=False)
-    cost_price = Column(Numeric(10, 2))  # Precio de costo
     currency = Column(String(3), default="USD", nullable=False)
     
     # Configuración de impuestos
@@ -76,6 +75,8 @@ class Product(Base):
     stock_movements = relationship("ProductStockMovement", back_populates="product")
     stocks = relationship("ProductStock", back_populates="product", cascade="all, delete-orphan")
     prices = relationship("ProductPrice", back_populates="product", cascade="all, delete-orphan")
+    product_suppliers = relationship("ProductSupplier", back_populates="product", cascade="all, delete-orphan")
+    purchase_items = relationship("PurchaseItem", back_populates="product")
     
     def __repr__(self):
         return f"<Product(id={self.id}, code='{self.code}', name='{self.name}')>"
@@ -147,3 +148,22 @@ class ProductStockMovement(Base):
     product = relationship("Product", back_populates="stock_movements")
     company = relationship("Company", back_populates="product_stock_movements")
     warehouse = relationship("Warehouse")
+
+
+class ProductSupplier(Base):
+    __tablename__ = "product_suppliers"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
+    purchase_price = Column(Numeric(10, 2), nullable=False)
+    is_primary = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    
+    # Relaciones
+    product = relationship("Product", back_populates="product_suppliers")
+    supplier = relationship("Supplier", back_populates="product_suppliers")
+    
+    def __repr__(self):
+        return f"<ProductSupplier(id={self.id}, product_id={self.product_id}, supplier_id={self.supplier_id})>"

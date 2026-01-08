@@ -8,7 +8,7 @@ from .client import Client, ClientType
 from .seller import Seller
 from .supplier import Supplier
 from .service import Service, ServiceCategory
-from .product import Product, ProductCategory, ProductStockMovement, StockMovementType
+from .product import Product, ProductCategory, ProductStockMovement, StockMovementType, ProductSupplier
 from .warehouse import Warehouse
 from .product_stock import ProductStock
 from .invoice import Invoice, InvoiceItem, InvoiceStatus
@@ -17,7 +17,6 @@ from .payment_form_sri import PaymentFormSRI
 from .purchase_settlement import PurchaseSettlement, PurchaseSettlementItem
 from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
-from .company_config import CompanyConfig
 from .establishment import Establishment
 from .ice_item import ICEItem, RateType
 from .accounting import Account, JournalEntry, JournalLine, Tax, Retention, AccountType, JournalOrigin
@@ -36,6 +35,10 @@ from .price_type import PriceType, ProductPrice, ServicePrice
 from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
 from .transit import Transit, TransitDetail, TransitStatus
 from .referral_guide import ReferralGuide, ReferralGuideItem, ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
+from .vehicle import Vehicle, VehicleType, FuelType, TransmissionType
+from .work_order import WorkOrder, WorkOrderItem, WorkOrderStatus
+from .oil_change_reminder import OilChangeReminder, ReminderStatus
+from .purchase import Purchase, PurchaseItem, PurchaseStatus
 
 __all__ = [
     "TaxType",
@@ -56,12 +59,12 @@ __all__ = [
     "ProductCategory",
     "ProductStockMovement",
     "StockMovementType",
+    "ProductSupplier",
     "Warehouse",
     "ProductStock",
     "Invoice",
     "InvoiceItem",
     "InvoiceStatus",
-    "CompanyConfig",
     "PaymentForm",
     "PaymentFormSRI",
     "Establishment",
@@ -121,4 +124,16 @@ __all__ = [
     "ReferralGuideType",
     "ReferralGuideStatus",
     "ReferralGuideSriStatus",
+    "Vehicle",
+    "VehicleType",
+    "FuelType",
+    "TransmissionType",
+    "WorkOrder",
+    "WorkOrderItem",
+    "WorkOrderStatus",
+    "OilChangeReminder",
+    "ReminderStatus",
+    "Purchase",
+    "PurchaseItem",
+    "PurchaseStatus",
 ]

@@ -8,6 +8,7 @@ from app.core.database import Base
 class ReceivedVoucherStatus(str, enum.Enum):
     PENDING = "pending"      # Recién importado, no procesado
     PROCESSED = "processed"  # Validado y procesado
+    HOMOLOGATED = "homologated" # Items homologados con productos internos
     REGISTERED = "registered"  # Registrado en el sistema contable
 
 
@@ -16,7 +17,6 @@ class ReceivedVoucher(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     
     # Información del comprobante
@@ -38,6 +38,7 @@ class ReceivedVoucher(Base):
     # Información del emisor (proveedor)
     issuer_ruc = Column(String(13), nullable=False, index=True)
     issuer_business_name = Column(String(255), nullable=False)
+    establishment_address = Column(String(500), nullable=True) # dirEstablecimiento del XML
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     
     # Información del receptor
@@ -54,7 +55,7 @@ class ReceivedVoucher(Base):
     
     # Relaciones
     company = relationship("Company", back_populates="received_vouchers")
-    establishment = relationship("Establishment", foreign_keys=[establishment_id])
+    # establishment = relationship("Establishment", foreign_keys=[establishment_id])
     supplier = relationship("Supplier")
     items = relationship("ReceivedVoucherItem", back_populates="received_voucher", cascade="all, delete-orphan")
     
@@ -77,6 +78,7 @@ class ReceivedVoucherItem(Base):
     price_without_tax = Column(Numeric(12, 2), nullable=False)
     tax_rate_percentage = Column(Numeric(5, 2), default=0, nullable=False)  # 0, 5, 15
     tax = Column(Numeric(12, 2), default=0, nullable=False)  # IVA
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True) # Homologación con producto interno
     
     # Metadatos
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

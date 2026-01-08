@@ -139,6 +139,8 @@ class ClientResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     
+    primary_address: Optional[str] = None
+    
     @property
     def display_name(self) -> str:
         if self.client_type == ClientType.PERSONA_JURIDICA and self.business_name:

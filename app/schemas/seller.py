@@ -7,9 +7,7 @@ from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
 
 class SellerBase(BaseModel):
     identification: str = Field(..., min_length=10, max_length=13)
-    seller_type: Optional[str] = None
     full_name: str = Field(..., min_length=2, max_length=255)
-    business_name: Optional[str] = Field(None, max_length=255)
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -30,9 +28,6 @@ class SellerBase(BaseModel):
     tax_email: Optional[EmailStr] = None
     
     # Configuración de facturación
-    is_taxpayer: bool = True
-    retention_percentage: int = Field(0, ge=0, le=100)
-    
     # Metadatos
     notes: Optional[str] = None
     is_active: bool = True
@@ -49,11 +44,6 @@ class SellerBase(BaseModel):
             raise ValueError('La identificación debe tener 10 dígitos (cédula) o 13 dígitos (RUC)')
         return v
     
-    @validator('business_name')
-    def validate_business_name(cls, v, values):
-        if values.get('seller_type') == "persona_juridica" and not v:
-            raise ValueError('El nombre comercial es requerido para personas jurídicas')
-        return v
 
 
 class SellerCreate(SellerBase):
@@ -62,9 +52,7 @@ class SellerCreate(SellerBase):
 
 class SellerUpdate(BaseModel):
     identification: Optional[str] = Field(None, min_length=10, max_length=13)
-    seller_type: Optional[str] = None
     full_name: Optional[str] = Field(None, min_length=2, max_length=255)
-    business_name: Optional[str] = Field(None, max_length=255)
     
     # Ubicación
     province: Optional[str] = Field(None, max_length=100)
@@ -81,8 +69,6 @@ class SellerUpdate(BaseModel):
     tax_address: Optional[str] = None
     tax_phone: Optional[str] = Field(None, max_length=20)
     tax_email: Optional[EmailStr] = None
-    is_taxpayer: Optional[bool] = None
-    retention_percentage: Optional[int] = Field(None, ge=0, le=100)
     is_active: Optional[bool] = None
     notes: Optional[str] = None
     
@@ -104,9 +90,9 @@ class SellerResponse(BaseModel):
     """Esquema de respuesta para vendedores sin validación de identificación"""
     id: int
     identification: str
-    seller_type: str
+    id: int
+    identification: str
     full_name: str
-    business_name: Optional[str] = None
     
     # Ubicación
     province: Optional[str] = None
@@ -123,8 +109,6 @@ class SellerResponse(BaseModel):
     tax_address: Optional[str] = None
     tax_phone: Optional[str] = None
     tax_email: Optional[str] = None
-    is_taxpayer: bool
-    retention_percentage: int
     is_active: bool
     notes: Optional[str] = None
     created_at: datetime
@@ -132,8 +116,6 @@ class SellerResponse(BaseModel):
     
     @property
     def display_name(self) -> str:
-        if self.seller_type == "persona_juridica" and self.business_name:
-            return self.business_name
         return self.full_name
     
     class Config:
@@ -145,8 +127,6 @@ class SellerResponse(BaseModel):
 
 class SellerSearch(BaseModel):
     search: Optional[str] = None
-    seller_type: Optional[str] = None
-    is_taxpayer: Optional[bool] = None
     is_active: Optional[bool] = None
 
 
@@ -169,7 +149,6 @@ class SellerSummary(BaseModel):
     id: int
     identification: str
     full_name: str
-    business_name: Optional[str] = None
     company_id: int
     is_active: bool
     emails: List[EmailStr] = []

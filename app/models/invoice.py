@@ -29,9 +29,12 @@ class Invoice(Base):
     credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
-    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
     access_code = Column(String(64), unique=True, index=True)
+    # XML firmado devuelto por el servicio de firma (almacenado para consulta/descarga)
+    xml_content = Column(Text, nullable=True)
+    # Motivo del error devuelto por SRI/microservicio (p.ej. sriMessages)
+    reason_error = Column(Text, nullable=True)
     # Número de autorización (cuando aplique). Campo opcional editable por endpoint dedicado
     no_authorization = Column(String(60))
     
@@ -81,7 +84,6 @@ class Invoice(Base):
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")
     payment_form = relationship("PaymentForm")
-    warehouse = relationship("Warehouse")
     
     def __repr__(self):
         return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"
@@ -107,6 +109,7 @@ class InvoiceItem(Base):
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"))
     service_id = Column(Integer, ForeignKey("services.id"))
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
     
     # Detalles del item
     description = Column(String(500), nullable=False)
@@ -128,6 +131,7 @@ class InvoiceItem(Base):
     invoice = relationship("Invoice", back_populates="items")
     product = relationship("Product", back_populates="invoice_items")
     service = relationship("Service", back_populates="invoice_items")
+    warehouse = relationship("Warehouse")
     
     def __repr__(self):
         return f"<InvoiceItem(id={self.id}, description='{self.description}', quantity={self.quantity})>"

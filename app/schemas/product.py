@@ -60,7 +60,6 @@ class ProductBase(BaseModel):
     description: Optional[str] = None
     category_id: Optional[int] = None
     unit_price: Decimal = Field(..., ge=0)
-    cost_price: Optional[Decimal] = Field(None, ge=0)
     currency: str = Field("USD", max_length=3)
     apply_iva: bool = True
     apply_ice: bool = False
@@ -88,7 +87,6 @@ class ProductUpdate(BaseModel):
     description: Optional[str] = None
     category_id: Optional[int] = None
     unit_price: Optional[Decimal] = Field(None, ge=0)
-    cost_price: Optional[Decimal] = Field(None, ge=0)
     currency: Optional[str] = Field(None, max_length=3)
     apply_iva: Optional[bool] = None
     apply_ice: Optional[bool] = None
@@ -125,3 +123,28 @@ from app.schemas.price_type import ProductPriceResponse
 
 # Actualizar las referencias circulares
 ProductResponse.model_rebuild()
+
+
+# ProductSupplier Schemas
+class ProductSupplierBase(BaseModel):
+    product_id: int = Field(..., description="Product ID")
+    supplier_id: int = Field(..., description="Supplier ID")
+    purchase_price: Decimal = Field(..., ge=0, description="Purchase price from supplier")
+    is_primary: bool = Field(default=False, description="Whether this is the primary supplier")
+
+
+class ProductSupplierCreate(ProductSupplierBase):
+    pass
+
+
+class ProductSupplierUpdate(BaseModel):
+    supplier_id: Optional[int] = Field(None, description="Supplier ID")
+    purchase_price: Optional[Decimal] = Field(None, ge=0, description="Purchase price from supplier")
+    is_primary: Optional[bool] = Field(None, description="Whether this is the primary supplier")
+
+
+class ProductSupplierResponse(ProductSupplierBase, IDMixin, TimestampMixin, BaseSchema):
+    supplier: Optional[dict] = None
+    
+    class Config:
+        from_attributes = True

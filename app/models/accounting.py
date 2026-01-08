@@ -72,6 +72,7 @@ class JournalEntry(Base):
     credit_notes = relationship("CreditNote", back_populates="journal_entry")
     debit_notes = relationship("DebitNote", back_populates="journal_entry")
     retentions = relationship("Retention", back_populates="journal_entry")
+    purchases = relationship("Purchase", back_populates="journal_entry")
 
 
 class JournalLine(Base):

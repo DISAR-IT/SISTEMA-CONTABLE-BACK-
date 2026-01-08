@@ -28,7 +28,7 @@ class ListResponse(ResponseBase, Generic[T]):
 class PaginationParams(BaseModel):
     """Parámetros de paginación"""
     page: int = Field(1, ge=1, description="Número de página")
-    size: int = Field(10, ge=1, le=100, description="Tamaño de página")
+    size: int = Field(10, ge=1, le=5000, description="Tamaño de página")
     search: Optional[str] = Field(None, description="Término de búsqueda")
 
 
