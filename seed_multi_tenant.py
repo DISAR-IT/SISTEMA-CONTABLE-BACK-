@@ -14,8 +14,10 @@ from app.models import (
     ClientType,
     ProductCategory,
     Product,
+    ProductSupplier,
     Service,
     ServiceCategory,
+    Supplier,
     TaxType,
     Establishment,
     Warehouse,
@@ -34,9 +36,17 @@ from app.models import (
     PriceType,
     ProductPrice,
     ServicePrice,
+    Vehicle,
+    VehicleType,
+    FuelType,
+    TransmissionType,
+    Purchase,
+    PurchaseItem,
+    PurchaseStatus,
 )
 from app.core.security import get_password_hash
 from datetime import datetime
+from decimal import Decimal
 
 
 async def create_sample_data():
@@ -46,9 +56,9 @@ async def create_sample_data():
         # Crear empresas de ejemplo
         companies = [
             Company(
-                name="TechCorp Solutions",
+                name="INJOE DEV",
                 slug="techcorp",
-                ruc="1234567890001",
+                ruc="1722879176001",
                 address="Av. Principal 123, Guayaquil",
                 phone="+593 4 123 4567",
                 email="info@techcorp.com",
@@ -175,9 +185,9 @@ async def create_sample_data():
                     Client(
                         company_id=company.id,
                         point_emission_id=pe_id,
-                        identification="1234567890",
+                        identification="1708008170",
                         client_type=ClientType.PERSONA_NATURAL,
-                        full_name="Juan Pérez",
+                        full_name="Henry Tates",
                         business_name=None,
                         province="Guayas",
                         canton="Guayaquil",
@@ -325,7 +335,6 @@ async def create_sample_data():
                         description="Licencia anual de Microsoft Office 365",
                         category_id=software_cat.id,
                         unit_price=99.99,
-                        cost_price=70.00,
                         currency="USD",
                         apply_iva=True,
                         apply_ice=False,
@@ -344,7 +353,6 @@ async def create_sample_data():
                         description="Laptop Dell Inspiron 15 pulgadas",
                         category_id=hardware_cat.id,
                         unit_price=899.99,
-                        cost_price=650.00,
                         currency="USD",
                         apply_iva=True,
                         apply_ice=False,
@@ -363,7 +371,6 @@ async def create_sample_data():
                         description="Mouse inalámbrico Logitech",
                         category_id=accesorios_cat.id,
                         unit_price=25.99,
-                        cost_price=15.00,
                         currency="USD",
                         apply_iva=True,
                         apply_ice=False,
@@ -378,6 +385,107 @@ async def create_sample_data():
         
         for product in products:
             session.add(product)
+        
+        await session.commit()
+        
+        # Refrescar productos para obtener sus IDs
+        for product in products:
+            await session.refresh(product)
+        
+        # Crear proveedores para cada empresa
+        suppliers = []
+        for company in companies:
+            pe_id = company_to_establishment_id.get(company.id)
+            suppliers.extend([
+                Supplier(
+                    company_id=company.id,
+                    point_emission_id=pe_id,
+                    identification="0987654321001",
+                    client_type=ClientType.PERSONA_JURIDICA,
+                    full_name="Proveedor Mayorista ABC S.A.",
+                    business_name="Proveedor Mayorista ABC S.A.",
+                    address="Av. Industrial 123, Guayaquil",
+                    phone="+593 4 111 2222",
+                    email="ventas@proveedorabc.com",
+                    is_taxpayer=True,
+                    retention_percentage=0,
+                    is_active=True
+                ),
+                Supplier(
+                    company_id=company.id,
+                    point_emission_id=pe_id,
+                    identification="0987654322001",
+                    client_type=ClientType.PERSONA_JURIDICA,
+                    full_name="Distribuidora XYZ C.A.",
+                    business_name="Distribuidora XYZ C.A.",
+                    address="Calle Comercial 456, Quito",
+                    phone="+593 2 222 3333",
+                    email="contacto@distribuidoraxyz.com",
+                    is_taxpayer=True,
+                    retention_percentage=0,
+                    is_active=True
+                ),
+                Supplier(
+                    company_id=company.id,
+                    point_emission_id=pe_id,
+                    identification="0987654323",
+                    client_type=ClientType.PERSONA_NATURAL,
+                    full_name="Juan Proveedor",
+                    business_name=None,
+                    address="Av. Principal 789, Cuenca",
+                    phone="+593 7 333 4444",
+                    email="juan.proveedor@email.com",
+                    is_taxpayer=True,
+                    retention_percentage=0,
+                    is_active=True
+                )
+            ])
+        
+        for supplier in suppliers:
+            session.add(supplier)
+        
+        await session.commit()
+        
+        # Refrescar proveedores para obtener sus IDs
+        for supplier in suppliers:
+            await session.refresh(supplier)
+        
+        # Crear relaciones ProductSupplier (precios de compra por proveedor)
+        product_suppliers = []
+        for company in companies:
+            # Obtener productos y proveedores de esta empresa
+            company_products = [p for p in products if p.company_id == company.id]
+            company_suppliers = [s for s in suppliers if s.company_id == company.id]
+            
+            if company_products and company_suppliers:
+                # Para cada producto, crear relaciones con algunos proveedores
+                for product in company_products:
+                    # Asignar el primer proveedor como principal con precio base
+                    if company_suppliers:
+                        primary_supplier = company_suppliers[0]
+                        # Calcular precio de compra como 70% del precio de venta
+                        purchase_price = product.unit_price * Decimal('0.70')
+                        product_suppliers.append(ProductSupplier(
+                            product_id=product.id,
+                            supplier_id=primary_supplier.id,
+                            purchase_price=purchase_price,
+                            is_primary=True
+                        ))
+                    
+                    # Asignar el segundo proveedor como alternativo (si existe)
+                    if len(company_suppliers) > 1:
+                        alt_supplier = company_suppliers[1]
+                        # Precio ligeramente más alto (75% del precio de venta)
+                        purchase_price_alt = product.unit_price * Decimal('0.75')
+                        product_suppliers.append(ProductSupplier(
+                            product_id=product.id,
+                            supplier_id=alt_supplier.id,
+                            purchase_price=purchase_price_alt,
+                            is_primary=False
+                        ))
+        
+        for ps in product_suppliers:
+            session.add(ps)
         
         await session.commit()
 
@@ -878,16 +986,6 @@ async def create_sample_data():
             PaymentForm(
                 company_id=techcorp_company.id,
                 point_emission_id=pe_id,
-                code="FAL001",
-                name="Fallecimiento",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
                 code="CHE001",
                 name="Cheque",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -948,146 +1046,6 @@ async def create_sample_data():
             PaymentForm(
                 company_id=techcorp_company.id,
                 point_emission_id=pe_id,
-                code="WIL001",
-                name="Wildantec",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="WAR001",
-                name="Wilson Araujo",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="JQU001",
-                name="Juan Quilumba",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="JRU001",
-                name="John Rumipamba",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="RBE001",
-                name="Rafael Bernal",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="MAL001",
-                name="Maria Alban",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="BGU001",
-                name="Byron Guerrero",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="RPA001",
-                name="Roberto Paucay",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="AAL001",
-                name="Alex Alban",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="VLO001",
-                name="Vinicio Lopez",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="MAR001",
-                name="Miguel Arcos",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="MAB001",
-                name="Martin Abril",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="AVR001",
-                name="Anticipo Varios",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="APR001",
-                name="Anticipo Proveedores",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
-                apply_sell=False,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
                 code="TCP001",
                 name="Tarjeta De Credito Por Pagar",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -1122,196 +1080,6 @@ async def create_sample_data():
                 name="Devolucion Clientes",
                 payment_form_sri_id=sri_code_to_id.get("20"),
                 apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="RDI001",
-                name="Rrefinanciamineto Ditec",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="AOR001",
-                name="Alexis Ortiz",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="KTA001",
-                name="Karina Tandalla",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="TPE001",
-                name="Tatiana Perez",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="SMO001",
-                name="Stefania Morales",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="MVE001",
-                name="Mery Vera",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="DTP001",
-                name="Decimo Tercero  Por Pagar",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="DPA001",
-                name="Depositos Por Averiguar",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="REF001",
-                name="Refinanciamiento",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="MED001",
-                name="Mediacion",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="RPI001",
-                name="Refinanciamiento Por Imcumplimiento",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="IVR001",
-                name="Ingresos Varios",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=False,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="ACO001",
-                name="Ajuste Cobro",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="DME001",
-                name="Devolucion Mercaderia",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="DEV001",
-                name="Descuento en Ventas",
-                payment_form_sri_id=sri_code_to_id.get("01"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="CIN001",
-                name="Cuentas Incobrables",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="CPC001",
-                name="Comision Por Cobro",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=False,
-                apply_sell=True,
-                is_active=True
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="CCO001",
-                name="Cuenta Contable",
-                payment_form_sri_id=sri_code_to_id.get("01"),
-                apply_get=True,
-                apply_sell=True,
-                is_active=False
-            ),
-            PaymentForm(
-                company_id=techcorp_company.id,
-                point_emission_id=pe_id,
-                code="DBA001",
-                name="Débito Bancario",
-                payment_form_sri_id=sri_code_to_id.get("20"),
-                apply_get=True,
                 apply_sell=True,
                 is_active=True
             )
@@ -2076,14 +1844,13 @@ async def create_sample_data():
         
         await session.commit()
         
+        
         # Crear 1 vendedor para techcorp
         seller = Seller(
             company_id=techcorp_company.id,
             point_emission_id=pe_id,
             identification="0987654324",
-            seller_type="persona_natural",
             full_name="Pedro Vendedor",
-            business_name=None,
             province="Guayas",
             canton="Guayaquil",
             parish="Tarqui",
@@ -2093,8 +1860,6 @@ async def create_sample_data():
             primary_address_index=0,
             primary_phone_index=0,
             primary_email_index=0,
-            is_taxpayer=True,
-            retention_percentage=0,
             is_active=True
         )
         
@@ -2170,7 +1935,7 @@ async def create_sample_data():
                     product_prices.append(ProductPrice(
                         product_id=product.id,
                         price_type_id=company_price_types["Crédito"],
-                        price=product.unit_price * 1.10,
+                        price=product.unit_price * Decimal('1.10'),
                         currency=product.currency
                     ))
                 # Precio 3 meses (15% más caro)
@@ -2178,7 +1943,7 @@ async def create_sample_data():
                     product_prices.append(ProductPrice(
                         product_id=product.id,
                         price_type_id=company_price_types["3 Meses"],
-                        price=product.unit_price * 1.15,
+                        price=product.unit_price * Decimal('1.15'),
                         currency=product.currency
                     ))
                 # Precio 6 meses (20% más caro)
@@ -2186,7 +1951,7 @@ async def create_sample_data():
                     product_prices.append(ProductPrice(
                         product_id=product.id,
                         price_type_id=company_price_types["6 Meses"],
-                        price=product.unit_price * 1.20,
+                        price=product.unit_price * Decimal('1.20'),
                         currency=product.currency
                     ))
         
@@ -2200,12 +1965,15 @@ async def create_sample_data():
         for service in services:
             company_price_types = price_type_map.get(service.company_id, {})
             if company_price_types:
+                # Convertir unit_price a Decimal una sola vez
+                service_unit_price = Decimal(str(service.unit_price))
+                
                 # Precio contado (mismo que unit_price)
                 if "Contado" in company_price_types:
                     service_prices.append(ServicePrice(
                         service_id=service.id,
                         price_type_id=company_price_types["Contado"],
-                        price=service.unit_price,
+                        price=service_unit_price,
                         currency=service.currency
                     ))
                 # Precio crédito (10% más caro)
@@ -2213,7 +1981,7 @@ async def create_sample_data():
                     service_prices.append(ServicePrice(
                         service_id=service.id,
                         price_type_id=company_price_types["Crédito"],
-                        price=service.unit_price * 1.10,
+                        price=service_unit_price * Decimal('1.10'),
                         currency=service.currency
                     ))
                 # Precio 3 meses (15% más caro)
@@ -2221,7 +1989,7 @@ async def create_sample_data():
                     service_prices.append(ServicePrice(
                         service_id=service.id,
                         price_type_id=company_price_types["3 Meses"],
-                        price=service.unit_price * 1.15,
+                        price=service_unit_price * Decimal('1.15'),
                         currency=service.currency
                     ))
                 # Precio 6 meses (20% más caro)
@@ -2229,7 +1997,7 @@ async def create_sample_data():
                     service_prices.append(ServicePrice(
                         service_id=service.id,
                         price_type_id=company_price_types["6 Meses"],
-                        price=service.unit_price * 1.20,
+                        price=service_unit_price * Decimal('1.20'),
                         currency=service.currency
                     ))
         
@@ -2246,6 +2014,8 @@ async def create_sample_data():
         print(f"🏢 Establecimientos creados: {len(establishments)} (1 por empresa)")
         print(f"📦 Categorías creadas: {len(categories)}")
         print(f"🛍️ Productos creados: {len(products)}")
+        print(f"🏭 Proveedores creados: {len(suppliers)} (3 por empresa)")
+        print(f"🔗 Relaciones Producto-Proveedor creadas: {len(product_suppliers)}")
         print(f"🏬 Bodegas creadas: {len(all_warehouses)} (2 por empresa)")
         print(f"🔧 Servicios creados: {len(services)}")
         if banks:

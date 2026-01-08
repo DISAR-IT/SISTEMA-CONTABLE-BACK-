@@ -30,7 +30,6 @@ from app.models import (
     CreditNoteItem,
     DebitNote,
     DebitNoteReason,
-    CompanyConfig,
     Establishment,
     ICEItem,
     Account,

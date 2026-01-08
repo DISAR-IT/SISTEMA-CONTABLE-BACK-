@@ -63,8 +63,6 @@ class Client(Base):
     sales_notes = relationship("SalesNote", back_populates="client")
     category = relationship("Category")
     credit_type = relationship("CreditType")
-    vehicles = relationship("Vehicle", back_populates="client")
-    work_orders = relationship("WorkOrder", back_populates="client")
     
     def __repr__(self):
         return f"<Client(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"
