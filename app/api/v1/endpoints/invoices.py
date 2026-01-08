@@ -13,12 +13,6 @@ from app.models.invoice import InvoiceStatus
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
 from app.services.invoice_service import InvoiceService
-from app.services.xml_invoice_service import (
-    generar_clave_acceso_from_invoice_dict,
-    generar_xml_factura_desde_dict,
-    firmar_xml_bytes,
-)
-from app.services.certificate_service import get_certificate_bytes_for_signing
 
 router = APIRouter()
 
@@ -298,77 +292,6 @@ async def update_invoice_authorization(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e)
         )
-
-
-@router.get("/{invoice_id}/signed-xml")
-async def get_signed_invoice_xml(
-    invoice_id: int,
-    cert_password: str = Query(..., min_length=1, description="Contraseña del certificado .p12 (no se almacena)"),
-    current_user: User = Depends(require_admin_or_vendedor),
-    company_id: int = Depends(get_company_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Generar y descargar el XML firmado (factura_firmada.xml) para un invoice."""
-    # 1) Cargar factura completa
-    invoice_service = InvoiceService(db)
-    invoice = await invoice_service.get_invoice_by_id(invoice_id, company_id)
-    if not invoice:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Factura no encontrada")
-
-    # 2) Preparar dict de datos como emitir.py
-    issue_date_str = invoice.issue_date.strftime("%d/%m/%Y")
-    data = {
-        "issue_date": issue_date_str,
-        "discount_amount": str(invoice.discount_amount or 0),
-        "subtotal_0": str(invoice.subtotal_0 or 0),
-        "total_amount": str(invoice.total_amount or 0),
-        "invoice_number": str(invoice.invoice_number),
-        "establishment_id": invoice.establishment_id,
-        "client": {
-            "identification": getattr(invoice.client, "identification", ""),
-            "full_name": getattr(invoice.client, "full_name", ""),
-            "email": (
-                (invoice.client.emails[invoice.client.primary_email_index]
-                 if getattr(invoice.client, "emails", None)
-                 and isinstance(getattr(invoice.client, "primary_email_index", None), int)
-                 and 0 <= getattr(invoice.client, "primary_email_index") < len(invoice.client.emails)
-                 else (invoice.client.emails[0] if getattr(invoice.client, "emails", None) else None)
-                ) or getattr(invoice.client, "email", "")
-            )
-        },
-        "items": [
-            {
-                "description": it.description,
-                "quantity": str(it.quantity),
-                "unit_price": str(it.unit_price),
-                "discount_percentage": str(it.discount_percentage or 0),
-                "subtotal": str(it.subtotal or 0),
-                "iva_amount": str(it.iva_amount or 0),
-                "total_amount": str(it.total_amount or 0),
-            }
-            for it in (invoice.items or [])
-        ],
-        # Campos opcionales del emisor para infoTributaria
-        "issuer_name": None,
-        "issuer_ruc": None,
-        "issuer_address": None,
-        "establishment_address": None,
-    }
-
-    # 3) Determinar clave de acceso: usar la existente si ya está; si no, generar
-    clave_acceso = getattr(invoice, "access_code", None) or generar_clave_acceso_from_invoice_dict(data)
-
-    # 4) Generar XML en memoria
-    xml_bytes = generar_xml_factura_desde_dict(data, clave_acceso)
-
-    # 5) Cargar certificado desde storage y usar contraseña enviada en el request
-    cert_bytes = get_certificate_bytes_for_signing(current_user.id)
-
-    # 6) Firmar y devolver como JSON en campo data
-    signed_bytes = firmar_xml_bytes(xml_bytes, cert_bytes, cert_password)
-    xml_text = signed_bytes.decode("utf-8")
-    return DataResponse(data=xml_text, message="XML firmado generado")
-
 
 @router.put("/{invoice_id}", response_model=DataResponse[InvoiceResponse])
 async def update_invoice(

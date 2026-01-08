@@ -35,9 +35,6 @@ from .price_type import PriceType, ProductPrice, ServicePrice
 from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
 from .transit import Transit, TransitDetail, TransitStatus
 from .referral_guide import ReferralGuide, ReferralGuideItem, ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
-from .vehicle import Vehicle, VehicleType, FuelType, TransmissionType
-from .work_order import WorkOrder, WorkOrderItem, WorkOrderStatus
-from .oil_change_reminder import OilChangeReminder, ReminderStatus
 from .purchase import Purchase, PurchaseItem, PurchaseStatus
 
 __all__ = [
@@ -124,15 +121,6 @@ __all__ = [
     "ReferralGuideType",
     "ReferralGuideStatus",
     "ReferralGuideSriStatus",
-    "Vehicle",
-    "VehicleType",
-    "FuelType",
-    "TransmissionType",
-    "WorkOrder",
-    "WorkOrderItem",
-    "WorkOrderStatus",
-    "OilChangeReminder",
-    "ReminderStatus",
     "Purchase",
     "PurchaseItem",
     "PurchaseStatus",

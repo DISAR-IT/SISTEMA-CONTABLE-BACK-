@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, certificates, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, vehicles, work_orders, vehicle_status, product_suppliers, dashboard, purchases
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -21,7 +21,6 @@ api_router.include_router(purchase_settlements.router, prefix="/purchase_settlem
 api_router.include_router(credit_notes.router, prefix="/credit_notes", tags=["notas de crédito"])
 api_router.include_router(debit_notes.router, prefix="/debit_notes", tags=["notas de débito"])
 api_router.include_router(establishments.router, prefix="/establishments", tags=["establecimientos"])
-api_router.include_router(certificates.router, prefix="/certificates", tags=["certificados"])
 api_router.include_router(ice_items.router, prefix="/ice_items", tags=["ice items"])
 api_router.include_router(accounting.router, prefix="/accounting", tags=["contabilidad"])
 api_router.include_router(treasury.router, prefix="/treasury", tags=["tesorería y bancos"])
@@ -49,8 +48,5 @@ api_router.include_router(price_types.router, prefix="/price-types", tags=["tipo
 api_router.include_router(received_vouchers.router, prefix="/received-vouchers", tags=["comprobantes recibidos"])
 api_router.include_router(transits.router, prefix="/transits", tags=["tránsitos"])
 api_router.include_router(referral_guides.router, prefix="/referral-guides", tags=["guías de remisión"])
-api_router.include_router(vehicles.router, prefix="/vehicles", tags=["vehículos"])
-api_router.include_router(work_orders.router, prefix="/work-orders", tags=["órdenes de trabajo"])
-api_router.include_router(vehicle_status.router, prefix="/vehicle-status", tags=["estado de vehículo"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
 
