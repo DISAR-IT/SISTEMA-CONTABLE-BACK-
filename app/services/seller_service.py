@@ -89,15 +89,11 @@ class SellerService:
         if search_params:
             if search_params.search:
                 search_term = f"%{search_params.search}%"
+
                 query = query.where(
                     (Seller.full_name.ilike(search_term)) |
-                    (Seller.business_name.ilike(search_term)) |
                     (Seller.identification.ilike(search_term))
                 )
-            if search_params.seller_type:
-                query = query.where(Seller.seller_type == search_params.seller_type)
-            if search_params.is_taxpayer is not None:
-                query = query.where(Seller.is_taxpayer == search_params.is_taxpayer)
             if search_params.is_active is not None:
                 query = query.where(Seller.is_active == search_params.is_active)
         

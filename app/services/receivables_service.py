@@ -133,21 +133,29 @@ class ReceivablesService:
         client = await self.db.scalar(select(Client).where(Client.id == data.client_id, Client.company_id == company_id))
         if not client:
             raise NotFoundException("Cliente no encontrado")
+        
+        inferred_point_emission_id: Optional[int] = None
         if data.invoice_id:
             inv = await self.db.scalar(select(Invoice).where(Invoice.id == data.invoice_id, Invoice.company_id == company_id))
             if not inv:
                 raise NotFoundException("Factura no encontrada")
+            # Inferir punto de emisión desde la factura si no viene explícito
+            inferred_point_emission_id = getattr(inv, "point_emission_id", None) or getattr(inv, "establishment_id", None)
         if data.sales_note_id:
             sn = await self.db.scalar(select(SalesNote).where(SalesNote.id == data.sales_note_id, SalesNote.company_id == company_id))
             if not sn:
                 raise NotFoundException("Nota de venta no encontrada")
+            # Inferir punto de emisión desde la nota de venta si no viene explícito
+            inferred_point_emission_id = getattr(sn, "point_emission_id", None) or getattr(sn, "establishment_id", None)
 
+        # Prioridad: parámetro explícito > body.point_emission_id (si se agrega al schema) > inferido por vínculo
+        final_point_emission_id = point_emission_id or getattr(data, "point_emission_id", None) or inferred_point_emission_id
 
         receipt_number = await self._get_next_receipt_number(company_id)
 
         receivable = AccountReceivable(
             company_id=company_id,
-            point_emission_id=point_emission_id,
+            point_emission_id=final_point_emission_id,
             receipt_number=receipt_number,
             client_id=data.client_id,
             invoice_id=data.invoice_id,

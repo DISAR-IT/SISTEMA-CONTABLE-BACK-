@@ -98,9 +98,10 @@ class ServiceService:
         
         self.db.add(service)
         await self.db.commit()
-        await self.db.refresh(service)
         
-        return service
+        # Obtener el servicio creado con sus relaciones
+        created_service = await self.get_service_by_id(service.id, company_id)
+        return created_service
     
     async def update_service(self, service_id: int, service_data: ServiceUpdate, company_id: int) -> Service:
         """Actualizar servicio"""

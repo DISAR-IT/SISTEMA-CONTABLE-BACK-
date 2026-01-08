@@ -213,17 +213,6 @@ class SalesNoteService:
             if not ct:
                 raise NotFoundException("Tipo de crédito no encontrado")
         
-        # Validar bodega (warehouse_id proviene del body)
-        wh_result = await self.db.execute(
-            select(Warehouse).where(
-                Warehouse.id == sales_note_data.warehouse_id,
-                Warehouse.company_id == company_id
-            )
-        )
-        warehouse = wh_result.scalar_one_or_none()
-        if not warehouse:
-            raise NotFoundException("Bodega no encontrada para esta empresa")
-        
         # Determinar número de nota de venta (formato serie: EEE-001-SSSSSSSSS)
         sales_note_number_to_use = sales_note_data.sales_note_number or await self._get_next_sales_note_number(company_id, establishment_id)
 
@@ -267,11 +256,24 @@ class SalesNoteService:
                 if not service:
                     raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
 
+            # Validar bodega si se especifica en el item
+            if item_data.warehouse_id:
+                warehouse_result = await self.db.execute(
+                    select(Warehouse).where(
+                        Warehouse.id == item_data.warehouse_id,
+                        Warehouse.company_id == company_id
+                    )
+                )
+                warehouse = warehouse_result.scalar_one_or_none()
+                if not warehouse:
+                    raise NotFoundException(f"Bodega con ID {item_data.warehouse_id} no encontrada")
+
             # Crear item con los totales enviados desde el frontend
             item = SalesNoteItem(
                 sales_note_id=sales_note.id,
                 product_id=item_data.product_id,
                 service_id=item_data.service_id,
+                warehouse_id=item_data.warehouse_id,
                 description=item_data.description,
                 quantity=item_data.quantity,
                 unit_price=item_data.unit_price,
@@ -440,14 +442,19 @@ class SalesNoteService:
                 # Registrar salida por cada producto
                 inv_inventory = InventoryService(self.db)
                 for item in (sales_note.items or []):
-                    if item.product_id:
+                    if item.product_id and item.warehouse_id:
                         movement = StockMovementCreate(
-                            warehouse_id=sales_note.warehouse_id,
+                            warehouse_id=item.warehouse_id,
                             type="OUTPUT",
                             quantity=item.quantity,
                             reason=reason,
                         )
-                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                        await inv_inventory.register_stock_movement(
+                            company_id, 
+                            movement, 
+                            item.product_id,
+                            point_emission_id=sales_note.point_emission_id
+                        )
                 # Generar CxC por cuotas (si aplica) al momento de enviar
                 try:
                     await self._create_receivables_for_sales_note(company_id, sales_note)
@@ -515,15 +522,19 @@ class SalesNoteService:
         from decimal import Decimal, ROUND_HALF_UP
         total = Decimal(str(sales_note.total_amount))
         if num_cuotas <= 1:
-            await rec_service.create(company_id, AccountReceivableCreate(
-                client_id=sales_note.client_id,
-                invoice_id=None,
-                sales_note_id=sales_note.id,
-                date_issue=sales_note.issue_date,
-                date_due=sales_note.due_date,
-                total_amount=total,
-                balance=total,
-            ))
+            await rec_service.create_account_receivable(
+                company_id, 
+                AccountReceivableCreate(
+                    client_id=sales_note.client_id,
+                    invoice_id=None,
+                    sales_note_id=sales_note.id,
+                    date_issue=sales_note.issue_date,
+                    date_due=sales_note.due_date,
+                    total_amount=total,
+                    balance=total,
+                ),
+                point_emission_id=sales_note.point_emission_id
+            )
             return
 
         base = (total / Decimal(num_cuotas)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -546,15 +557,19 @@ class SalesNoteService:
 
         for i in range(num_cuotas):
             due = add_months_safe(sales_note.due_date, i)
-            await rec_service.create(company_id, AccountReceivableCreate(
-                client_id=sales_note.client_id,
-                invoice_id=None,
-                sales_note_id=sales_note.id,
-                date_issue=sales_note.issue_date,
-                date_due=due,
-                total_amount=amounts[i],
-                balance=amounts[i],
-            ))
+            await rec_service.create_account_receivable(
+                company_id, 
+                AccountReceivableCreate(
+                    client_id=sales_note.client_id,
+                    invoice_id=None,
+                    sales_note_id=sales_note.id,
+                    date_issue=sales_note.issue_date,
+                    date_due=due,
+                    total_amount=amounts[i],
+                    balance=amounts[i],
+                ),
+                point_emission_id=sales_note.point_emission_id
+            )
     
     async def delete_sales_note(self, sales_note_id: int, company_id: int) -> bool:
         """Eliminar nota de venta permanentemente"""
@@ -590,15 +605,20 @@ class SalesNoteService:
         if sales_note.status != SalesNoteStatus.PAID:
             inv_inventory = InventoryService(self.db)
             for item in sales_note.items:
-                if item.product_id:
+                if item.product_id and item.warehouse_id:
                     movement = StockMovementCreate(
-                        warehouse_id=sales_note.warehouse_id,
+                        warehouse_id=item.warehouse_id,
                         type="INPUT",
                         quantity=item.quantity,
                         reason=f"Reverso por cancelación de nota de venta {sales_note.sales_note_number}",
                     )
                     try:
-                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                        await inv_inventory.register_stock_movement(
+                            company_id, 
+                            movement, 
+                            item.product_id,
+                            point_emission_id=sales_note.point_emission_id
+                        )
                     except Exception:
                         pass
         

@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 
 from app.core.exceptions import NotFoundException
 from app.models.invoice import Invoice
+from app.models.purchase import Purchase
 from app.models.sales_note import SalesNote
 from app.models.accounting import JournalEntry, JournalLine, JournalOrigin, Account
 from app.models.payroll import Payroll, PayrollStatus
@@ -274,6 +275,83 @@ class AccountingIntegrationService:
         # Actualizar acumulada
         new_accum = (asset.accumulated_depreciation or 0) + monthly
         await self.db.execute(update(FixedAsset).where(FixedAsset.id == asset.id).values(accumulated_depreciation=new_accum))
+
+        await self.db.commit()
+        return journal
+
+    async def create_journal_from_purchase(self, purchase_id: int, company_id: int, user_id: int) -> JournalEntry:
+        purchase_result = await self.db.execute(
+            select(Purchase).where(Purchase.id == purchase_id, Purchase.company_id == company_id)
+        )
+        purchase = purchase_result.scalar_one_or_none()
+        if not purchase:
+            raise NotFoundException("Compra no encontrada")
+
+        if getattr(purchase, 'journal_id', None):
+            existing = await self.db.execute(
+                select(JournalEntry).where(JournalEntry.id == purchase.journal_id, JournalEntry.company_id == company_id)
+            )
+            return existing.scalar_one()
+
+        # Cuentas requeridas para compra
+        codes_needed = {
+            "inventory": "1.1.03.01",
+            "iva_input": "1.1.04.01",
+            "accounts_payable": "2.1.02.01",
+        }
+        
+        accounts_map = {}
+        for key, code in codes_needed.items():
+            row = await self.db.execute(select(Account).where(Account.company_id == company_id, Account.code == code))
+            acc = row.scalar_one_or_none()
+            if acc:
+                accounts_map[key] = acc.id
+
+        if not accounts_map:
+            print("[WARN] No se encontraron cuentas contables para compras. Se omite asiento.")
+            return None
+
+        total_iva = (purchase.iva_amount_15 or 0) + (purchase.iva_amount_5 or 0)
+        subtotal = (purchase.subtotal_15 or 0) + (purchase.subtotal_5 or 0) + (purchase.subtotal_0 or 0) + (purchase.subtotal_objeto or 0) + (purchase.subtotal_exento or 0)
+        total = (purchase.total_amount or 0)
+
+        lines = [
+            {"account_id": accounts_map.get("inventory"), "description": f"Compra {purchase.invoice_number}", "debit": subtotal, "credit": Decimal('0')},
+            {"account_id": accounts_map.get("accounts_payable"), "description": "Cuentas por pagar proveedores", "debit": Decimal('0'), "credit": total},
+        ]
+        
+        if Decimal(str(total_iva)) > 0:
+            lines.insert(1, {"account_id": accounts_map.get("iva_input"), "description": "IVA en compras", "debit": total_iva, "credit": Decimal('0')})
+
+        lines = [l for l in lines if l["account_id"]]
+        total_debit = sum(Decimal(str(l["debit"])) for l in lines)
+        total_credit = sum(Decimal(str(l["credit"])) for l in lines)
+
+        journal = JournalEntry(
+            company_id=company_id,
+            date=purchase.issue_date,
+            description=f"Asiento por compra {purchase.invoice_number}",
+            reference_id=purchase.id,
+            origin=JournalOrigin.PURCHASE,
+            total_debit=total_debit,
+            total_credit=total_credit,
+            created_by=user_id,
+        )
+        self.db.add(journal)
+        await self.db.flush()
+
+        for l in lines:
+            self.db.add(JournalLine(
+                journal_id=journal.id,
+                account_id=l["account_id"],
+                description=l.get("description"),
+                debit=l["debit"],
+                credit=l["credit"],
+            ))
+
+        await self.db.execute(
+            update(Purchase).where(Purchase.id == purchase.id).values(journal_id=journal.id)
+        )
 
         await self.db.commit()
         return journal

@@ -3,7 +3,7 @@ from sqlalchemy import select, or_, and_, func, case, delete
 from sqlalchemy.orm import selectinload
 from typing import Optional, List
 from decimal import Decimal
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.product import Product, ProductStockMovement, StockMovementType
@@ -53,11 +53,18 @@ class InventoryService:
         product = await self._get_product(company_id, product_id)
         warehouse = await self._get_warehouse(company_id, data.warehouse_id)
 
-        quantity = Decimal(str(data.quantity))
-        if quantity <= 0:
-            raise ConflictException("La cantidad debe ser mayor a 0")
-
         movement_type = StockMovementType(data.type)
+        quantity = Decimal(str(data.quantity))
+
+        # Validación de cantidad según tipo:
+        # - INPUT/OUTPUT/TRANSFER requieren cantidad > 0 (delta)
+        # - ADJUSTMENT interpreta quantity como "stock final" permitido >= 0
+        if movement_type == StockMovementType.ADJUSTMENT:
+            if quantity < 0:
+                raise ConflictException("El stock objetivo no puede ser negativo")
+        else:
+            if quantity <= 0:
+                raise ConflictException("La cantidad debe ser mayor a 0")
 
         # Obtener stock según tipo de movimiento
         stock = None
@@ -79,7 +86,7 @@ class InventoryService:
         # Evitar lazy-load en respuestas
         stock.warehouse = warehouse
 
-        if movement_type == StockMovementType.INPUT or movement_type == StockMovementType.ADJUSTMENT:
+        if movement_type == StockMovementType.INPUT:
             new_qty = (stock.quantity or Decimal("0")) + quantity
             stock.quantity = new_qty
             movement = ProductStockMovement(
@@ -94,6 +101,41 @@ class InventoryService:
                 point_emission_id=point_emission_id,
             )
             self.db.add(movement)
+
+        elif movement_type == StockMovementType.ADJUSTMENT:
+            # ADJUSTMENT: quantity representa el stock final deseado (no se suma).
+            current = stock.quantity or Decimal("0")
+            target = quantity
+            delta = target - current
+            stock.quantity = target
+
+            # Para mantener consistencia con reportes (entradas/salidas/ajustes),
+            # registramos como:
+            # - ADJUSTMENT si delta > 0
+            # - OUTPUT si delta < 0
+            if delta > 0:
+                record_type = StockMovementType.ADJUSTMENT
+                record_qty = delta
+            elif delta < 0:
+                record_type = StockMovementType.OUTPUT
+                record_qty = abs(delta)
+            else:
+                record_type = None
+                record_qty = None
+
+            if record_type and record_qty is not None and record_qty != 0:
+                movement = ProductStockMovement(
+                    company_id=company_id,
+                    product_id=product.id,
+                    warehouse_id=warehouse.id,
+                    type=record_type,
+                    quantity=record_qty,
+                    balance_after=target,
+                    note=data.reason,
+                    observation=getattr(data, "observation", None),
+                    point_emission_id=point_emission_id,
+                )
+                self.db.add(movement)
 
         elif movement_type == StockMovementType.OUTPUT:
             current = stock.quantity or Decimal("0")
@@ -703,6 +745,7 @@ class InventoryService:
         type_movement: Optional[str] = None,
         fecha_desde: Optional[date] = None,
         fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None,
     ):
         offset = (page - 1) * size
         stmt = (
@@ -748,7 +791,55 @@ class InventoryService:
         Elimina un movimiento de stock y revierte el cambio de inventario asociado.
         Retorna True si se eliminó exitosamente.
         """
-        # 1. Obtener el movimiento
+        def _as_decimal(value) -> Decimal:
+            if value is None:
+                return Decimal("0")
+            if isinstance(value, Decimal):
+                return value
+            return Decimal(str(value))
+
+        async def _get_stock_row(product_id: int, warehouse_id: int) -> ProductStock:
+            res = await self.db.execute(
+                select(ProductStock).where(
+                    ProductStock.product_id == product_id,
+                    ProductStock.warehouse_id == warehouse_id,
+                )
+            )
+            stock_row = res.scalar_one_or_none()
+            if not stock_row:
+                raise ConflictException("No existe registro de stock para revertir el movimiento en la bodega")
+            return stock_row
+
+        async def _apply_revert(mv: ProductStockMovement) -> None:
+            """
+            Revierte el efecto del movimiento sobre ProductStock (por bodega).
+            - INPUT y ADJUSTMENT: restan quantity
+            - OUTPUT: suman quantity
+            """
+            if not mv.warehouse_id:
+                # Movimiento sin bodega asociada: no hay stock por bodega que ajustar
+                return
+
+            qty = _as_decimal(mv.quantity)
+            stock_row = await _get_stock_row(mv.product_id, mv.warehouse_id)
+            current = _as_decimal(stock_row.quantity)
+
+            if mv.type in (StockMovementType.INPUT, StockMovementType.ADJUSTMENT):
+                new_qty = current - qty
+            elif mv.type == StockMovementType.OUTPUT:
+                new_qty = current + qty
+            else:
+                # TRANSFER "real" (tipo TRANSFER) no debería existir en este flujo (se guarda como INPUT/OUTPUT).
+                # Si aparece, lo dejamos explícito para no corromper datos.
+                raise ConflictException("No se puede revertir automáticamente un movimiento de tipo TRANSFER")
+
+            if new_qty < 0:
+                raise ConflictException(
+                    "No se puede eliminar este movimiento porque dejaría el stock negativo en la bodega"
+                )
+            stock_row.quantity = new_qty
+
+        # 1) Obtener el movimiento
         result = await self.db.execute(
             select(ProductStockMovement).where(
                 ProductStockMovement.id == movement_id,
@@ -759,47 +850,82 @@ class InventoryService:
         if not movement:
             raise NotFoundException("Movimiento de stock no encontrado")
 
-        # 2. Revertir el stock (Lógica simplificada y segura)
-        product = await self._get_product(company_id, movement.product_id)
-        stock = None
-        if movement.warehouse_id:
-            # Si tiene bodega, intentar recuperar el stock
-            warehouse_res = await self.db.execute(
-                select(Warehouse).where(Warehouse.id == movement.warehouse_id)
-            )
-            warehouse = warehouse_res.scalar_one_or_none()
-            if warehouse:
-                stock_res = await self.db.execute(
-                    select(ProductStock).where(
-                        ProductStock.product_id == product.id,
-                        ProductStock.warehouse_id == warehouse.id
+        # 2) Si es parte de una transferencia (según reference), localizar movimiento "pareja"
+        pair_movement: Optional[ProductStockMovement] = None
+        if movement.reference:
+            ref = str(movement.reference)
+            window_start = movement.created_at - timedelta(minutes=5)
+            window_end = movement.created_at + timedelta(minutes=5)
+
+            if ref.startswith("TRANSFER_TO:"):
+                # Movimiento de salida en bodega origen
+                try:
+                    target_wh_id = int(ref.split("TRANSFER_TO:", 1)[1])
+                except Exception:
+                    target_wh_id = None
+
+                if target_wh_id and movement.warehouse_id:
+                    pair_reference = f"TRANSFER_FROM:{movement.warehouse_id}"
+                    stmt = (
+                        select(ProductStockMovement)
+                        .where(
+                            ProductStockMovement.company_id == company_id,
+                            ProductStockMovement.product_id == movement.product_id,
+                            ProductStockMovement.type == StockMovementType.INPUT,
+                            ProductStockMovement.warehouse_id == target_wh_id,
+                            ProductStockMovement.reference == pair_reference,
+                            ProductStockMovement.quantity == movement.quantity,
+                            ProductStockMovement.created_at.between(window_start, window_end),
+                        )
+                        .order_by(ProductStockMovement.created_at.desc())
+                        .limit(1)
                     )
-                )
-                stock = stock_res.scalar_one_or_none()
-        
-        revert_quantity = movement.quantity or 0
-        
-        if movement.type == StockMovementType.INPUT:
-             # Fue entrada -> Revertir restando (Salida)
-            if stock:
-                stock.quantity = (stock.quantity or 0) - revert_quantity
-            # Actualizar global
-            product.stock_quantity = (product.stock_quantity or 0) - revert_quantity
+                    pair_res = await self.db.execute(stmt)
+                    pair_movement = pair_res.scalar_one_or_none()
 
-        elif movement.type == StockMovementType.OUTPUT:
-            # Fue salida -> Revertir sumando (Entrada)
-            if stock:
-                stock.quantity = (stock.quantity or 0) + revert_quantity
-            # Actualizar global
-            product.stock_quantity = (product.stock_quantity or 0) + revert_quantity
+            elif ref.startswith("TRANSFER_FROM:"):
+                # Movimiento de entrada en bodega destino
+                try:
+                    source_wh_id = int(ref.split("TRANSFER_FROM:", 1)[1])
+                except Exception:
+                    source_wh_id = None
 
-        # Para ADJUSTMENT y TRANSFER, solo eliminamos el registro histórico 
-        # para evitar corromper datos complejos sin más contexto.
+                if source_wh_id and movement.warehouse_id:
+                    pair_reference = f"TRANSFER_TO:{movement.warehouse_id}"
+                    stmt = (
+                        select(ProductStockMovement)
+                        .where(
+                            ProductStockMovement.company_id == company_id,
+                            ProductStockMovement.product_id == movement.product_id,
+                            ProductStockMovement.type == StockMovementType.OUTPUT,
+                            ProductStockMovement.warehouse_id == source_wh_id,
+                            ProductStockMovement.reference == pair_reference,
+                            ProductStockMovement.quantity == movement.quantity,
+                            ProductStockMovement.created_at.between(window_start, window_end),
+                        )
+                        .order_by(ProductStockMovement.created_at.desc())
+                        .limit(1)
+                    )
+                    pair_res = await self.db.execute(stmt)
+                    pair_movement = pair_res.scalar_one_or_none()
 
-        # 3. Eliminar el movimiento
+        # 3) Revertir stock por bodega
+        # - Primero la pareja (si existe) y luego el movimiento principal, para validar negativos antes de borrar.
+        if pair_movement:
+            await _apply_revert(pair_movement)
+        await _apply_revert(movement)
+
+        # 4) Eliminar movimiento(s)
+        ids_to_delete = [movement.id]
+        if pair_movement and pair_movement.id != movement.id:
+            ids_to_delete.append(pair_movement.id)
+
         await self.db.execute(
-            delete(ProductStockMovement).where(ProductStockMovement.id == movement_id)
+            delete(ProductStockMovement).where(
+                ProductStockMovement.company_id == company_id,
+                ProductStockMovement.id.in_(ids_to_delete),
+            )
         )
-        
+
         await self.db.commit()
         return True

@@ -10,7 +10,8 @@ from app.core.exceptions import NotFoundException, ConflictException
 from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
 from app.models.client import Client
 from app.models.seller import Seller
-from app.models.product import Product
+from app.models.seller import Seller
+from app.models.product import Product, ProductStockMovement
 from app.models.service import Service
 from app.models.payment_form import PaymentForm
 from app.models.credit_type import CreditType
@@ -25,45 +26,60 @@ from app.schemas.receivables import AccountReceivableCreate
 from app.services.inventory_service import InventoryService
 from app.schemas.stock import StockMovementCreate
 from app.models.accounting import JournalEntry
+from app.services.invoice_external_signing import spawn_sign_invoice_task
 
 
 class InvoiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def _get_next_invoice_number(self, company_id: int, establishment_id: int) -> str:
-        """Obtener el siguiente número secuencial formateado por serie.
+    def _zfill3_if_numeric(self, value: Optional[str]) -> str:
+        s = str(value or "")
+        return s.zfill(3) if s.isdigit() else (s or "001")
+
+    async def _next_invoice_number_from_establishment(self, company_id: int, establishment_id: int) -> str:
+        """Genera el siguiente número de factura usando Establishment.invoice_seq.
         Formato: EEE-PPP-SSSSSSSSS
-        - EEE: establecimiento con 3 dígitos (zfill)
-        - PPP: punto de emisión (por ahora fijo '001')
-        - SSSSSSSSS: secuencial de 9 dígitos
-        El secuencial se incrementa en base a la última factura de la empresa y del establecimiento.
+        - EEE: Establishment.code (si es numérico, zfill(3))
+        - PPP: Establishment.point_emission (si es numérico, zfill(3))
+        - SSSSSSSSS: secuencial (invoice_seq) zfill(9)
+        Nota: invoice_seq se incrementa y persiste en establishments.
         """
-        result = await self.db.execute(
-            select(Invoice)
-            .where(
-                Invoice.company_id == company_id,
-                Invoice.establishment_id == establishment_id
-            )
-            .order_by(Invoice.created_at.desc())
-            .limit(1)
-        )
-        last_invoice = result.scalar_one_or_none()
-        estab_code = str(establishment_id).zfill(3)
-        pto_emision = "001"
-        if not last_invoice or not getattr(last_invoice, "invoice_number", None):
-            next_seq = "000000001"
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        try:
-            last_num_str = str(last_invoice.invoice_number)
-            # Tomar los últimos 9 dígitos del invoice_number (ignorando separadores)
-            digits = "".join(ch for ch in last_num_str if ch.isdigit())
-            last_seq = int(digits[-9:]) if digits else 0
-            next_seq = str(last_seq + 1).zfill(9)
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        except Exception:
-            # Si no se puede parsear, reiniciar secuencia
-            return f"{estab_code}-{pto_emision}-000000001"
+        # Bloquear fila de establishment para evitar colisiones de secuencial en concurrencia
+        est = (await self.db.execute(
+            select(Establishment)
+            .where(Establishment.id == establishment_id, Establishment.company_id == company_id)
+            .with_for_update()
+        )).scalar_one_or_none()
+        if not est:
+            raise NotFoundException("Establecimiento no encontrado para esta empresa")
+
+        estab_code = self._zfill3_if_numeric(getattr(est, "code", None))
+        pto_emision = self._zfill3_if_numeric(getattr(est, "point_emission", None))
+
+        # Tomar secuencial entero sin ceros; incrementar y persistir
+        current_seq = int(getattr(est, "invoice_seq", 0) or 0)
+        next_seq_int = current_seq + 1
+
+        # Asegurar unicidad: si por alguna razón ya existe ese invoice_number, avanzar
+        # (p.ej. seed/cambios manuales). Mantener consistencia con invoice_seq.
+        while True:
+            seq9 = str(next_seq_int).zfill(9)
+            candidate = f"{estab_code}-{pto_emision}-{seq9}"
+            exists = (await self.db.execute(
+                select(Invoice.id).where(
+                    Invoice.company_id == company_id,
+                    Invoice.establishment_id == establishment_id,
+                    Invoice.invoice_number == candidate,
+                )
+            )).scalar_one_or_none()
+            if not exists:
+                break
+            next_seq_int += 1
+
+        est.invoice_seq = next_seq_int
+        self.db.add(est)
+        return f"{estab_code}-{pto_emision}-{str(next_seq_int).zfill(9)}"
     
     def _modulo11(self, digits: str) -> str:
         """Calcula el dígito verificador según módulo 11 (patrón SRI)."""
@@ -224,13 +240,13 @@ class InvoiceService:
                 raise NotFoundException("Vendedor no encontrado")
         
         # Validar establecimiento desde contexto
-        est_result = await self.db.execute(
+        # Nota: el establecimiento viene del header (punto de emisión)
+        establishment = (await self.db.execute(
             select(Establishment).where(
                 Establishment.id == establishment_id,
                 Establishment.company_id == company_id
             )
-        )
-        establishment = est_result.scalar_one_or_none()
+        )).scalar_one_or_none()
         if not establishment:
             raise NotFoundException("Establecimiento no encontrado para esta empresa")
 
@@ -250,19 +266,9 @@ class InvoiceService:
             if not ct:
                 raise NotFoundException("Tipo de crédito no encontrado")
         
-        # Validar bodega (warehouse_id proviene del body)
-        wh_result = await self.db.execute(
-            select(Warehouse).where(
-                Warehouse.id == invoice_data.warehouse_id,
-                Warehouse.company_id == company_id
-            )
-        )
-        warehouse = wh_result.scalar_one_or_none()
-        if not warehouse:
-            raise NotFoundException("Bodega no encontrada para esta empresa")
-        
-        # Determinar número de factura (formato serie: EEE-001-SSSSSSSSS)
-        invoice_number_to_use = invoice_data.invoice_number or await self._get_next_invoice_number(company_id, establishment_id)
+        # Determinar número de factura usando Establishment.invoice_seq
+        # (si viene invoice_number en la petición, se respeta)
+        invoice_number_to_use = invoice_data.invoice_number or await self._next_invoice_number_from_establishment(company_id, establishment_id)
 
         # Si hay journal_id, buscarlo y actualizar descripción
         if invoice_data.journal_id:
@@ -321,11 +327,24 @@ class InvoiceService:
                 if not service:
                     raise NotFoundException(f"Servicio con ID {item_data.service_id} no encontrado")
 
+            # Validar bodega si se especifica en el item
+            if item_data.warehouse_id:
+                warehouse_result = await self.db.execute(
+                    select(Warehouse).where(
+                        Warehouse.id == item_data.warehouse_id,
+                        Warehouse.company_id == company_id
+                    )
+                )
+                warehouse = warehouse_result.scalar_one_or_none()
+                if not warehouse:
+                    raise NotFoundException(f"Bodega con ID {item_data.warehouse_id} no encontrada")
+
             # Crear item con los totales enviados desde el frontend
             item = InvoiceItem(
                 invoice_id=invoice.id,
                 product_id=item_data.product_id,
                 service_id=item_data.service_id,
+                warehouse_id=item_data.warehouse_id,
                 description=item_data.description,
                 quantity=item_data.quantity,
                 unit_price=item_data.unit_price,
@@ -439,6 +458,8 @@ class InvoiceService:
         invoice = await self.get_invoice_by_id(invoice_id, company_id)
         if not invoice:
             raise NotFoundException("Factura no encontrada")
+
+        previous_status = invoice.status
         
         # Validar transiciones de estado
         if invoice.status == InvoiceStatus.PAID and status_data.status != InvoiceStatus.PAID:
@@ -454,42 +475,50 @@ class InvoiceService:
         elif 'status' in update_data and isinstance(update_data['status'], str):
             update_data['status'] = update_data['status'].lower()
         
-        # Si cambia a 'sent', registrar salidas de stock y luego generar access_code y promover a 'authorized'
+        # Determinar ambiente de firma (1=pruebas, 2=prod). Default="2"
+        environment = "2"
+        if getattr(status_data, "ambient", None) is not None:
+            environment = str(status_data.ambient)
+        
+        # Remove ambient from update_data as it's not a DB column
+        if 'ambient' in update_data:
+            del update_data['ambient']
+        
+        # Si cambia a 'sent', registrar salidas de stock y crear CxC. La firma/autorización SRI se ejecuta en segundo plano.
         if update_data.get('status') == InvoiceStatus.SENT.value:
             if invoice.status == InvoiceStatus.DRAFT:
-                # Construir motivo: FAC {estab}-{pto}-{sec} {access_code}
+                # Construir motivo: FAC {estab}-{pto}-{sec}
                 estab = str(invoice.establishment_id).zfill(3)
                 pto_emision = "001"
                 secuencial = str(invoice.invoice_number)[-9:].zfill(9)
-                access_code = getattr(invoice, 'access_code', None) or self._generate_access_code(invoice)
-                reason = f"FAC {estab}-{pto_emision}-{secuencial} {access_code}"
+                reason = f"FAC {estab}-{pto_emision}-{secuencial}"
                 # Registrar salida por cada producto
                 inv_inventory = InventoryService(self.db)
                 for item in (invoice.items or []):
-                    if item.product_id:
+                    if item.product_id and item.warehouse_id:
                         movement = StockMovementCreate(
-                            warehouse_id=invoice.warehouse_id,
+                            warehouse_id=item.warehouse_id,
                             type="OUTPUT",
                             quantity=item.quantity,
                             reason=reason,
                         )
-                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                        await inv_inventory.register_stock_movement(
+                            company_id, 
+                            movement, 
+                            item.product_id,
+                            point_emission_id=invoice.point_emission_id
+                        )
                 # Generar CxC por cuotas (si aplica) al momento de enviar
                 try:
                     await self._create_receivables_for_invoice(company_id, invoice)
                 except Exception as e:
                     print(f"[WARN] Error creando plan de CxC para factura {invoice.id}: {e}")
-                # Persistir access_code y promover a authorized
-                update_data['access_code'] = access_code
-                update_data['status'] = InvoiceStatus.AUTHORIZED.value
+                # Mantener estado 'sent'; la firma/autorización se hará async y actualizará access_code/xml_content.
+                update_data['status'] = InvoiceStatus.SENT.value
             else:
-                # Evitar doble salida; solo asegurar access_code y promover a authorized si aplica
-                try:
-                    if not getattr(invoice, 'access_code', None):
-                        update_data['access_code'] = self._generate_access_code(invoice)
-                    update_data['status'] = InvoiceStatus.AUTHORIZED.value
-                except Exception:
-                    pass
+                # Si ya está sent y aún no tiene xml/access_key, reintentar firma en background
+                if invoice.status == InvoiceStatus.SENT and (not getattr(invoice, "xml_content", None) or not getattr(invoice, "access_code", None)):
+                    spawn_sign_invoice_task(invoice_id=invoice.id, company_id=company_id, environment=environment)
         if update_data:
             await self.db.execute(
                 update(Invoice)
@@ -500,6 +529,13 @@ class InvoiceService:
             await self.db.refresh(invoice)
             # Recargar la factura con relaciones para evitar cargas perezosas fuera del contexto async
             invoice = await self.get_invoice_by_id(invoice_id, company_id)
+
+            # Disparar firma en segundo plano SOLO cuando la transición fue draft -> sent
+            if previous_status == InvoiceStatus.DRAFT and update_data.get("status") == InvoiceStatus.SENT.value:
+                if invoice and invoice.status == InvoiceStatus.SENT:
+                    # Evitar repetir si ya está firmado
+                    if not getattr(invoice, "xml_content", None) or not getattr(invoice, "access_code", None):
+                        spawn_sign_invoice_task(invoice_id=invoice.id, company_id=company_id, environment=environment)
         
         return invoice
 
@@ -542,7 +578,7 @@ class InvoiceService:
         from decimal import Decimal, ROUND_HALF_UP
         total = Decimal(str(invoice.total_amount))
         if num_cuotas <= 1:
-            await rec_service.create(company_id, AccountReceivableCreate(
+            await rec_service.create_account_receivable(company_id, AccountReceivableCreate(
                 client_id=invoice.client_id,
                 invoice_id=invoice.id,
                 sales_note_id=None,
@@ -573,7 +609,7 @@ class InvoiceService:
 
         for i in range(num_cuotas):
             due = add_months_safe(invoice.due_date, i)
-            await rec_service.create(company_id, AccountReceivableCreate(
+            await rec_service.create_account_receivable(company_id, AccountReceivableCreate(
                 client_id=invoice.client_id,
                 invoice_id=invoice.id,
                 sales_note_id=None,
@@ -584,18 +620,54 @@ class InvoiceService:
             ))
     
     async def delete_invoice(self, invoice_id: int, company_id: int) -> bool:
-        """Eliminar factura permanentemente"""
+        """Eliminar factura permanentemente y limpiar datos relacionados"""
         invoice = await self.get_invoice_by_id(invoice_id, company_id)
         if not invoice:
             raise NotFoundException("Factura no encontrada")
         
-        # Solo permitir eliminar facturas en borrador
-        if invoice.status != InvoiceStatus.DRAFT:
-            raise ConflictException("Solo se pueden eliminar facturas en estado borrador")
+        # 1. Revertir movimientos de stock creados por esta factura
+        # Construir motivo: FAC {estab}-{pto}-{sec}
+        estab = str(invoice.establishment_id).zfill(3)
+        pto_emision = "001"
+        secuencial = str(invoice.invoice_number)[-9:].zfill(9)
+        reason = f"FAC {estab}-{pto_emision}-{secuencial}"
         
-        # No hay movimientos de stock que revertir en borradores
+        # Buscar movimientos de stock por este motivo y eliminarlos (lo cual restaura el stock)
+        inv_service = InventoryService(self.db)
+        # Buscar movimientos de tipo OUTPUT con ese motivo
+        movements_result = await self.db.execute(
+            select(ProductStockMovement).where(
+                ProductStockMovement.company_id == company_id,
+                ProductStockMovement.note == reason
+            )
+        )
+        movements = movements_result.scalars().all()
+        for movement in movements:
+            try:
+                # Usar delete_stock_movement que ya maneja la reversión del stock
+                await inv_service.delete_stock_movement(company_id, movement.id)
+            except Exception as e:
+                print(f"[WARN] Error revirtiendo stock para factura {invoice.id}: {e}")
+
+        # 2. Eliminar Cuentas por Cobrar
+        from app.models.receivables import AccountReceivable
+        await self.db.execute(
+            delete(AccountReceivable).where(
+                AccountReceivable.invoice_id == invoice.id,
+                AccountReceivable.company_id == company_id
+            )
+        )
         
-        # Eliminar factura permanentemente usando el ORM para respetar cascades en items
+        # 3. Eliminar Asiento Contable
+        if invoice.journal_id:
+            await self.db.execute(
+                delete(JournalEntry).where(
+                    JournalEntry.id == invoice.journal_id,
+                    JournalEntry.company_id == company_id
+                )
+            )
+
+        # 4. Eliminar factura permanentemente
         await self.db.delete(invoice)
         await self.db.commit()
         
@@ -617,15 +689,20 @@ class InvoiceService:
         if invoice.status != InvoiceStatus.PAID:
             inv_inventory = InventoryService(self.db)
             for item in invoice.items:
-                if item.product_id:
+                if item.product_id and item.warehouse_id:
                     movement = StockMovementCreate(
-                        warehouse_id=invoice.warehouse_id,
+                        warehouse_id=item.warehouse_id,
                         type="INPUT",
                         quantity=item.quantity,
                         reason=f"Reverso por cancelación de factura {invoice.invoice_number}",
                     )
                     try:
-                        await inv_inventory.register_stock_movement(company_id, movement, item.product_id)
+                        await inv_inventory.register_stock_movement(
+                            company_id, 
+                            movement, 
+                            item.product_id,
+                            point_emission_id=invoice.point_emission_id
+                        )
                     except Exception:
                         pass
         

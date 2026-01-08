@@ -6,6 +6,9 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.client import Client, ClientType
 from app.models.credit_type import CreditType
+from app.models.vehicle import Vehicle
+from app.models.oil_change_reminder import OilChangeReminder
+from app.models.work_order import WorkOrder, WorkOrderItem
 from app.schemas.client import ClientCreate, ClientUpdate, ClientSearch
 from app.schemas.common import PaginationParams
 
@@ -136,11 +139,45 @@ class ClientService:
         client = await self.get_client_by_id(client_id, company_id)
         if not client:
             raise NotFoundException("Cliente no encontrado")
-        
+
+        # Eliminar vehículos del cliente (y dependencias) antes de borrar el cliente
+        vehicle_ids = (await self.db.execute(
+            select(Vehicle.id).where(Vehicle.company_id == company_id, Vehicle.client_id == client_id)
+        )).scalars().all()
+
+        if vehicle_ids:
+            # Borrar recordatorios asociados a esos vehículos
+            await self.db.execute(
+                delete(OilChangeReminder).where(
+                    OilChangeReminder.company_id == company_id,
+                    OilChangeReminder.vehicle_id.in_(vehicle_ids),
+                )
+            )
+
+            # Borrar órdenes de trabajo asociadas a esos vehículos (primero items)
+            work_order_ids = (await self.db.execute(
+                select(WorkOrder.id).where(
+                    WorkOrder.company_id == company_id,
+                    WorkOrder.vehicle_id.in_(vehicle_ids),
+                )
+            )).scalars().all()
+
+            if work_order_ids:
+                await self.db.execute(
+                    delete(WorkOrderItem).where(WorkOrderItem.work_order_id.in_(work_order_ids))
+                )
+                await self.db.execute(
+                    delete(WorkOrder).where(WorkOrder.id.in_(work_order_ids))
+                )
+
+            # Finalmente borrar los vehículos
+            await self.db.execute(
+                delete(Vehicle).where(Vehicle.id.in_(vehicle_ids))
+            )
+
         # Eliminar cliente permanentemente
         await self.db.execute(
-            delete(Client)
-            .where(Client.id == client_id, Client.company_id == company_id)
+            delete(Client).where(Client.id == client_id, Client.company_id == company_id)
         )
         await self.db.commit()
         

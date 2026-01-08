@@ -1,6 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
@@ -32,7 +32,7 @@ class PriceTypeService:
     async def get_price_types(
         self,
         company_id: int,
-        pagination: Optional[PaginationParams] = None,
+        pagination: PaginationParams,
         is_active: Optional[bool] = None,
         point_emission_id: Optional[int] = None
     ) -> tuple[List[PriceType], int]:
@@ -45,14 +45,24 @@ class PriceTypeService:
         if is_active is not None:
             query = query.where(PriceType.is_active == is_active)
         
-        # Contar total
-        count_query = select(func.count(PriceType.id)).select_from(query.subquery())
+        # Aplicar búsqueda de texto si existe
+        if pagination.search:
+            search_term = f"%{pagination.search}%"
+            query = query.where(
+                (PriceType.name.ilike(search_term)) |
+                (PriceType.description.ilike(search_term))
+            )
+        
+        # Contar total evitando cartesian product
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
         total = total_result.scalar_one()
         
-        # Aplicar paginación si se proporciona
-        if pagination:
-            query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        # Aplicar paginación
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        
+        # Ordenar por nombre
+        query = query.order_by(PriceType.name.asc())
         
         result = await self.db.execute(query)
         price_types = result.scalars().all()
@@ -66,7 +76,7 @@ class PriceTypeService:
         if existing:
             raise ConflictException("El nombre del tipo de precio ya está registrado en esta empresa")
         
-        data_dict = price_type_data.dict()
+        data_dict = price_type_data.model_dump()
         data_dict['company_id'] = company_id
         if point_emission_id:
             data_dict['point_emission_id'] = point_emission_id
