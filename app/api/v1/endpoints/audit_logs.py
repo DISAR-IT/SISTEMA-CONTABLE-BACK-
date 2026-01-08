@@ -86,6 +86,7 @@ async def get_audit_logs_by_table(
     start_date: Optional[datetime] = Query(None, description="Fecha de inicio para filtrar"),
     end_date: Optional[datetime] = Query(None, description="Fecha de fin para filtrar"),
     current_user: User = Depends(require_admin),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener logs de auditoría filtrados por tabla específica (ej: clients, invoices, products)"""
@@ -122,6 +123,7 @@ async def get_audit_logs_by_record(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(100, ge=1, le=500, description="Tamaño de página (máximo 500 para historial completo)"),
     current_user: User = Depends(require_admin),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener todos los logs de auditoría de un registro específico (ej: todos los cambios de un cliente con ID X)"""
@@ -161,5 +163,71 @@ async def get_audit_log(
     return DataResponse(
         data=AuditLogResponse.model_validate(log),
         message="Log de auditoría obtenido"
+    )
+
+
+@router.delete("/{log_id}", response_model=DataResponse[dict])
+async def delete_audit_log(
+    log_id: int = Path(..., description="ID del log de auditoría a eliminar"),
+    current_user: User = Depends(require_admin),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Eliminar un log de auditoría específico por ID"""
+    audit_service = AuditService(db)
+    deleted = await audit_service.delete_audit_log(log_id, emission_point_id)
+    
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Log de auditoría no encontrado o no tienes permisos para eliminarlo"
+        )
+    
+    return DataResponse(
+        data={"deleted_id": log_id},
+        message="Log de auditoría eliminado exitosamente"
+    )
+
+
+@router.delete("/", response_model=DataResponse[dict])
+async def delete_audit_logs(
+    table_name: Optional[str] = Query(None, description="Eliminar logs de una tabla específica"),
+    record_id: Optional[str] = Query(None, description="Eliminar logs de un registro específico"),
+    user_id: Optional[int] = Query(None, description="Eliminar logs de un usuario específico"),
+    action: Optional[str] = Query(None, description="Eliminar logs por acción: CREATE, UPDATE, DELETE"),
+    start_date: Optional[datetime] = Query(None, description="Eliminar logs desde esta fecha"),
+    end_date: Optional[datetime] = Query(None, description="Eliminar logs hasta esta fecha"),
+    current_user: User = Depends(require_admin),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Eliminar logs de auditoría masivamente según filtros.
+    
+    ⚠️ ADVERTENCIA: Esta operación es irreversible. 
+    Se requiere al menos un filtro para evitar eliminaciones accidentales.
+    """
+    # Validar que haya al menos un filtro (por seguridad)
+    if not any([table_name, record_id, user_id, action, start_date, end_date]):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Se requiere al menos un filtro para eliminar logs. Esto previene eliminaciones accidentales."
+        )
+    
+    search_params = AuditLogSearch(
+        table_name=table_name,
+        record_id=record_id,
+        user_id=user_id,
+        action=action,
+        start_date=start_date,
+        end_date=end_date
+    )
+    
+    audit_service = AuditService(db)
+    deleted_count = await audit_service.delete_audit_logs_by_filters(search_params, emission_point_id)
+    
+    return DataResponse(
+        data={"deleted_count": deleted_count},
+        message=f"Se eliminaron {deleted_count} log(s) de auditoría"
     )
 

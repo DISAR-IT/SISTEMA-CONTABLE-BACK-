@@ -277,7 +277,7 @@ async def get_available_receivables(
     
     # Obtener todas las cuentas por cobrar del cliente
     # Filtrar solo las que tienen balance > 0 (no están completamente pagadas)
-    items, total = await receivables_service.list(
+    items, total = await receivables_service.get_accounts_receivable(
         company_id=company_id,
         client_id=client_id,
         status=None,  # No filtrar por status aquí, lo haremos manualmente

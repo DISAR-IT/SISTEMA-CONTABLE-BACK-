@@ -19,8 +19,6 @@ from app.services.xml_invoice_service import (
     firmar_xml_bytes,
 )
 from app.services.certificate_service import get_certificate_bytes_for_signing
-from app.services.company_config_service import CompanyConfigService
-from app.services.crypto import decrypt_text
 
 router = APIRouter()
 
@@ -91,6 +89,7 @@ def invoice_to_dict(invoice):
         "due_date": invoice.due_date,
         "payment_date": invoice.payment_date,
         "access_code": getattr(invoice, "access_code", None),
+        "reason_error": getattr(invoice, "reason_error", None),
         "no_authorization": getattr(invoice, "no_authorization", None),
         
         # Subtotales por tipo de impuesto
@@ -121,11 +120,20 @@ def invoice_to_dict(invoice):
             "identification": invoice.client.identification,
             "email": client_email,
             "phone": client_phone,
+            # Campos requeridos por ClientResponse
+            "client_type": invoice.client.client_type,
+            "is_taxpayer": invoice.client.is_taxpayer,
+            "retention_percentage": invoice.client.retention_percentage,
+            "is_active": invoice.client.is_active,
+            "created_at": invoice.client.created_at,
+            "addresses": getattr(invoice.client, "addresses", []) or [],
+            "phones": getattr(invoice.client, "phones", []) or [],
+            "emails": getattr(invoice.client, "emails", []) or [],
+            "primary_address": invoice.client.primary_address,
         } if invoice.client else None,
         "seller": {
             "id": invoice.seller.id,
             "full_name": invoice.seller.full_name,
-            "business_name": invoice.seller.business_name,
             "identification": invoice.seller.identification,
             "email": seller_email,
             "phone": seller_phone,
@@ -295,6 +303,7 @@ async def update_invoice_authorization(
 @router.get("/{invoice_id}/signed-xml")
 async def get_signed_invoice_xml(
     invoice_id: int,
+    cert_password: str = Query(..., min_length=1, description="Contraseña del certificado .p12 (no se almacena)"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
@@ -352,19 +361,11 @@ async def get_signed_invoice_xml(
     # 4) Generar XML en memoria
     xml_bytes = generar_xml_factura_desde_dict(data, clave_acceso)
 
-    # 5) Cargar certificado y contraseña desde storage/configuración
+    # 5) Cargar certificado desde storage y usar contraseña enviada en el request
     cert_bytes = get_certificate_bytes_for_signing(current_user.id)
-    cfg_service = CompanyConfigService(db)
-    cfg = await cfg_service.get_by_company(company_id)
-    if not cfg or not cfg.signature_path:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Credenciales de firma no configuradas")
-    try:
-        password = decrypt_text(cfg.signature_path)
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="No se pudo descifrar la contraseña")
 
     # 6) Firmar y devolver como JSON en campo data
-    signed_bytes = firmar_xml_bytes(xml_bytes, cert_bytes, password)
+    signed_bytes = firmar_xml_bytes(xml_bytes, cert_bytes, cert_password)
     xml_text = signed_bytes.decode("utf-8")
     return DataResponse(data=xml_text, message="XML firmado generado")
 

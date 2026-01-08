@@ -17,6 +17,7 @@ router = APIRouter()
 async def get_price_types(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    search: Optional[str] = Query(None, description="Término de búsqueda"),
     is_active: Optional[bool] = Query(None, description="Si está activo"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
@@ -24,7 +25,7 @@ async def get_price_types(
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de tipos de precios de la empresa del usuario"""
-    pagination = PaginationParams(page=page, size=size)
+    pagination = PaginationParams(page=page, size=size, search=search)
     price_type_service = PriceTypeService(db)
     price_types, total = await price_type_service.get_price_types(company_id, pagination, is_active, emission_point_id)
     

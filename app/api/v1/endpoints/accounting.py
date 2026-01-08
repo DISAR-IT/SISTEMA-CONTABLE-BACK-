@@ -139,6 +139,7 @@ async def list_journals(
     account_ids: Optional[str] = Query(None, description="IDs de cuentas separados por coma (ej: 1,2,3)"),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """

@@ -1,12 +1,9 @@
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status, Form
+from fastapi import APIRouter, Depends, UploadFile, File, status, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_current_active_user, require_admin, get_company_context
 from app.models.user import User
 from app.services.certificate_service import upload_certificate, get_certificate_metadata, get_certificate_bytes_for_signing
-from app.services.company_config_service import CompanyConfigService
-from app.services.crypto import encrypt_text, decrypt_text
-from app.models.company_config import CompanyConfig
 
 router = APIRouter()
 
@@ -14,6 +11,8 @@ router = APIRouter()
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def upload_p12(
     file: UploadFile = File(...),
+    # Se mantiene el campo por compatibilidad con clientes existentes,
+    # pero ya NO se guarda ni se cifra en DB (CompanyConfig fue eliminado).
     cert_password: str = Form(..., min_length=1),
     current_user: User = Depends(get_current_active_user),
     company_id: int = Depends(get_company_context),
@@ -21,11 +20,7 @@ async def upload_p12(
 ):
     # db se inyecta por consistencia, aunque no se use aquí directamente
     await upload_certificate(current_user.id, company_id, file)
-    # Cifrar y guardar contraseña en CompanyConfig.signature_path
-    encrypted = encrypt_text(cert_password)
-    service = CompanyConfigService(db)
-    await service.upsert(company_id, {"signature_path": encrypted})
-    return {"message": "Certificado subido exitosamente."}
+    return {"message": "Certificado subido exitosamente. La contraseña no se almacena en el sistema."}
 
 
 @router.get("/status/{user_id}")
@@ -54,21 +49,12 @@ async def get_my_certificate_for_signing(
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
-    # Recuperar bytes del certificado y la contraseña descifrada
+    # Recuperar bytes del certificado (ya NO se valida/recupera contraseña desde DB)
     cert_bytes = get_certificate_bytes_for_signing(current_user.id)
-    service = CompanyConfigService(db)
-    cfg = await service.get_by_company(company_id)
-    if not cfg or not cfg.signature_path:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Credenciales de firma no configuradas")
-    try:
-        password = decrypt_text(cfg.signature_path)
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="No se pudo descifrar la contraseña")
-
     # NUNCA devolver el .p12 ni la clave al frontend en producción.
     # Aquí devolvemos indicadores y longitudes para confirmar disponibilidad.
     return {
         "certificate_available": True,
         "certificate_size": len(cert_bytes),
-        "password_available": True
+        "password_available": False
     }

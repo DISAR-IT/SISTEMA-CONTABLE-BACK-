@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_company_context, require_admin_or_vendedor, get_current_active_seller, get_optional_establishment_context, get_establishment_context
-from app.schemas.common import DataResponse, ListResponse
+from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.schemas.stock import (
     ProductStockResponse, 
     StockMovementCreate, 
@@ -27,6 +27,51 @@ from app.models.product import ProductStockMovement, StockMovementType
 
 
 router = APIRouter()
+
+
+def stock_movement_to_dict(movement, product=None, warehouse=None):
+    """Convertir movimiento de stock a diccionario para la respuesta"""
+    # Construir ProductDetail con todos los campos requeridos
+    product_detail = None
+    if product:
+        product_detail = {
+            "id": product.id,
+            "code": product.code,
+            "name": product.name,
+            "description": product.description,
+            "unit_price": product.unit_price,
+            "unit_measure": product.unit_measure,
+            "created_at": product.created_at,
+        }
+    
+    # Construir WarehouseDetail con todos los campos requeridos
+    warehouse_detail = None
+    if warehouse:
+        warehouse_detail = {
+            "id": warehouse.id,
+            "name": warehouse.name,
+            "location": warehouse.location,
+            "is_active": warehouse.is_active,
+            "created_at": warehouse.created_at,
+        }
+    
+    return {
+        "id": movement.id,
+        "product_id": movement.product_id,
+        "warehouse_id": movement.warehouse_id,
+        "type": movement.type.value if hasattr(movement.type, 'value') else str(movement.type),
+        "quantity": movement.quantity,
+        "balance_after": movement.balance_after,
+        "cost_unit": movement.cost_unit,
+        "cost_total": movement.cost_total,
+        "reference": movement.reference,
+        "note": movement.note,
+        "observation": getattr(movement, 'observation', None),
+        "type_adjustment": getattr(movement, 'type_adjustment', None),
+        "created_at": movement.created_at,
+        "product": product_detail,
+        "warehouse": warehouse_detail,
+    }
 
 
 @router.post("/products/{product_id}/movement", response_model=DataResponse[ProductStockResponse])
@@ -72,8 +117,15 @@ async def get_kardex(
 ):
     service = InventoryService(db)
     results = await service.list_kardex(product_id, warehouse_id)
+    # Procesar movimientos usando la función helper
     items = [
-        StockMovementResponse.model_validate(m) if isinstance(m, ProductStockMovement) else m
+        StockMovementResponse.model_validate(
+            stock_movement_to_dict(
+                m,
+                product=getattr(m, 'product', None),
+                warehouse=getattr(m, 'warehouse', None)
+            )
+        )
         for m in results
     ]
     total = len(items)
@@ -163,23 +215,32 @@ async def list_stock_movements(
     Listar movimientos de stock con filtros.
     """
     service = InventoryService(db)
-    pagination = PaginationParams(page=page, size=size)
+    
+    # Convertir movement_type enum a string si existe
+    type_movement_str = movement_type.value if movement_type else None
     
     movements, total = await service.list_all_movements(
         company_id=company_id,
-        pagination=pagination,
+        page=page,
+        size=size,
         warehouse_id=warehouse_id,
         product_id=product_id,
-        movement_type=movement_type,
-        start_date=start_date,
-        end_date=end_date,
+        type_movement=type_movement_str,
+        fecha_desde=start_date,
+        fecha_hasta=end_date,
         point_emission_id=emission_point_id
     )
     
     pages = (total + size - 1) // size
     
+    # Procesar tuplas (ProductStockMovement, Product, Warehouse) usando la función helper
+    movement_responses = [
+        StockMovementResponse.model_validate(stock_movement_to_dict(movement, product, warehouse))
+        for movement, product, warehouse in movements
+    ]
+    
     return ListResponse(
-        data=[StockMovementResponse.model_validate(m) for m in movements],
+        data=movement_responses,
         total=total,
         page=page,
         size=size,
@@ -230,7 +291,6 @@ async def get_kardex_total(
             name=product.name,
             description=product.description,
             unit_price=product.unit_price,
-            cost_price=product.cost_price,
             unit_measure=product.unit_measure,
             created_at=product.created_at,
         )
@@ -319,7 +379,6 @@ async def get_kardex_total_with_prices(
             name=product.name,
             description=product.description,
             unit_price=product.unit_price,
-            cost_price=product.cost_price,
             unit_measure=product.unit_measure,
             created_at=product.created_at,
         )
@@ -420,7 +479,6 @@ async def get_kardex_total_by_warehouse_name(
             name=product.name,
             description=product.description,
             unit_price=product.unit_price,
-            cost_price=product.cost_price,
             unit_measure=product.unit_measure,
             created_at=product.created_at,
         )

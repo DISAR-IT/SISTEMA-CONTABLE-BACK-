@@ -23,6 +23,7 @@ def receivable_to_dict(r):
     return {
         "id": r.id,
         "company_id": r.company_id,
+        "point_emission_id": getattr(r, "point_emission_id", None),
         "client_id": r.client_id,
         "invoice_id": r.invoice_id,
         "sales_note_id": r.sales_note_id,

@@ -28,7 +28,6 @@ def product_to_dict(product):
         "description": product.description,
         "category_id": product.category_id,
         "unit_price": product.unit_price,
-        "cost_price": product.cost_price,
         "currency": product.currency,
         "apply_iva": product.apply_iva,
         "apply_ice": product.apply_ice,
@@ -36,7 +35,9 @@ def product_to_dict(product):
         "apply_irbpnr": product.apply_irbpnr,
         "tax_type": product.tax_type,
         "ice_item_id": product.ice_item_id,
-        "stock_quantity": product.stock_quantity,
+        # Evitar que datos legacy/incorrectos tumben el endpoint:
+        # ProductResponse valida stock_quantity >= 0
+        "stock_quantity": max(int(product.stock_quantity or 0), 0),
         "min_stock": product.min_stock,
         "max_stock": product.max_stock,
         "unit_measure": product.unit_measure,
@@ -58,7 +59,7 @@ def product_to_dict(product):
 @router.get("/", response_model=ListResponse[ProductResponse])
 async def get_products(
     page: int = Query(1, ge=1, description="Número de página"),
-    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    size: int = Query(5000, ge=1, le=5000, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
@@ -395,7 +396,7 @@ async def get_product_prices(
 @router.get("/seller/products", response_model=ListResponse[ProductResponse])
 async def get_products_for_seller(
     page: int = Query(1, ge=1, description="Número de página"),
-    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    size: int = Query(5000, ge=1, le=5000, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_seller: Seller = Depends(get_current_active_seller),
     db: AsyncSession = Depends(get_db)

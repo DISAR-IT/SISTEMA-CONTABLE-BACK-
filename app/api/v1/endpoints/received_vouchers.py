@@ -2,14 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_contador, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
+from app.api.deps import get_current_active_user, require_admin_or_contador, get_db, get_company_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.received_voucher import (
     ReceivedVoucherCreate, ReceivedVoucherUpdate, ReceivedVoucherResponse,
     ReceivedVoucherSearch, ImportTxtResponse, ImportTxtVoucherData,
-    RegisterSuppliersRequest, RegisterSuppliersResponse,
-    LoadXmlRequest, LoadXmlResponse
+    RegisterSuppliersResponse, FetchVoucherRequest, HomologateVoucherRequest,
+    ProcessVouchersRequest
 )
 from app.models.received_voucher import ReceivedVoucherStatus
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -36,6 +36,7 @@ def received_voucher_to_dict(voucher):
         "omission_code_product_service": voucher.omission_code_product_service,
         "issuer_ruc": voucher.issuer_ruc,
         "issuer_business_name": voucher.issuer_business_name,
+        "establishment_address": voucher.establishment_address,
         "receiver_identification": voucher.receiver_identification,
         "value_without_taxes": float(voucher.value_without_taxes) if voucher.value_without_taxes else 0,
         "tax": float(voucher.tax) if voucher.tax else 0,
@@ -54,6 +55,8 @@ def received_voucher_to_dict(voucher):
                 "price_without_tax": float(item.price_without_tax) if item.price_without_tax else 0,
                 "tax_rate_percentage": float(item.tax_rate_percentage) if item.tax_rate_percentage else 0,
                 "tax": float(item.tax) if item.tax else 0,
+                "created_at": item.created_at,
+                "product_id": item.product_id
             }
             for item in (voucher.items or [])
         ],
@@ -168,6 +171,7 @@ async def import_txt_file(
     file: UploadFile = File(..., description="Archivo TXT con comprobantes"),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Importar archivo TXT con formato específico del SRI"""
@@ -188,8 +192,11 @@ async def import_txt_file(
                 detail="El archivo está vacío"
             )
         
+        
         voucher_service = ReceivedVoucherService(db)
-        vouchers_data = await voucher_service.import_txt_file(file_content, company_id)
+        vouchers_data = await voucher_service.import_txt_file(
+            file_content, company_id, point_emission_id=emission_point_id
+        )
         
         # Verificar que se hayan parseado comprobantes
         if not vouchers_data:
@@ -226,10 +233,58 @@ async def import_txt_file(
             detail=f"Error al procesar el archivo: {str(e)}"
         )
 
+@router.post("/fetch-from-sri", response_model=ImportTxtResponse)
+async def fetch_voucher_from_sri(
+    request: FetchVoucherRequest,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener datos de UN comprobante desde SRI usando clave de acceso (emula importación TXT de 1 item)"""
+    try:
+        voucher_service = ReceivedVoucherService(db)
+        voucher_data = await voucher_service.fetch_voucher_from_sri(
+            request.access_key, company_id, point_emission_id=emission_point_id
+        )
+        
+        if not voucher_data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No se encontró o no se pudo autorizar el comprobante en SRI"
+            )
+        
+        # Convertir a formato de respuesta igual al de importación TXT
+        # El modelo de respuesta espera una lista
+        try:
+             voucher_response_item = ImportTxtVoucherData(**voucher_data)
+        except Exception as e:
+             raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Error validando datos del SRI: {str(e)}"
+             )
+
+        return ImportTxtResponse(
+            success=True,
+            message="Comprobante obtenido exitosamente",
+            data=[voucher_response_item]
+        )
+
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al procesar la solicitud: {str(e)}"
+        )
 
 @router.post("/register-suppliers", response_model=RegisterSuppliersResponse)
 async def register_suppliers(
-    request: RegisterSuppliersRequest,
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
@@ -238,7 +293,7 @@ async def register_suppliers(
     try:
         voucher_service = ReceivedVoucherService(db)
         result = await voucher_service.register_suppliers_from_vouchers(
-            request.vouchers, company_id
+            company_id
         )
         
         return RegisterSuppliersResponse(
@@ -284,37 +339,7 @@ async def update_received_voucher(
         )
 
 
-@router.post("/load-xml", response_model=LoadXmlResponse)
-async def load_xml_vouchers(
-    request: LoadXmlRequest,
-    current_user: User = Depends(require_admin_or_contador),
-    company_id: int = Depends(get_company_context),
-    establishment_id: int = Depends(get_establishment_context),
-    emission_point_id: int = Depends(get_establishment_context),
-    db: AsyncSession = Depends(get_db)
-):
-    """Cargar/guardar comprobantes desde XML (preview guardado)"""
-    try:
-        voucher_service = ReceivedVoucherService(db)
-        saved_vouchers = await voucher_service.load_xml_vouchers(
-            request.vouchers, company_id, establishment_id, emission_point_id
-        )
-        
-        voucher_responses = [
-            ReceivedVoucherResponse.model_validate(received_voucher_to_dict(voucher))
-            for voucher in saved_vouchers
-        ]
-        
-        return LoadXmlResponse(
-            success=True,
-            message="Comprobantes guardados exitosamente",
-            data=voucher_responses
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al guardar comprobantes: {str(e)}"
-        )
+
 
 
 @router.delete("/{voucher_id}", response_model=DataResponse[None])
@@ -339,3 +364,58 @@ async def delete_received_voucher(
             detail=str(e)
         )
 
+
+@router.post("/{voucher_id}/homologate", response_model=DataResponse[None])
+async def homologate_voucher(
+    voucher_id: int,
+    homologation_data: HomologateVoucherRequest,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Homologar items de comprobante con productos internos"""
+    try:
+        voucher_service = ReceivedVoucherService(db)
+        await voucher_service.homologate_items(
+            voucher_id, homologation_data.items, company_id
+        )
+        
+        return DataResponse(
+            data=None,
+            message="Homologación realizada exitosamente"
+        )
+    except NotFoundException as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al homologar items: {str(e)}"
+        )
+
+
+@router.post("/process-vouchers", response_model=DataResponse[dict])
+async def process_vouchers(
+    request: ProcessVouchersRequest,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Procesar lista de vouchers para convertirlos en compras (Draft)"""
+    try:
+        voucher_service = ReceivedVoucherService(db)
+        result = await voucher_service.process_vouchers_to_purchases(
+            request.voucher_ids, company_id, current_user.id
+        )
+        
+        return DataResponse(
+            data=result,
+            message=f"Procesamiento completado. {result['processed_count']} vouchers procesados."
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al procesar vouchers: {str(e)}"
+        )
