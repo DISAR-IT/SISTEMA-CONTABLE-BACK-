@@ -1,5 +1,6 @@
 from typing import Generator, Optional
 from fastapi import Depends, HTTPException, status, Request
+from starlette.requests import HTTPConnection
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,7 +208,7 @@ async def get_current_active_seller(
 
 
 async def permission_guard(
-    request: Request,
+    request: HTTPConnection,
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Guarda de permisos opcional y no intrusiva.
@@ -253,7 +254,7 @@ async def permission_guard(
     route_path = getattr(route, "path", None)
     if not methods or not route_path:
         return
-    method = request.method.upper()
+    method = request.scope.get("method", "GET").upper()
     tag = None
     try:
         tag_list = getattr(route, "tags", []) or []

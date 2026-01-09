@@ -1,3 +1,4 @@
+import app.api.v1.endpoints.invoices_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
@@ -15,6 +16,7 @@ api_router.include_router(services.router, prefix="/services", tags=["servicios"
 api_router.include_router(products.router, prefix="/products", tags=["productos"])
 api_router.include_router(product_suppliers.router, prefix="/product-suppliers", tags=["product suppliers"])
 api_router.include_router(invoices.router, prefix="/invoices", tags=["facturas"])
+api_router.include_router(app.api.v1.endpoints.invoices_ws.router, prefix="/invoices", tags=["facturas-ws"]) # WS endpoint at /invoices/ws/{id}
 api_router.include_router(suppliers.router, prefix="/suppliers", tags=["proveedores"])
 api_router.include_router(purchases.router, prefix="/purchases", tags=["compras"])
 api_router.include_router(purchase_settlements.router, prefix="/purchase_settlements", tags=["liquidaciones de compra"])
