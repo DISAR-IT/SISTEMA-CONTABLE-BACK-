@@ -16,8 +16,13 @@ class ServiceService:
     
     async def get_service_by_id(self, service_id: int, company_id: int) -> Optional[Service]:
         """Obtener servicio por ID y empresa"""
+        from app.models.price_type import ServicePrice
         result = await self.db.execute(
-            select(Service).where(Service.id == service_id, Service.company_id == company_id)
+            select(Service)
+            .options(
+                selectinload(Service.prices).selectinload(ServicePrice.price_type)
+            )
+            .where(Service.id == service_id, Service.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
@@ -32,10 +37,17 @@ class ServiceService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ServiceSearch] = None
+        search_params: Optional[ServiceSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Service], int]:
         """Obtener lista de servicios con paginación filtrados por empresa"""
-        query = select(Service).where(Service.company_id == company_id)
+        from app.models.price_type import ServicePrice
+        query = select(Service).options(
+            selectinload(Service.prices).selectinload(ServicePrice.price_type)
+        ).where(Service.company_id == company_id)
+
+        if point_emission_id:
+            query = query.where(Service.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -64,7 +76,7 @@ class ServiceService:
         
         return services, total
     
-    async def create_service(self, service_data: ServiceCreate, company_id: int) -> Service:
+    async def create_service(self, service_data: ServiceCreate, company_id: int, point_emission_id: Optional[int] = None) -> Service:
         """Crear nuevo servicio"""
         # Verificar código único en la empresa
         existing_service = await self.get_service_by_code(service_data.code, company_id)
@@ -81,13 +93,15 @@ class ServiceService:
         # Crear servicio
         service_data_dict = service_data.dict()
         service_data_dict['company_id'] = company_id
+        service_data_dict['point_emission_id'] = point_emission_id
         service = Service(**service_data_dict)
         
         self.db.add(service)
         await self.db.commit()
-        await self.db.refresh(service)
         
-        return service
+        # Obtener el servicio creado con sus relaciones
+        created_service = await self.get_service_by_id(service.id, company_id)
+        return created_service
     
     async def update_service(self, service_id: int, service_data: ServiceUpdate, company_id: int) -> Service:
         """Actualizar servicio"""

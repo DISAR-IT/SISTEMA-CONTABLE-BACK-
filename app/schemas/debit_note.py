@@ -2,7 +2,8 @@ from pydantic import BaseModel, Field, validator
 from typing import Optional, List
 from datetime import date
 from decimal import Decimal
-from app.models.invoice import InvoiceStatus, PaymentMethod
+from app.models.invoice import InvoiceStatus
+from app.models.common import PaymentMethod
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 
 

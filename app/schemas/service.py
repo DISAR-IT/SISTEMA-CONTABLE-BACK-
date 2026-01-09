@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from decimal import Decimal
 from app.models.service import ServiceCategory
@@ -45,6 +45,9 @@ class ServiceBase(BaseModel):
     tax_type: TaxType = Field(TaxType.FIFTEEN, description="Tipo de impuesto")
     ice_item_id: Optional[int] = Field(None, description="ID del ICE Item asociado (opcional)")
     
+    # Peso
+    peso: Optional[Decimal] = Field(None, ge=0, description="Peso del servicio")
+    
     # Configuración de facturación
     is_active: bool = Field(True, description="Si el servicio está activo")
 
@@ -71,12 +74,16 @@ class ServiceUpdate(BaseModel):
     tax_type: Optional[TaxType] = None
     ice_item_id: Optional[int] = None
     
+    # Peso
+    peso: Optional[Decimal] = Field(None, ge=0)
+    
     # Configuración de facturación
     is_active: Optional[bool] = None
 
 
 class ServiceResponse(ServiceBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
+    prices: Optional[List['ServicePriceResponse']] = None
     
     @property
     def full_name(self) -> str:
@@ -95,3 +102,10 @@ class ServiceSearch(BaseModel):
     apply_ice: Optional[bool] = None
     apply_irbpnr: Optional[bool] = None
     tax_type: Optional[TaxType] = None
+
+
+# Importar ServicePriceResponse para evitar referencias circulares
+from app.schemas.price_type import ServicePriceResponse
+
+# Actualizar las referencias circulares
+ServiceResponse.model_rebuild()

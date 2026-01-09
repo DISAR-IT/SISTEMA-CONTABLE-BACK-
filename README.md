@@ -57,7 +57,7 @@ injoe-contbill/
 - Tesorería
   - `BankAccount (checking/savings)`, `CashMovement (income/expense)`
 - CxC/CxP
-  - `AccountReceivable`, `AccountReceivablePayment` (status `pending/partial/paid`)
+  - `AccountReceivable` (status `pending/partial/paid`)
   - `AccountPayable`, `AccountPayablePayment` (status `pending/partial/paid`)
 - Otros
   - `Product`, `Service`, `Client`, `Supplier`, `Establishment`, `Company`, `CompanyConfig`
@@ -111,8 +111,7 @@ Fechas: ISO (YYYY-MM-DD). Montos: decimales.
   - GET `/v1/receivables/{id}` → detalle
   - POST `/v1/receivables` → crear CxC manual
   - PUT `/v1/receivables/{id}` → actualizar (vencimiento, status, moneda)
-  - POST `/v1/receivables/payments` → registrar cobro
-    - Body: `{ accounts_receivable_id, date, amount, payment_method, bank_account_id? }`
+  - PUT `/v1/receivables/invoices/{invoice_id}/schedule` → actualizar plan de cuotas
 - CxP `/v1/payables`
   - GET `/v1/payables?page&size&supplier_id&status` → lista paginada
   - GET `/v1/payables/{id}` → detalle
@@ -218,15 +217,6 @@ Login:
 curl -X POST "http://localhost:8000/api/v1/auth/login" \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@contbill.com","password":"admin123"}'
-```
-
-Cobro CxC:
-```
-curl -X POST "http://localhost:8000/api/v1/receivables/payments" \
-  -H "Authorization: Bearer <token>" \
-  -H "X-Company-ID: 1" \
-  -H "Content-Type: application/json" \
-  -d '{"accounts_receivable_id":1,"date":"2025-10-30","amount":60.0,"payment_method":"transfer","bank_account_id":22}'
 ```
 
 Pago CxP:

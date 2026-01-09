@@ -28,8 +28,12 @@ class SupplierService:
         self,
         company_id: int,
         pagination: PaginationParams,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Supplier], int]:
         query = select(Supplier).where(Supplier.company_id == company_id)
+
+        if point_emission_id:
+            query = query.where(Supplier.point_emission_id == point_emission_id)
         
         # Contar total
         count_query = select(Supplier.id).select_from(query.subquery())
@@ -42,13 +46,14 @@ class SupplierService:
         suppliers = result.scalars().all()
         return suppliers, total
     
-    async def create_supplier(self, data: SupplierCreate, company_id: int) -> Supplier:
+    async def create_supplier(self, data: SupplierCreate, company_id: int, point_emission_id: Optional[int] = None) -> Supplier:
         # Identificación única por empresa
         existing = await self.get_supplier_by_identification(data.identification, company_id)
         if existing:
             raise ConflictException("La identificación ya está registrada en esta empresa")
         data_dict = data.dict()
         data_dict['company_id'] = company_id
+        data_dict['point_emission_id'] = point_emission_id
         supplier = Supplier(**data_dict)
         self.db.add(supplier)
         await self.db.commit()

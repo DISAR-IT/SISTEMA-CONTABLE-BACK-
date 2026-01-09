@@ -15,6 +15,7 @@ class FixedAsset(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     account_id = Column(Integer, ForeignKey("accounts.id"), nullable=False)
     code = Column(String(50), nullable=False)
     name = Column(String(255), nullable=False)

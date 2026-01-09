@@ -5,7 +5,7 @@ from app.api.deps import require_admin_or_contador, get_company_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse
-from app.schemas.payroll import EmployeeCreate, EmployeeResponse, PayrollCreate, PayrollResponse
+from app.schemas.payroll import EmployeeCreate, EmployeeResponse, PayrollCreate, PayrollResponse, VacationCreate, VacationResponse, VacationSummary, VacationUpdate
 from app.services.payroll_service import PayrollService
 from app.services.accounting_integration import AccountingIntegrationService
 from app.models.user import User
@@ -26,6 +26,94 @@ async def list_employees(current_user: User = Depends(require_admin_or_contador)
     service = PayrollService(db)
     items = await service.list_employees(company_id)
     return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Empleados")
+
+
+
+@router.post("/employees/{employee_id}/vacations", response_model=DataResponse[VacationResponse])
+async def create_vacation(
+    employee_id: int,
+    body: VacationCreate,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        vacation = await service.create_vacation(company_id, employee_id, body)
+        return DataResponse(data=vacation, message="Vacaciones registradas")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ConflictException as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+
+
+@router.get("/employees/{employee_id}/vacations", response_model=ListResponse[VacationResponse])
+async def list_vacations(
+    employee_id: int,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        items = await service.list_vacations(company_id, employee_id)
+        return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Vacaciones")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/employees/{employee_id}/vacation-summary", response_model=DataResponse[VacationSummary])
+async def get_vacation_summary(
+    employee_id: int,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        summary = await service.get_vacation_summary(company_id, employee_id)
+        return DataResponse(data=summary, message="Resumen de vacaciones")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.put("/employees/{employee_id}/vacations/{vacation_id}", response_model=DataResponse[VacationResponse])
+async def update_vacation(
+    employee_id: int,
+    vacation_id: int,
+    body: VacationUpdate,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        updated = await service.update_vacation(company_id, employee_id, vacation_id, body)
+        return DataResponse(data=updated, message="Vacación actualizada")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ConflictException as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+
+
+@router.delete("/employees/{employee_id}/vacations/{vacation_id}")
+async def delete_vacation(
+    employee_id: int,
+    vacation_id: int,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        await service.delete_vacation(company_id, employee_id, vacation_id)
+        return DataResponse(data=None, message="Vacación eliminada")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
 @router.post("/payrolls", response_model=DataResponse[PayrollResponse])

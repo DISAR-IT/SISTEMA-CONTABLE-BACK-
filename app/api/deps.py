@@ -1,11 +1,13 @@
 from typing import Generator, Optional
 from fastapi import Depends, HTTPException, status, Request
+from starlette.requests import HTTPConnection
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.exceptions import CredentialsException, PermissionDeniedException
 from app.models.user import User, UserRole
+from app.models.seller import Seller
 from app.services.auth_service import AuthService
 from app.services.user_service import UserService
 from app.services.rbac_service import RBACService
@@ -16,14 +18,39 @@ from sqlalchemy import select
 security = HTTPBearer()
 
 
+# Dependencia mejorada que configura user_id en session.info para auditoría
+async def get_db_with_audit(
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+) -> AsyncSession:
+    """Obtener sesión de base de datos con user_id configurado para auditoría.
+    
+    Configura session.info["user_id"] si está disponible en request.state.
+    Esto permite que los listeners de auditoría accedan al user_id.
+    """
+    # Intentar obtener user_id desde request.state
+    # Se puede configurar en un middleware o en get_current_user
+    user_id = getattr(request.state, "user_id", None)
+    if user_id is not None:
+        db.info["user_id"] = user_id
+    
+    return db
+
+
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: AsyncSession = Depends(get_db)
 ) -> User:
-    """Obtener usuario actual desde token JWT"""
+    """Obtener usuario actual desde token JWT y configurar user_id para auditoría."""
     auth_service = AuthService(db)
     try:
         user = await auth_service.get_current_user(credentials.credentials)
+        # Configurar user_id en request.state para auditoría
+        request.state.user_id = user.id
+        # También configurarlo directamente en session.info para auditoría
+        if hasattr(db, 'info') and db.info is not None:
+            db.info["user_id"] = user.id
         return user
     except Exception as e:
         raise CredentialsException(str(e))
@@ -134,12 +161,54 @@ async def get_company_context(request: Request) -> int:
     return int(company_id)
 
 
+async def get_establishment_context(request: Request) -> int:
+    """Obtener establishment_id (punto de emisión) desde el middleware (headers)."""
+    establishment_id = getattr(request.state, "emission_point_id", None)
+    if establishment_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Establishment context not provided")
+    return int(establishment_id)
+
+
+async def get_optional_establishment_context(request: Request) -> Optional[int]:
+    """Obtener establishment_id (punto de emisión) desde el middleware (headers) de forma opcional."""
+    establishment_id = getattr(request.state, "emission_point_id", None)
+    if establishment_id is None:
+        return None
+    return int(establishment_id)
+
+
 async def get_rbac_service(db: AsyncSession = Depends(get_db)) -> RBACService:
     return RBACService(db)
 
 
-async def permission_guard(
+async def get_current_seller(
     request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db)
+) -> Seller:
+    """Obtener vendedor actual desde token JWT"""
+    auth_service = AuthService(db)
+    try:
+        seller = await auth_service.get_current_seller(credentials.credentials)
+        # Configurar seller_id en request.state para auditoría si es necesario
+        request.state.seller_id = seller.id
+        request.state.company_id = seller.company_id
+        return seller
+    except Exception as e:
+        raise CredentialsException(str(e))
+
+
+async def get_current_active_seller(
+    current_seller: Seller = Depends(get_current_seller)
+) -> Seller:
+    """Obtener vendedor actual activo"""
+    if not current_seller.is_active:
+        raise CredentialsException("Vendedor inactivo")
+    return current_seller
+
+
+async def permission_guard(
+    request: HTTPConnection,
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Guarda de permisos opcional y no intrusiva.
@@ -185,7 +254,7 @@ async def permission_guard(
     route_path = getattr(route, "path", None)
     if not methods or not route_path:
         return
-    method = request.method.upper()
+    method = request.scope.get("method", "GET").upper()
     tag = None
     try:
         tag_list = getattr(route, "tags", []) or []

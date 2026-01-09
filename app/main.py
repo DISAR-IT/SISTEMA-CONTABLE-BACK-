@@ -8,6 +8,7 @@ from app.core.database import engine, AsyncSessionLocal
 from app.core.database import Base
 from app.api.v1.api import api_router
 from app.services.rbac_service import RBACService
+from app.core import audit  # Importar listeners de auditoría
 from sqlalchemy import text
 
 
@@ -98,6 +99,8 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description=settings.APP_DESCRIPTION,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    docs_url=f"{settings.API_V1_STR}/docs",
+    redoc_url=f"{settings.API_V1_STR}/redoc",
     lifespan=lifespan
 )
 
@@ -133,8 +136,8 @@ async def root():
     return {
         "message": "Bienvenido a ContBill API",
         "version": settings.APP_VERSION,
-        "docs": "/docs",
-        "redoc": "/redoc"
+        "docs": "/api/v1/docs",
+        "redoc": "/api/v1/redoc"
     }
 
 

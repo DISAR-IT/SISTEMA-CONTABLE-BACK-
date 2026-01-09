@@ -3,6 +3,7 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
 from app.core.database import Base
+from sqlalchemy.orm import relationship
 
 
 class InvoiceStatus(str, enum.Enum):
@@ -15,24 +16,25 @@ class InvoiceStatus(str, enum.Enum):
     CANCELLED = "cancelled"   # Cancelada
 
 
-class PaymentMethod(str, enum.Enum):
-    CASH = "cash"
-    TRANSFER = "transfer"
-    CARD = "card"
-    CHECK = "check"
-
-
 class Invoice(Base):
     __tablename__ = "invoices"
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     invoice_number = Column(String(20), index=True, nullable=False)  # Ya no es único globalmente
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    seller_id = Column(Integer, ForeignKey("sellers.id"), nullable=True)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
+    credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     # Código de acceso (49 dígitos) para procesos de firma electrónica o consulta
     access_code = Column(String(64), unique=True, index=True)
+    # XML firmado devuelto por el servicio de firma (almacenado para consulta/descarga)
+    xml_content = Column(Text, nullable=True)
+    # Motivo del error devuelto por SRI/microservicio (p.ej. sriMessages)
+    reason_error = Column(Text, nullable=True)
     # Número de autorización (cuando aplique). Campo opcional editable por endpoint dedicado
     no_authorization = Column(String(60))
     
@@ -60,7 +62,7 @@ class Invoice(Base):
     
     # Estado y método de pago
     status = Column(Enum(InvoiceStatus), default=InvoiceStatus.DRAFT, nullable=False)
-    payment_method = Column(Enum(PaymentMethod))
+    payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
     
     # Información adicional
     notes = Column(Text)
@@ -75,9 +77,13 @@ class Invoice(Base):
     # Relaciones
     company = relationship("Company", back_populates="invoices")
     client = relationship("Client", back_populates="invoices")
+    seller = relationship("Seller", back_populates="invoices")
+    category = relationship("Category")
+    credit_type = relationship("CreditType")
     created_by_user = relationship("User", back_populates="invoices_created")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")
+    payment_form = relationship("PaymentForm")
     
     def __repr__(self):
         return f"<Invoice(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"
@@ -103,6 +109,7 @@ class InvoiceItem(Base):
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"))
     service_id = Column(Integer, ForeignKey("services.id"))
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
     
     # Detalles del item
     description = Column(String(500), nullable=False)
@@ -124,6 +131,7 @@ class InvoiceItem(Base):
     invoice = relationship("Invoice", back_populates="items")
     product = relationship("Product", back_populates="invoice_items")
     service = relationship("Service", back_populates="invoice_items")
+    warehouse = relationship("Warehouse")
     
     def __repr__(self):
         return f"<InvoiceItem(id={self.id}, description='{self.description}', quantity={self.quantity})>"

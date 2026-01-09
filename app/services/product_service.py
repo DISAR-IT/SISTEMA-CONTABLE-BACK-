@@ -1,12 +1,12 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import NotFoundException, ConflictException
+from app.core.exceptions import NotFoundException, ConflictException, ValidationException
 from app.models.product import Product, ProductCategory, ProductStockMovement, StockMovementType
 from app.models.ice_item import ICEItem
-from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch
+from app.schemas.product import ProductCreate, ProductUpdate, ProductSearch, ProductCategoryUpdate
 from app.schemas.common import PaginationParams
 
 
@@ -14,19 +14,50 @@ class ProductService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
+    def _normalize_product_code(self, code: Optional[str]) -> Optional[str]:
+        """Normaliza el código de producto para evitar errores por espacios en blanco."""
+        if code is None:
+            return None
+        normalized = code.strip()
+        if not normalized:
+            return ""
+        return normalized
+    
+    def _validate_product_code(self, code: str) -> str:
+        """Valida y normaliza el código de producto (sin espacios en blanco)."""
+        normalized = self._normalize_product_code(code) or ""
+        if not normalized:
+            raise ValidationException("El código no puede estar vacío ni contener solo espacios en blanco")
+        if any(ch.isspace() for ch in normalized):
+            raise ValidationException("El código no debe contener espacios en blanco")
+        return normalized
+    
     async def get_product_by_id(self, product_id: int, company_id: int) -> Optional[Product]:
         """Obtener producto por ID y empresa"""
+        from app.models.price_type import ProductPrice
         result = await self.db.execute(
             select(Product)
-            .options(selectinload(Product.category))
+            .options(
+                selectinload(Product.category),
+                selectinload(Product.prices).selectinload(ProductPrice.price_type)
+            )
             .where(Product.id == product_id, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
     async def get_product_by_code(self, code: str, company_id: int) -> Optional[Product]:
         """Obtener producto por código y empresa"""
+        code = (self._normalize_product_code(code) or "")
+        if not code:
+            return None
+        from app.models.price_type import ProductPrice
         result = await self.db.execute(
-            select(Product).where(Product.code == code, Product.company_id == company_id)
+            select(Product)
+            .options(
+                selectinload(Product.category),
+                selectinload(Product.prices).selectinload(ProductPrice.price_type)
+            )
+            .where(Product.code == code, Product.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
@@ -41,10 +72,19 @@ class ProductService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ProductSearch] = None
+
+        search_params: Optional[ProductSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Product], int]:
         """Obtener lista de productos con paginación filtrados por empresa"""
-        query = select(Product).options(selectinload(Product.category)).where(Product.company_id == company_id)
+        from app.models.price_type import ProductPrice
+        query = select(Product).options(
+            selectinload(Product.category),
+            selectinload(Product.prices).selectinload(ProductPrice.price_type)
+        ).where(Product.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(Product.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -67,9 +107,9 @@ class ProductService:
                     query = query.where(Product.stock_quantity > Product.min_stock)
         
         # Contar total
-        count_query = select(Product.id).select_from(query.subquery())
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = int(total_result.scalar() or 0)
         
         # Aplicar paginación
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
@@ -79,10 +119,12 @@ class ProductService:
         
         return products, total
     
-    async def create_product(self, product_data: ProductCreate, company_id: int) -> Product:
+    async def create_product(self, product_data: ProductCreate, company_id: int, point_emission_id: Optional[int] = None) -> Product:
         """Crear nuevo producto"""
+        normalized_code = self._validate_product_code(product_data.code)
+
         # Verificar código único en la empresa
-        existing_product = await self.get_product_by_code(product_data.code, company_id)
+        existing_product = await self.get_product_by_code(normalized_code, company_id)
         if existing_product:
             raise ConflictException("El código ya está registrado en esta empresa")
         
@@ -101,7 +143,9 @@ class ProductService:
         
         # Crear producto
         product_data_dict = product_data.dict(exclude_none=True)
+        product_data_dict["code"] = normalized_code
         product_data_dict['company_id'] = company_id
+        product_data_dict['point_emission_id'] = point_emission_id
         
         # Si no se proporciona category_id, buscar una categoría existente
         if not product_data_dict.get('category_id'):
@@ -135,10 +179,12 @@ class ProductService:
             raise NotFoundException("Producto no encontrado")
         
         # Verificar código único si se está actualizando
-        if product_data.code and product_data.code != product.code:
-            existing_product = await self.get_product_by_code(product_data.code, company_id)
-            if existing_product:
-                raise ConflictException("El código ya está registrado en esta empresa")
+        if product_data.code is not None:
+            normalized_code = self._validate_product_code(product_data.code)
+            if normalized_code != product.code:
+                existing_product = await self.get_product_by_code(normalized_code, company_id)
+                if existing_product:
+                    raise ConflictException("El código ya está registrado en esta empresa")
         
         # Verificar código de barras único si se está actualizando
         if product_data.barcode and product_data.barcode != product.barcode:
@@ -148,6 +194,8 @@ class ProductService:
         
         # Actualizar campos
         update_data = product_data.model_dump(exclude_unset=True)
+        if "code" in update_data:
+            update_data["code"] = self._validate_product_code(update_data["code"])
 
         # Validar ice_item_id si viene provisto en la actualización
         if 'ice_item_id' in update_data and update_data['ice_item_id'] is not None:
@@ -168,10 +216,54 @@ class ProductService:
         return product
     
     async def delete_product(self, product_id: int, company_id: int) -> bool:
-        """Eliminar producto permanentemente"""
+        """Eliminar producto permanentemente y sus relaciones en cascada"""
         product = await self.get_product_by_id(product_id, company_id)
         if not product:
             raise NotFoundException("Producto no encontrado")
+        
+        # Importar modelos necesarios para eliminación en cascada
+        from app.models.product import ProductStockMovement
+        from app.models.product_stock import ProductStock
+        from app.models.price_type import ProductPrice
+        from app.models.invoice import InvoiceItem
+        from app.models.sales_note import SalesNoteItem
+        
+        # Eliminar Movimientos de Stock
+        await self.db.execute(
+            delete(ProductStockMovement)
+            .where(ProductStockMovement.product_id == product_id, ProductStockMovement.company_id == company_id)
+        )
+        
+        # Eliminar Stocks (Inventario por bodega)
+        await self.db.execute(
+            delete(ProductStock)
+            .where(ProductStock.product_id == product_id)
+        )
+        
+        # Eliminar Precios
+        await self.db.execute(
+            delete(ProductPrice)
+            .where(ProductPrice.product_id == product_id)
+        )
+
+        # Eliminar Items de Notas de Venta
+        await self.db.execute(
+            delete(SalesNoteItem)
+            .where(SalesNoteItem.product_id == product_id)
+        )
+
+        # Eliminar Items de Facturas
+        await self.db.execute(
+            delete(InvoiceItem)
+            .where(InvoiceItem.product_id == product_id)
+        )
+
+        # Eliminar Product Suppliers
+        from app.models.product import ProductSupplier
+        await self.db.execute(
+            delete(ProductSupplier)
+            .where(ProductSupplier.product_id == product_id)
+        )
         
         # Eliminar producto permanentemente
         await self.db.execute(
@@ -326,3 +418,55 @@ class ProductService:
         await self.db.commit()
 
         return product
+
+    async def update_product_category(self, category_id: int, category_data: ProductCategoryUpdate, company_id: int):
+        """Actualizar categoría de producto"""
+        from app.models.product import ProductCategory
+        
+        # Buscar la categoría
+        result = await self.db.execute(
+            select(ProductCategory).where(ProductCategory.id == category_id, ProductCategory.company_id == company_id)
+        )
+        category = result.scalar_one_or_none()
+        
+        if not category:
+            raise NotFoundException("Categoría no encontrada")
+            
+        update_data = category_data.model_dump(exclude_unset=True)
+        
+        if update_data:
+            await self.db.execute(
+                update(ProductCategory)
+                .where(ProductCategory.id == category_id)
+                .values(**update_data)
+            )
+            await self.db.commit()
+            await self.db.refresh(category)
+            
+        return category
+
+    async def delete_product_category(self, category_id: int, company_id: int):
+        """Eliminar categoría de producto"""
+        from app.models.product import ProductCategory
+        
+        # Buscar la categoría
+        result = await self.db.execute(
+            select(ProductCategory).where(ProductCategory.id == category_id, ProductCategory.company_id == company_id)
+        )
+        category = result.scalar_one_or_none()
+        
+        if not category:
+            raise NotFoundException("Categoría no encontrada")
+            
+        # Verificar si hay productos asociados
+        products_result = await self.db.execute(
+            select(Product).where(Product.category_id == category_id)
+        )
+        if products_result.first():
+            raise ConflictException("No se puede eliminar la categoría porque tiene productos asociados")
+            
+        await self.db.execute(
+            delete(ProductCategory).where(ProductCategory.id == category_id)
+        )
+        await self.db.commit()
+        return True

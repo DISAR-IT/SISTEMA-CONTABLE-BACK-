@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.payables import AccountsPayableStatus
-from app.models.invoice import PaymentMethod
+from app.models.common import PaymentMethod
 
 
 class AccountPayableBase(BaseModel):

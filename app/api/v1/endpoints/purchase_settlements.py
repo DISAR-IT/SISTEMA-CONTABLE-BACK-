@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_db, get_company_context, get_optional_establishment_context
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.purchase_settlement import (
     PurchaseSettlementCreate, PurchaseSettlementUpdate, PurchaseSettlementResponse,
@@ -101,6 +101,7 @@ async def get_purchase_settlements(
     is_overdue: Optional[bool] = Query(None, description="Si está vencida"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
@@ -112,7 +113,7 @@ async def get_purchase_settlements(
         is_overdue=is_overdue
     )
     service = PurchaseSettlementService(db)
-    settlements, total = await service.get_many(company_id, pagination, search_params)
+    settlements, total = await service.get_purchase_settlements(company_id, pagination, search_params, point_emission_id)
     pages = (total + size - 1) // size
     responses = [PurchaseSettlementResponse.model_validate(settlement_to_dict(s)) for s in settlements]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de liquidaciones obtenida")
@@ -126,7 +127,7 @@ async def get_purchase_settlement(
     db: AsyncSession = Depends(get_db)
 ):
     service = PurchaseSettlementService(db)
-    settlement = await service.get_by_id(settlement_id, company_id)
+    settlement = await service.get_purchase_settlement_by_id(settlement_id, company_id)
     if not settlement:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Liquidación no encontrada")
     return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="Liquidación obtenida")
@@ -137,11 +138,12 @@ async def create_purchase_settlement(
     body: PurchaseSettlementCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = PurchaseSettlementService(db)
-        settlement = await service.create(body, company_id, current_user.id)
+        settlement = await service.create_purchase_settlement(body, company_id, current_user.id, point_emission_id)
         return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="Liquidación creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -159,7 +161,7 @@ async def update_purchase_settlement_authorization(
 ):
     try:
         service = PurchaseSettlementService(db)
-        settlement = await service.update_authorization(settlement_id, company_id, body)
+        settlement = await service.update_purchase_settlement_authorization(settlement_id, company_id, body)
         return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="No de autorización actualizado exitosamente")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -177,7 +179,7 @@ async def update_purchase_settlement(
 ):
     try:
         service = PurchaseSettlementService(db)
-        settlement = await service.update(settlement_id, body, company_id)
+        settlement = await service.update_purchase_settlement(settlement_id, body, company_id)
         return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="Liquidación actualizada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -195,7 +197,7 @@ async def update_purchase_settlement_status(
 ):
     try:
         service = PurchaseSettlementService(db)
-        settlement = await service.update_status(settlement_id, body, company_id)
+        settlement = await service.update_purchase_settlement_status(settlement_id, body, company_id)
         return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="Estado de liquidación actualizado exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -212,7 +214,7 @@ async def delete_purchase_settlement(
 ):
     try:
         service = PurchaseSettlementService(db)
-        await service.delete(settlement_id, company_id)
+        await service.delete_purchase_settlement(settlement_id, company_id)
         return DataResponse(data=None, message="Liquidación eliminada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
@@ -229,7 +231,7 @@ async def cancel_purchase_settlement(
 ):
     try:
         service = PurchaseSettlementService(db)
-        settlement = await service.cancel(settlement_id, company_id)
+        settlement = await service.cancel_purchase_settlement(settlement_id, company_id)
         return DataResponse(data=PurchaseSettlementResponse.model_validate(settlement_to_dict(settlement)), message="Liquidación cancelada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_db, get_company_context, get_optional_establishment_context
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.common import DataResponse, ListResponse
 from app.schemas.payables import (
@@ -18,46 +18,48 @@ router = APIRouter()
 
 
 @router.get("/", response_model=ListResponse[AccountPayableResponse])
-async def list_payables(
+async def get_accounts_payable(
     page: int = Query(1, ge=1),
     size: int = Query(10, ge=1, le=100),
     supplier_id: Optional[int] = Query(None),
     status: Optional[AccountsPayableStatus] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = PayablesService(db)
-    items, total = await service.list(company_id, supplier_id=supplier_id, status=status, page=page, size=size)
+    items, total = await service.get_accounts_payable(company_id, supplier_id=supplier_id, status=status, page=page, size=size, point_emission_id=emission_point_id)
     pages = (total + size - 1) // size
     responses = [AccountPayableResponse.model_validate(i.__dict__) for i in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages)
 
 
 @router.get("/{payable_id}", response_model=DataResponse[AccountPayableResponse])
-async def get_payable(
+async def get_account_payable(
     payable_id: int,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     service = PayablesService(db)
-    pay = await service.get_by_id(payable_id, company_id)
+    pay = await service.get_account_payable_by_id(payable_id, company_id)
     if not pay:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cuenta por pagar no encontrada")
     return DataResponse(data=AccountPayableResponse.model_validate(pay.__dict__))
 
 
 @router.post("/", response_model=DataResponse[AccountPayableResponse])
-async def create_payable(
+async def create_account_payable(
     body: AccountPayableCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = PayablesService(db)
-        pay = await service.create(company_id, body)
+        pay = await service.create_account_payable(company_id, body, emission_point_id)
         return DataResponse(data=AccountPayableResponse.model_validate(pay.__dict__), message="Cuenta por pagar creada")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -66,7 +68,7 @@ async def create_payable(
 
 
 @router.put("/{payable_id}", response_model=DataResponse[AccountPayableResponse])
-async def update_payable(
+async def update_account_payable(
     payable_id: int,
     body: AccountPayableUpdate,
     current_user: User = Depends(require_admin_or_vendedor),
@@ -75,22 +77,23 @@ async def update_payable(
 ):
     try:
         service = PayablesService(db)
-        pay = await service.update(payable_id, company_id, body)
+        pay = await service.update_account_payable(payable_id, company_id, body)
         return DataResponse(data=AccountPayableResponse.model_validate(pay.__dict__), message="Cuenta por pagar actualizada")
     except NotFoundException as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
 @router.post("/payments", response_model=DataResponse[AccountPayableResponse])
-async def register_payable_payment(
+async def create_account_payable_payment(
     body: AccountPayablePaymentCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = PayablesService(db)
-        pay = await service.register_payment(company_id, current_user.id, body)
+        pay = await service.create_account_payable_payment(company_id, current_user.id, body, emission_point_id)
         return DataResponse(data=AccountPayableResponse.model_validate(pay.__dict__), message="Pago registrado")
     except (NotFoundException, ConflictException) as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

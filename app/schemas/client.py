@@ -1,20 +1,32 @@
 from pydantic import BaseModel, Field, validator, EmailStr
-from typing import Optional
-from datetime import datetime
+from typing import Optional, List
+from datetime import datetime, date
 from app.models.client import ClientType
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
 
 
 class ClientBase(BaseModel):
-    company_id: int
     identification: str = Field(..., min_length=10, max_length=13)
     client_type: ClientType
     full_name: str = Field(..., min_length=2, max_length=255)
     business_name: Optional[str] = Field(None, max_length=255)
-    address: str = Field(..., min_length=5)
-    phone: Optional[str] = Field(None, max_length=20)
-    email: Optional[EmailStr] = None
+    category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
+    credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
+    fecha_nacimiento: Optional[date] = Field(None, description="Fecha de nacimiento (opcional)")
+    
+    # Ubicación
+    province: Optional[str] = Field(None, max_length=100)
+    canton: Optional[str] = Field(None, max_length=100)
+    parish: Optional[str] = Field(None, max_length=100)
+    
+    # Contactos múltiples
+    addresses: List[str] = Field(default_factory=list)
+    phones: List[str] = Field(default_factory=list)
+    emails: List[EmailStr] = Field(default_factory=list)
+    primary_address_index: Optional[int] = None
+    primary_phone_index: Optional[int] = None
+    primary_email_index: Optional[int] = None
     
     # Información fiscal
     tax_address: Optional[str] = None
@@ -52,14 +64,26 @@ class ClientCreate(ClientBase):
 
 
 class ClientUpdate(BaseModel):
-    company_id: Optional[int] = None
     identification: Optional[str] = Field(None, min_length=10, max_length=13)
     client_type: Optional[ClientType] = None
     full_name: Optional[str] = Field(None, min_length=2, max_length=255)
     business_name: Optional[str] = Field(None, max_length=255)
-    address: Optional[str] = Field(None, min_length=5)
-    phone: Optional[str] = Field(None, max_length=20)
-    email: Optional[EmailStr] = None
+    category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
+    credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
+    fecha_nacimiento: Optional[date] = Field(None, description="Fecha de nacimiento (opcional)")
+    
+    # Ubicación
+    province: Optional[str] = Field(None, max_length=100)
+    canton: Optional[str] = Field(None, max_length=100)
+    parish: Optional[str] = Field(None, max_length=100)
+    
+    # Contactos múltiples
+    addresses: Optional[List[str]] = None
+    phones: Optional[List[str]] = None
+    emails: Optional[List[EmailStr]] = None
+    primary_address_index: Optional[int] = None
+    primary_phone_index: Optional[int] = None
+    primary_email_index: Optional[int] = None
     tax_address: Optional[str] = None
     tax_phone: Optional[str] = Field(None, max_length=20)
     tax_email: Optional[EmailStr] = None
@@ -85,13 +109,26 @@ class ClientUpdate(BaseModel):
 class ClientResponse(BaseModel):
     """Esquema de respuesta para clientes sin validación de identificación"""
     id: int
+    category_id: Optional[int] = None
+    credit_type_id: Optional[int] = None
+    fecha_nacimiento: Optional[date] = None
     identification: str
     client_type: ClientType
     full_name: str
     business_name: Optional[str] = None
-    address: str
-    phone: Optional[str] = None
-    email: Optional[str] = None
+    
+    # Ubicación
+    province: Optional[str] = None
+    canton: Optional[str] = None
+    parish: Optional[str] = None
+    
+    # Contactos múltiples
+    addresses: List[str] = []
+    phones: List[str] = []
+    emails: List[EmailStr] = []
+    primary_address_index: Optional[int] = None
+    primary_phone_index: Optional[int] = None
+    primary_email_index: Optional[int] = None
     tax_address: Optional[str] = None
     tax_phone: Optional[str] = None
     tax_email: Optional[str] = None
@@ -101,6 +138,8 @@ class ClientResponse(BaseModel):
     notes: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+    
+    primary_address: Optional[str] = None
     
     @property
     def display_name(self) -> str:

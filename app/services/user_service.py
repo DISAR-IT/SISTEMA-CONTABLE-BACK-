@@ -5,11 +5,16 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.core.security import get_password_hash, verify_password
+from app.services.email_service import EmailService
+import asyncio
+import logging
 import secrets
 import string
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate, UserPasswordUpdate
 from app.schemas.common import PaginationParams
+
+logger = logging.getLogger(__name__)
 
 
 class UserService:
@@ -107,6 +112,32 @@ class UserService:
         self.db.add(user)
         await self.db.commit()
         await self.db.refresh(user)
+
+        # Enviar email con credenciales (si SMTP está configurado en .env)
+        try:
+            email_service = EmailService()
+            if not email_service.is_configured():
+                logger.info("SMTP no configurado; no se envió correo de credenciales al usuario %s", user.email)
+            else:
+                # No bloquear la creación del usuario por el envío de correo
+                task = asyncio.create_task(
+                    email_service.send_user_credentials_email(
+                        to_email=user.email,
+                        username=user.username,
+                        password=random_password,
+                        full_name=user.full_name,
+                    )
+                )
+                def _log_task_result(t: asyncio.Task) -> None:
+                    try:
+                        ok = t.result()
+                        logger.info("Resultado envío credenciales a %s: %s", user.email, ok)
+                    except Exception:
+                        logger.exception("Excepción enviando credenciales a %s", user.email)
+                task.add_done_callback(_log_task_result)
+        except Exception:
+            # No bloqueamos la creación del usuario si el correo falla
+            logger.exception("Falló el envío de correo de credenciales para el usuario %s", user.email)
         
         return user
     
@@ -158,7 +189,7 @@ class UserService:
         await self.db.execute(
             update(User)
             .where(User.id == user_id)
-            .values(hashed_password=new_hashed_password)
+            .values(hashed_password=new_hashed_password, is_verified=True)
         )
         await self.db.commit()
         

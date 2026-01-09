@@ -5,10 +5,10 @@ from decimal import Decimal
 
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.receivables import AccountsReceivableStatus
-from app.models.invoice import PaymentMethod
 
 
 class AccountReceivableBase(BaseModel):
+    point_emission_id: Optional[int] = None
     client_id: int
     invoice_id: Optional[int] = None
     sales_note_id: Optional[int] = None
@@ -33,27 +33,42 @@ class AccountReceivableUpdate(BaseModel):
 class AccountReceivableResponse(AccountReceivableBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     journal_id: Optional[int] = None
+    # Campos enriquecidos opcionales
+    client: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
+    journal: Optional[dict] = None
+    payment_receipt_description: Optional[str] = Field(None, description="Descripción del payment_receipt asociado")
 
 
-class AccountReceivablePaymentBase(BaseModel):
-    accounts_receivable_id: int
-    date: date
+class ReceivableInstallmentPatch(BaseModel):
+    id: int = Field(..., description="ID de la cuota (CxC)")
+    date_due: date
     amount: Decimal = Field(..., gt=0)
-    payment_method: Optional[PaymentMethod] = None
-    bank_account_id: Optional[int] = None
-    # Overrides contables opcionales:
-    # Para CxC: Dr = banco/caja (debit_account_id), Cr = clientes (credit_account_id)
-    debit_account_id: Optional[int] = Field(None, description="Cuenta contable (debe)")
-    credit_account_id: Optional[int] = Field(None, description="Cuenta contable (haber)")
 
 
-class AccountReceivablePaymentCreate(AccountReceivablePaymentBase):
-    pass
+class ReceivableScheduleUpdate(BaseModel):
+    installments: List[ReceivableInstallmentPatch] = Field(..., min_items=1)
 
 
-class AccountReceivablePaymentResponse(AccountReceivablePaymentBase, IDMixin, BaseSchema):
-    company_id: int
-    cash_movement_id: Optional[int] = None
-    journal_id: Optional[int] = None
+class ClientAccountStatementResponse(BaseSchema):
+    """Respuesta agrupada por factura para estado de cuenta del cliente"""
+    invoice_id: Optional[int] = None
+    sales_note_id: Optional[int] = None
+    date_issue: date
+    date_due: Optional[date] = None  # Fecha de vencimiento de la próxima cuota pendiente
+    total_amount: Decimal = Field(..., ge=0)  # Suma total de todas las cuotas de la factura
+    total_balance: Decimal = Field(..., ge=0)  # Suma del balance pendiente de todas las cuotas (saldo restante)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    total_installments: int = Field(..., ge=1, description="Número total de cuotas de la factura")
+    pending_installments: int = Field(..., ge=0, description="Número de cuotas pendientes de pago")
+    paid_installments: int = Field(..., ge=0, description="Número de cuotas cobradas")
+    overdue_installments: int = Field(..., ge=0, description="Número de cuotas vencidas")
+    days_overdue: Optional[int] = Field(None, description="Días vencidos de la última cuota vencida")
+    paid_amount: Decimal = Field(..., ge=0, description="Valor pagado hasta ahora")
+    # Campos enriquecidos
+    client: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
 
 

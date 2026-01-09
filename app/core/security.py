@@ -6,12 +6,31 @@ from app.core.config import settings
 from app.models.user import User
 
 # Configuración de encriptación de contraseñas
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(
+    schemes=["bcrypt_sha256", "bcrypt"],
+    deprecated="auto",
+    bcrypt__truncate_error=False
+)
+
+def _truncate_to_72_bytes(password: str) -> str:
+    """Trunca una contraseña a 72 bytes (límite de bcrypt) respetando UTF-8."""
+    password_bytes = password.encode("utf-8")
+    if len(password_bytes) <= 72:
+        return password
+    return password_bytes[:72].decode("utf-8", errors="ignore")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verificar contraseña"""
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except ValueError as exc:
+        # Maneja: "password cannot be longer than 72 bytes..."
+        message = str(exc).lower()
+        if "password cannot be longer than 72 bytes" in message:
+            truncated = _truncate_to_72_bytes(plain_password)
+            return pwd_context.verify(truncated, hashed_password)
+        raise
 
 
 def get_password_hash(password: str) -> str:

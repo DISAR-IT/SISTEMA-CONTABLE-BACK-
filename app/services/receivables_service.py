@@ -2,17 +2,16 @@ from typing import Optional, List, Tuple
 from decimal import Decimal
 from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy import select, update, func
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models import (
-    AccountReceivable, AccountReceivablePayment, AccountsReceivableStatus,
-    Client, Invoice, SalesNote, JournalEntry, JournalLine, JournalOrigin,
-    BankAccount, CashMovement, CashMovementType, Account
+    AccountReceivable, AccountsReceivableStatus,
+    Client, Invoice, SalesNote
 )
 from app.schemas.receivables import (
-    AccountReceivableCreate, AccountReceivableUpdate,
-    AccountReceivablePaymentCreate
+    AccountReceivableCreate, AccountReceivableUpdate
 )
 
 
@@ -20,40 +19,144 @@ class ReceivablesService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
+    async def _get_next_receipt_number(self, company_id: int) -> str:
+        result = await self.db.execute(
+            select(AccountReceivable)
+            .where(AccountReceivable.company_id == company_id)
+            .order_by(AccountReceivable.id.desc())
+            .limit(1)
+        )
+        last_rec = result.scalar_one_or_none()
+        
+        if not last_rec or not last_rec.receipt_number:
+            return "000000001"
+            
+        try:
+            last_num_str = str(last_rec.receipt_number)
+            digits = "".join(ch for ch in last_num_str if ch.isdigit())
+            last_seq = int(digits[-9:]) if digits else 0
+            next_seq = str(last_seq + 1).zfill(9)
+            return next_seq
+        except Exception:
+            return "000000001"
+
+    async def get_account_receivable_by_id(self, receivable_id: int, company_id: int) -> Optional[AccountReceivable]:
         res = await self.db.execute(
-            select(AccountReceivable).where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id)
         )
         return res.scalar_one_or_none()
 
-    async def list(self, company_id: int, client_id: Optional[int] = None, status: Optional[AccountsReceivableStatus] = None, page: int = 1, size: int = 10) -> Tuple[List[AccountReceivable], int]:
-        q = select(AccountReceivable).where(AccountReceivable.company_id == company_id).order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+    async def get_accounts_receivable(
+        self, 
+        company_id: int, 
+        client_id: Optional[int] = None, 
+        status: Optional[AccountsReceivableStatus] = None, 
+        page: int = 1, 
+        size: int = 10, 
+        invoice_id: Optional[int] = None,
+        sales_note_id: Optional[int] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+        point_emission_id: Optional[int] = None
+    ) -> Tuple[List[AccountReceivable], int]:
+        from app.models import Invoice, PaymentReceiptItem, PaymentReceipt
+        
+        q = (
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client).selectinload(Client.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(AccountReceivable.company_id == company_id)
+            .order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+        )
         if client_id:
             q = q.where(AccountReceivable.client_id == client_id)
         if status:
             q = q.where(AccountReceivable.status == status)
-        count_q = select(func.count()).select_from(q.subquery())
+        if invoice_id:
+            q = q.where(AccountReceivable.invoice_id == invoice_id)
+        if sales_note_id:
+            q = q.where(AccountReceivable.sales_note_id == sales_note_id)
+        # Filtro por fechas (fecha de emisión)
+        if fecha_desde:
+            q = q.where(AccountReceivable.date_issue >= fecha_desde)
+        if fecha_hasta:
+            q = q.where(AccountReceivable.date_issue <= fecha_hasta)
+            
+        if point_emission_id:
+            q = q.where(AccountReceivable.point_emission_id == point_emission_id)
+            
+        count_q = select(func.count(AccountReceivable.id)).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
         return res.scalars().all(), total
 
-    async def create(self, company_id: int, data: AccountReceivableCreate) -> AccountReceivable:
+    async def list_by_invoice(self, company_id: int, invoice_id: int) -> List[AccountReceivable]:
+        res = await self.db.execute(
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+            )
+            .where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice_id)
+            .order_by(AccountReceivable.id.asc())
+        )
+        return res.scalars().all()
+
+    async def list_by_sales_note(self, company_id: int, sales_note_id: int) -> List[AccountReceivable]:
+        res = await self.db.execute(
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+            )
+            .where(AccountReceivable.company_id == company_id, AccountReceivable.sales_note_id == sales_note_id)
+            .order_by(AccountReceivable.id.asc())
+        )
+        return res.scalars().all()
+
+    async def create_account_receivable(self, company_id: int, data: AccountReceivableCreate, point_emission_id: Optional[int] = None) -> AccountReceivable:
         # Validate client and optional links
         client = await self.db.scalar(select(Client).where(Client.id == data.client_id, Client.company_id == company_id))
         if not client:
             raise NotFoundException("Cliente no encontrado")
+        
+        inferred_point_emission_id: Optional[int] = None
         if data.invoice_id:
             inv = await self.db.scalar(select(Invoice).where(Invoice.id == data.invoice_id, Invoice.company_id == company_id))
             if not inv:
                 raise NotFoundException("Factura no encontrada")
+            # Inferir punto de emisión desde la factura si no viene explícito
+            inferred_point_emission_id = getattr(inv, "point_emission_id", None) or getattr(inv, "establishment_id", None)
         if data.sales_note_id:
             sn = await self.db.scalar(select(SalesNote).where(SalesNote.id == data.sales_note_id, SalesNote.company_id == company_id))
             if not sn:
                 raise NotFoundException("Nota de venta no encontrada")
+            # Inferir punto de emisión desde la nota de venta si no viene explícito
+            inferred_point_emission_id = getattr(sn, "point_emission_id", None) or getattr(sn, "establishment_id", None)
+
+        # Prioridad: parámetro explícito > body.point_emission_id (si se agrega al schema) > inferido por vínculo
+        final_point_emission_id = point_emission_id or getattr(data, "point_emission_id", None) or inferred_point_emission_id
+
+        receipt_number = await self._get_next_receipt_number(company_id)
 
         receivable = AccountReceivable(
             company_id=company_id,
+            point_emission_id=final_point_emission_id,
+            receipt_number=receipt_number,
             client_id=data.client_id,
             invoice_id=data.invoice_id,
             sales_note_id=data.sales_note_id,
@@ -69,8 +172,8 @@ class ReceivablesService:
         await self.db.refresh(receivable)
         return receivable
 
-    async def update(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
-        rec = await self.get_by_id(receivable_id, company_id)
+    async def update_account_receivable(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
+        rec = await self.get_account_receivable_by_id(receivable_id, company_id)
         if not rec:
             raise NotFoundException("Cuenta por cobrar no encontrada")
         values = data.model_dump(exclude_unset=True)
@@ -80,120 +183,142 @@ class ReceivablesService:
             await self.db.refresh(rec)
         return rec
 
-    async def _get_required_accounts(self, company_id: int) -> dict:
-        codes_needed = {
-            "bank_cash": "1.1.01.01",  # Caja/Bancos
-            "clients": "1.1.02.01",     # Cuentas por cobrar a clientes
-        }
-        result = {}
-        for key, code in codes_needed.items():
-            row = await self.db.execute(select(Account).where(Account.company_id == company_id, Account.code == code))
-            acc = row.scalar_one_or_none()
-            if not acc:
-                raise NotFoundException(f"Cuenta requerida no encontrada: {code}")
-            result[key] = acc.id
-        return result
-
-    async def _resolve_accounts(self, company_id: int, *, debit_account_id: Optional[int], credit_account_id: Optional[int]) -> dict:
-        """Permite overrides de cuentas contables. Si se proveen ambas, no consulta defaults."""
-        if debit_account_id is None and credit_account_id is None:
-            return await self._get_required_accounts(company_id)
-
-        resolved: dict[str, int] = {}
-
-        if debit_account_id is not None:
-            acc = await self.db.scalar(select(Account).where(Account.id == debit_account_id, Account.company_id == company_id))
-            if not acc:
-                raise NotFoundException(f"Cuenta contable (debe) no encontrada: {debit_account_id}")
-            resolved["bank_cash"] = debit_account_id
-
-        if credit_account_id is not None:
-            acc = await self.db.scalar(select(Account).where(Account.id == credit_account_id, Account.company_id == company_id))
-            if not acc:
-                raise NotFoundException(f"Cuenta contable (haber) no encontrada: {credit_account_id}")
-            resolved["clients"] = credit_account_id
-
-        # Si ambas fueron provistas y válidas, no intentes cargar defaults
-        if "bank_cash" in resolved and "clients" in resolved:
-            return resolved
-
-        # Completar faltantes con defaults únicamente si hace falta
-        defaults = await self._get_required_accounts(company_id)
-        if "bank_cash" not in resolved:
-            resolved["bank_cash"] = defaults["bank_cash"]
-        if "clients" not in resolved:
-            resolved["clients"] = defaults["clients"]
-        return resolved
-
-    async def register_payment(self, company_id: int, user_id: int, data: AccountReceivablePaymentCreate) -> AccountReceivable:
-        rec = await self.get_by_id(data.accounts_receivable_id, company_id)
-        if not rec:
-            raise NotFoundException("Cuenta por cobrar no encontrada")
-        if rec.status == AccountsReceivableStatus.PAID:
-            raise ConflictException("La cuenta ya está pagada")
-        if Decimal(str(data.amount)) <= 0:
-            raise ConflictException("El monto debe ser mayor a 0")
-        if Decimal(str(data.amount)) > Decimal(str(rec.balance)):
-            raise ConflictException("El monto excede el saldo")
-
-        # Registrar movimiento de caja/banco si corresponde
-        cash_movement_id = None
-        if data.bank_account_id:
-            bank = await self.db.scalar(select(BankAccount).where(BankAccount.id == data.bank_account_id, BankAccount.company_id == company_id))
-            if not bank:
-                raise NotFoundException("Cuenta bancaria no encontrada")
-        
-        # Movimiento de ingreso
-        mov = CashMovement(
-            company_id=company_id,
-            bank_account_id=data.bank_account_id,
-            type=CashMovementType.INCOME,
-            reference=f"Cobro CxC #{rec.id}",
-            description=f"Cobro CxC cliente {rec.client_id}",
-            amount=data.amount,
-            date=data.date,
-        )
-        self.db.add(mov)
-        await self.db.flush()
-        cash_movement_id = mov.id
-
-        # Asiento: Dr Banco/Caja, Cr Clientes
-        accounts = await self._resolve_accounts(company_id, debit_account_id=data.debit_account_id, credit_account_id=data.credit_account_id)
-        journal = JournalEntry(
-            company_id=company_id,
-            date=data.date,
-            description=f"Cobro CxC #{rec.id}",
-            reference_id=rec.id,
-            origin=JournalOrigin.SALE,
-            total_debit=data.amount,
-            total_credit=data.amount,
-            created_by=user_id,
-        )
-        self.db.add(journal)
-        await self.db.flush()
-        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts["bank_cash"], description="Ingreso por cobro", debit=data.amount, credit=Decimal('0')))
-        self.db.add(JournalLine(journal_id=journal.id, account_id=accounts["clients"], description="Disminución de clientes", debit=Decimal('0'), credit=data.amount))
-
-        # Registrar pago
-        pay = AccountReceivablePayment(
-            company_id=company_id,
-            accounts_receivable_id=rec.id,
-            date=data.date,
-            amount=data.amount,
-            payment_method=data.payment_method,
-            bank_account_id=data.bank_account_id,
-            cash_movement_id=cash_movement_id,
-            journal_id=journal.id,
-        )
-        self.db.add(pay)
-
-        # Actualizar saldo y estado
-        new_balance = Decimal(str(rec.balance)) - Decimal(str(data.amount))
-        rec.balance = new_balance
-        rec.status = AccountsReceivableStatus.PAID if new_balance == 0 else AccountsReceivableStatus.PARTIAL
-
+    async def update_installment_schedule(self, company_id: int, invoice_id: int, installments: List[dict]) -> List[AccountReceivable]:
+        """Actualiza fechas y montos de cuotas de una factura.
+        - Valida que la suma de montos sea igual al total de la factura.
+        Requiere que installments sea lista de dicts: {id, date_due, amount}
+        """
+        # Cargar factura y cuotas existentes
+        inv = await self.db.scalar(select(Invoice).where(Invoice.id == invoice_id, Invoice.company_id == company_id))
+        if not inv:
+            raise NotFoundException("Factura no encontrada")
+        existing: List[AccountReceivable] = await self.list_by_invoice(company_id, invoice_id)
+        if not existing:
+            raise NotFoundException("No hay cuotas registradas para esta factura")
+        # Mapas auxiliares
+        id_to_rec = {r.id: r for r in existing}
+        # Validar ids
+        update_ids = {int(it['id']) for it in installments}
+        unknown = update_ids.difference(id_to_rec.keys())
+        if unknown:
+            raise ConflictException(f"Existen cuotas desconocidas: {sorted(list(unknown))}")
+        # Validar montos y acumular total
+        from decimal import Decimal
+        new_total = Decimal('0')
+        for it in installments:
+            amount = Decimal(str(it['amount']))
+            new_total += amount
+        if new_total != Decimal(str(inv.total_amount)):
+            raise ConflictException("La suma de las cuotas debe ser igual al total de la factura")
+        # Aplicar cambios
+        for it in installments:
+            rec = id_to_rec[int(it['id'])]
+            amount = Decimal(str(it['amount']))
+            due = it['date_due']
+            # Recalcular balance = nuevo total (sin considerar pagos previos)
+            new_balance = amount
+            await self.db.execute(
+                update(AccountReceivable)
+                .where(AccountReceivable.id == rec.id, AccountReceivable.company_id == company_id)
+                .values(total_amount=amount, balance=new_balance, date_due=due)
+            )
         await self.db.commit()
-        await self.db.refresh(rec)
-        return rec
+        # Devolver cuotas actualizadas
+        return await self.list_by_invoice(company_id, invoice_id)
 
+    async def update_sales_note_installment_schedule(self, company_id: int, sales_note_id: int, installments: List[dict]) -> List[AccountReceivable]:
+        """Actualiza fechas y montos de cuotas de una nota de venta.
+        - Valida que la suma de montos sea igual al total de la nota de venta.
+        Requiere que installments sea lista de dicts: {id, date_due, amount}
+        """
+        # Cargar nota de venta y cuotas existentes
+        sn = await self.db.scalar(select(SalesNote).where(SalesNote.id == sales_note_id, SalesNote.company_id == company_id))
+        if not sn:
+            raise NotFoundException("Nota de venta no encontrada")
+        existing: List[AccountReceivable] = await self.list_by_sales_note(company_id, sales_note_id)
+        if not existing:
+            raise NotFoundException("No hay cuotas registradas para esta nota de venta")
+        # Mapas auxiliares
+        id_to_rec = {r.id: r for r in existing}
+        # Validar ids
+        update_ids = {int(it['id']) for it in installments}
+        unknown = update_ids.difference(id_to_rec.keys())
+        if unknown:
+            raise ConflictException(f"Existen cuotas desconocidas: {sorted(list(unknown))}")
+        # Validar montos y acumular total
+        from decimal import Decimal
+        new_total = Decimal('0')
+        for it in installments:
+            amount = Decimal(str(it['amount']))
+            new_total += amount
+        if new_total != Decimal(str(sn.total_amount)):
+            raise ConflictException("La suma de las cuotas debe ser igual al total de la nota de venta")
+        # Aplicar cambios
+        for it in installments:
+            rec = id_to_rec[int(it['id'])]
+            amount = Decimal(str(it['amount']))
+            due = it['date_due']
+            # Recalcular balance = nuevo total (sin considerar pagos previos)
+            new_balance = amount
+            await self.db.execute(
+                update(AccountReceivable)
+                .where(AccountReceivable.id == rec.id, AccountReceivable.company_id == company_id)
+                .values(total_amount=amount, balance=new_balance, date_due=due)
+            )
+        await self.db.commit()
+        # Devolver cuotas actualizadas
+        return await self.list_by_sales_note(company_id, sales_note_id)
+
+    async def get_client_account_statement(
+        self,
+        company_id: int,
+        client_id: int,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+        only_pending: bool = False
+    ) -> List[AccountReceivable]:
+        """Obtiene todas las cuentas por cobrar de un cliente, con filtros opcionales.
+        Retorna todas las cuotas para que el endpoint las agrupe por factura.
+        """
+        from app.models import Invoice
+        
+        q = (
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+                selectinload(AccountReceivable.journal_entry),
+            )
+            .where(
+                AccountReceivable.company_id == company_id,
+                AccountReceivable.client_id == client_id
+            )
+        )
+        
+        # Filtro por fechas (fecha de emisión)
+        if fecha_desde:
+            q = q.where(AccountReceivable.date_issue >= fecha_desde)
+        if fecha_hasta:
+            q = q.where(AccountReceivable.date_issue <= fecha_hasta)
+        
+        # Filtro por pendientes (solo las que tienen balance > 0)
+        from app.models.invoice import InvoiceStatus
+        
+        # Excluir siempre las canceladas tanto de CxC como de facturas
+        q = q.where(
+            AccountReceivable.status != AccountsReceivableStatus.CANCELLED,
+            AccountReceivable.invoice.has(Invoice.status != InvoiceStatus.CANCELLED)
+        )
+        
+        if only_pending:
+            q = q.where(
+                AccountReceivable.balance > 0,
+                AccountReceivable.status != AccountsReceivableStatus.PAID
+            )
+        
+        q = q.order_by(AccountReceivable.date_issue.desc(), AccountReceivable.invoice_id.asc(), AccountReceivable.id.asc())
+        
+        res = await self.db.execute(q)
+        return res.scalars().all()
 

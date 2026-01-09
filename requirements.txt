@@ -20,3 +20,7 @@ firebase-admin==6.5.0
 cryptography==41.0.7
 lxml==4.9.3
 signxml==3.2.2
+pyOpenSSL==23.2.0
+bcrypt==3.2.2
+openpyxl==3.1.5
+pandas==2.1.3

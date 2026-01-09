@@ -1,6 +1,6 @@
 from typing import List, Optional
 from datetime import date, datetime
-from pydantic import BaseModel, Field, condecimal, validator
+from pydantic import BaseModel, Field, condecimal, validator, root_validator
 
 from app.schemas.common import BaseSchema, IDMixin, TimestampMixin
 
@@ -9,6 +9,7 @@ class AccountBase(BaseModel):
     code: str = Field(..., max_length=50)
     name: str = Field(..., max_length=255)
     type: str = Field(..., pattern="^(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)$")
+    code_sri: Optional[str] = Field(None, max_length=50)
     parent_id: Optional[int] = None
     is_active: bool = True
 
@@ -21,6 +22,7 @@ class AccountUpdate(BaseModel):
     code: Optional[str] = Field(None, max_length=50)
     name: Optional[str] = Field(None, max_length=255)
     type: Optional[str] = Field(None, pattern="^(ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)$")
+    code_sri: Optional[str] = Field(None, max_length=50)
     parent_id: Optional[int] = None
     is_active: Optional[bool] = None
 
@@ -49,7 +51,74 @@ class JournalLineCreate(JournalLineBase):
 
 
 class JournalLineResponse(JournalLineBase, IDMixin):
-    pass
+    account_code: Optional[str] = None
+    account_name: Optional[str] = None
+
+    @root_validator(pre=True)
+    def extract_account_details(cls, values):
+        # En modo ORM (from_attributes=True), 'values' puede ser el objeto ORM directamente 
+        # si se usa Pydantic v2, o un GetterDict en v1.
+        # Sin embargo, root_validator(pre=True) recibe los valores crudos antes de validación.
+        # Si venimos de from_orm(obj), 'values' es el GetterDict wrapper del objeto.
+        
+        # Validar si tenemos acceso al atributo 'account'
+        account = getattr(values, "account", None)
+        if account:
+            # Pydantic v2 o objeto directo
+            # Nota: Si es GetterDict, getattr funciona.
+            # Modificamos el dict de valores (o retornamos uno nuevo si values no es dict mutable)
+            # Como values en pre-validator no es necesariamente un dict,
+            # intentamos extraer y retornar un dict.
+            
+            # En Pydantic v1 GetterDict, podemos convertir a dict pero es costoso.
+            # Mejor estrategia: si es objeto ORM, extraemos.
+            
+            # Si values NO es dict (es decir, objeto ORM), lo convertimos a dict básico + extras
+            # Pero espera, si retornamos un dict, perdemos el objeto original para otros campos?
+            # En pre=True, lo que retornamos es lo que se usa para validar.
+            
+            # Solución simple: Pydantic v1 `orm_mode` debería mapear automáticamente si los nombres coinciden, 
+            # pero aquí es anidado.
+            
+            # Vamos a asumir que `values` es un objeto tipo GetterDict o el objeto ORM.
+            pass
+            
+        return values
+
+    @validator("account_code", pre=True, always=True, check_fields=False)
+    def get_account_code(cls, v, values):
+        # Hack para Pydantic v1/v2 compatibilidad simple sin root_validator complejo:
+        # Si el valor está vacío, intentamos buscarlo en el objeto original si es accesible?
+        # Lamentablemente field validator no tiene acceso fácil al root en v1.
+        return v
+
+    # Revert to standard root_validator logic for mapping:
+    @root_validator(pre=True)
+    def flatten_account_info(cls, values):
+        # Esto sirve para cuando se pasa un dict
+        if isinstance(values, dict):
+            return values
+        
+        # Esto sirve para cuando se pasa un objeto ORM (from_orm)
+        # Extraemos los datos necesarios y retornamos un dict con todo
+        # Nota: Esto puede ser costoso si hay muchos campos, pero es seguro.
+        try:
+            account = getattr(values, 'account', None)
+            code = getattr(account, 'code', None) if account else None
+            name = getattr(account, 'name', None) if account else None
+            
+            # Construimos un dict con los datos del objeto
+            return {
+                "id": getattr(values, "id", None),
+                "account_id": getattr(values, "account_id", None),
+                "description": getattr(values, "description", None),
+                "debit": getattr(values, "debit", 0),
+                "credit": getattr(values, "credit", 0),
+                "account_code": code,
+                "account_name": name,
+            }
+        except Exception:
+            return values
 
 
 class JournalEntryBase(BaseModel):
@@ -73,6 +142,7 @@ class JournalEntryUpdate(BaseModel):
 
 
 class JournalEntryResponse(JournalEntryBase, IDMixin, TimestampMixin):
+    lines: List[JournalLineResponse]
     total_debit: condecimal(max_digits=14, decimal_places=2)
     total_credit: condecimal(max_digits=14, decimal_places=2)
 
@@ -148,4 +218,34 @@ class TrialBalanceResponse(BaseModel):
 
 
 AccountResponse.model_rebuild()
+
+
+class BalanceAccountLine(BaseModel):
+    account_id: Optional[int] = None
+    code: str
+    name: str
+    balance: condecimal(max_digits=14, decimal_places=2)
+    children: List["BalanceAccountLine"] = []
+
+
+class BalanceSheetSection(BaseModel):
+    total: condecimal(max_digits=14, decimal_places=2)
+    accounts: List[BalanceAccountLine] = []
+
+
+class BalanceSheetResponse(BaseModel):
+    assets: BalanceSheetSection
+    liabilities: BalanceSheetSection
+    equity: BalanceSheetSection
+    total_assets: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities: condecimal(max_digits=14, decimal_places=2)
+    total_equity: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities_equity: condecimal(max_digits=14, decimal_places=2)
+
+
+class GeneralBalanceResponse(BaseModel):
+    rows: List[BalanceAccountLine]
+    total_assets: condecimal(max_digits=14, decimal_places=2)
+    total_liabilities: condecimal(max_digits=14, decimal_places=2)
+    total_equity: condecimal(max_digits=14, decimal_places=2)
 

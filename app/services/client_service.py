@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.client import Client, ClientType
+from app.models.credit_type import CreditType
 from app.schemas.client import ClientCreate, ClientUpdate, ClientSearch
 from app.schemas.common import PaginationParams
 
@@ -31,10 +32,14 @@ class ClientService:
         self, 
         company_id: int,
         pagination: PaginationParams,
-        search_params: Optional[ClientSearch] = None
+        search_params: Optional[ClientSearch] = None,
+        point_emission_id: Optional[int] = None
     ) -> tuple[List[Client], int]:
         """Obtener lista de clientes con paginación filtrados por empresa"""
         query = select(Client).where(Client.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(Client.point_emission_id == point_emission_id)
         
         # Aplicar filtros
         if search_params:
@@ -43,8 +48,7 @@ class ClientService:
                 query = query.where(
                     (Client.full_name.ilike(search_term)) |
                     (Client.business_name.ilike(search_term)) |
-                    (Client.identification.ilike(search_term)) |
-                    (Client.email.ilike(search_term))
+                    (Client.identification.ilike(search_term))
                 )
             if search_params.client_type:
                 query = query.where(Client.client_type == search_params.client_type)
@@ -66,16 +70,26 @@ class ClientService:
         
         return clients, total
     
-    async def create_client(self, client_data: ClientCreate, company_id: int) -> Client:
+    async def create_client(self, client_data: ClientCreate, company_id: int, point_emission_id: Optional[int] = None) -> Client:
         """Crear nuevo cliente"""
         # Verificar identificación única en la empresa
         existing_client = await self.get_client_by_identification(client_data.identification, company_id)
         if existing_client:
             raise ConflictException("La identificación ya está registrada en esta empresa")
         
+        # Validar tipo de crédito si se envía
+        if getattr(client_data, "credit_type_id", None) is not None:
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == client_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
+        
         # Crear cliente
         client_data_dict = client_data.dict()
         client_data_dict['company_id'] = company_id
+        if point_emission_id:
+            client_data_dict['point_emission_id'] = point_emission_id
         client = Client(**client_data_dict)
         
         self.db.add(client)
@@ -96,6 +110,14 @@ class ClientService:
             if existing_client:
                 raise ConflictException("La identificación ya está registrada en esta empresa")
         
+        # Validar tipo de crédito si se envía
+        if getattr(client_data, "credit_type_id", None) is not None and client_data.credit_type_id != getattr(client, "credit_type_id", None):
+            ct = (await self.db.execute(
+                select(CreditType).where(CreditType.id == client_data.credit_type_id, CreditType.company_id == company_id)
+            )).scalar_one_or_none()
+            if not ct:
+                raise NotFoundException("Tipo de crédito no encontrado")
+
         # Actualizar campos
         update_data = client_data.dict(exclude_unset=True)
         if update_data:
@@ -114,11 +136,10 @@ class ClientService:
         client = await self.get_client_by_id(client_id, company_id)
         if not client:
             raise NotFoundException("Cliente no encontrado")
-        
+
         # Eliminar cliente permanentemente
         await self.db.execute(
-            delete(Client)
-            .where(Client.id == client_id, Client.company_id == company_id)
+            delete(Client).where(Client.id == client_id, Client.company_id == company_id)
         )
         await self.db.commit()
         

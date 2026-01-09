@@ -22,9 +22,11 @@ class Account(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(50), nullable=False, index=True)
     name = Column(String(255), nullable=False)
     type = Column(Enum(AccountType), nullable=False)
+    code_sri = Column(String(50), nullable=True)
     parent_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -49,6 +51,7 @@ class JournalEntry(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     date = Column(Date, nullable=False)
     description = Column(Text)
     reference_id = Column(Integer)
@@ -65,9 +68,11 @@ class JournalEntry(Base):
 
     # Backrefs to documents (nullable FKs on docs)
     invoices = relationship("Invoice", back_populates="journal_entry")
+    sales_notes = relationship("SalesNote", back_populates="journal_entry")
     credit_notes = relationship("CreditNote", back_populates="journal_entry")
     debit_notes = relationship("DebitNote", back_populates="journal_entry")
     retentions = relationship("Retention", back_populates="journal_entry")
+    purchases = relationship("Purchase", back_populates="journal_entry")
 
 
 class JournalLine(Base):
@@ -98,6 +103,7 @@ class Tax(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     code = Column(String(50), nullable=False)
     name = Column(String(255), nullable=False)
     percentage = Column(Numeric(5, 2), nullable=False)
@@ -119,6 +125,7 @@ class Retention(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     type = Column(Enum(RetentionType), nullable=False)
     base_amount = Column(Numeric(14, 2), nullable=False)
     percentage = Column(Numeric(5, 2), nullable=False)

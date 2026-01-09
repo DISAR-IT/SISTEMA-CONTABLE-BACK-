@@ -31,13 +31,16 @@ class DebitNoteService:
         )
         return result.scalar_one_or_none()
 
-    async def get_list(self, company_id: int, pagination: PaginationParams) -> tuple[List[DebitNote], int]:
+    async def get_list(self, company_id: int, pagination: PaginationParams, point_emission_id: Optional[int] = None) -> tuple[List[DebitNote], int]:
         query = select(DebitNote).options(
             selectinload(DebitNote.client),
             selectinload(DebitNote.created_by_user),
             selectinload(DebitNote.reasons),
             selectinload(DebitNote.invoice)
         ).where(DebitNote.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(DebitNote.point_emission_id == point_emission_id)
 
         if pagination.search:
             search_term = f"%{pagination.search}%"
@@ -52,7 +55,7 @@ class DebitNoteService:
         items = result.scalars().all()
         return items, total
 
-    async def create(self, data: DebitNoteCreate, company_id: int, user_id: int) -> DebitNote:
+    async def create(self, data: DebitNoteCreate, company_id: int, user_id: int, point_emission_id: Optional[int] = None) -> DebitNote:
         # Validar factura origen
         invoice_result = await self.db.execute(
             select(Invoice).where(Invoice.id == data.invoice_id, Invoice.company_id == company_id)
@@ -80,6 +83,8 @@ class DebitNoteService:
         payload = data.model_dump(exclude={'reasons'})
         payload['company_id'] = company_id
         payload['created_by_user_id'] = user_id
+        if point_emission_id:
+            payload['point_emission_id'] = point_emission_id
         payload['access_code'] = ''.join(secrets.choice('0123456789') for _ in range(49))
         if 'ice_amount' in payload and payload['ice_amount'] is not None:
             payload['ice_amount'] = str(payload['ice_amount'])

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, EmailStr, Field, validator, model_validator
 from typing import Optional, List
 from datetime import datetime
 from app.models.user import UserRole
@@ -37,8 +37,16 @@ class UserPasswordUpdate(BaseModel):
 
 
 class UserLogin(BaseModel):
-    email: EmailStr
+    email: Optional[EmailStr] = None
+    username: Optional[str] = None
     password: str
+    
+    @model_validator(mode='after')
+    def validate_identifier(self):
+        """Al menos uno de email o username debe estar presente"""
+        if not self.email and not self.username:
+            raise ValueError('Debe proporcionar email o nombre de usuario')
+        return self
 
 
 class UserResponse(UserBase, IDMixin, TimestampMixin, BaseSchema):

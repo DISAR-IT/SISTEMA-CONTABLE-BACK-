@@ -4,7 +4,7 @@ from sqlalchemy.orm import relationship
 import enum
 
 from app.core.database import Base
-from app.models.invoice import PaymentMethod
+from app.models.common import PaymentMethod
 
 
 class AccountsPayableStatus(str, enum.Enum):
@@ -18,6 +18,7 @@ class AccountPayable(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
     purchase_settlement_id = Column(Integer, ForeignKey("purchase_settlements.id"), nullable=True)
 
@@ -45,6 +46,7 @@ class AccountPayablePayment(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     accounts_payable_id = Column(Integer, ForeignKey("accounts_payable.id"), nullable=False)
     date = Column(Date, nullable=False)
     amount = Column(Numeric(14, 2), nullable=False)

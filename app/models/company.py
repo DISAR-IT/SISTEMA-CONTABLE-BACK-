@@ -14,6 +14,9 @@ class Company(Base):
     address = Column(Text, nullable=False)
     phone = Column(String(20))
     email = Column(String(255))
+
+    # Identificador opcional para integración SRI (solo ID)
+    sri_id = Column(Integer, nullable=True)
     
     # (Campos de impuestos y facturación eliminados)
     
@@ -38,6 +41,7 @@ class Company(Base):
     users = relationship("User", back_populates="company")
     user_companies = relationship("UserCompany", back_populates="company", cascade="all, delete-orphan")
     clients = relationship("Client", back_populates="company")
+    sellers = relationship("Seller", back_populates="company")
     suppliers = relationship("Supplier", back_populates="company")
     products = relationship("Product", back_populates="company")
     product_stock_movements = relationship("ProductStockMovement", back_populates="company")
@@ -61,6 +65,10 @@ class Company(Base):
     # Activos fijos
     fixed_assets = relationship("FixedAsset", back_populates="company")
     sales_notes = relationship("SalesNote", back_populates="company")
+    price_types = relationship("PriceType", back_populates="company")
+    received_vouchers = relationship("ReceivedVoucher", back_populates="company")
+    transits = relationship("Transit", back_populates="company")
+    purchases = relationship("Purchase", back_populates="company")
     
     def __repr__(self):
         return f"<Company(id={self.id}, name='{self.name}', slug='{self.slug}')>"

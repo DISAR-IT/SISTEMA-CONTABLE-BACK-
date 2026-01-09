@@ -10,6 +10,7 @@ class Supplier(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)
     client_type = Column(Enum(ClientType), nullable=False)
     full_name = Column(String(255), nullable=False)
@@ -36,6 +37,9 @@ class Supplier(Base):
     # Relaciones
     company = relationship("Company", back_populates="suppliers")
     purchase_settlements = relationship("PurchaseSettlement", back_populates="supplier")
+    received_vouchers = relationship("ReceivedVoucher", back_populates="supplier")
+    product_suppliers = relationship("ProductSupplier", back_populates="supplier")
+    purchases = relationship("Purchase", back_populates="supplier")
     
     def __repr__(self):
         return f"<Supplier(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"

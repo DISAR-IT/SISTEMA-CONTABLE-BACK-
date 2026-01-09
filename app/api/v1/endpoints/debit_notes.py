@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin_or_vendedor, get_company_context
+from app.api.deps import require_admin_or_vendedor, get_company_context, get_optional_establishment_context, get_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -92,11 +92,12 @@ async def get_debit_notes(
     search: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
     service = DebitNoteService(db)
-    items, total = await service.get_list(company_id, pagination)
+    items, total = await service.get_list(company_id, pagination, point_emission_id)
     pages = (total + size - 1) // size
     responses = [DebitNoteResponse.model_validate(debit_note_to_dict(dn)) for dn in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages, message="Lista de notas de débito obtenida")
@@ -121,11 +122,12 @@ async def create_debit_note(
     debit_note_data: DebitNoteCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    point_emission_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = DebitNoteService(db)
-        dn = await service.create(debit_note_data, company_id, current_user.id)
+        dn = await service.create(debit_note_data, company_id, current_user.id, point_emission_id)
         return DataResponse(data=DebitNoteResponse.model_validate(debit_note_to_dict(dn)), message="Nota de débito creada exitosamente")
     except ConflictException as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context
+from app.api.deps import get_current_active_user, require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
 from app.core.database import get_db
 from app.core.exceptions import ConflictException, NotFoundException
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceResponse, ServiceSearch
@@ -26,6 +26,7 @@ async def get_services(
     tax_type: Optional[str] = Query(None, description="Tipo de impuesto"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de servicios de la empresa del usuario"""
@@ -41,12 +42,57 @@ async def get_services(
     )
     
     service_service = ServiceService(db)
-    services, total = await service_service.get_services(company_id, pagination, search_params)
+    services, total = await service_service.get_services(company_id, pagination, search_params, point_emission_id=emission_point_id)
     
     pages = (total + size - 1) // size
     
+    # Convertir servicios a respuesta incluyendo precios
+    service_responses = []
+    for service in services:
+        service_dict = {
+            "id": service.id,
+            "company_id": service.company_id,
+            "code": service.code,
+            "name": service.name,
+            "description": service.description,
+            "category": service.category,
+            "unit_price": service.unit_price,
+            "currency": service.currency,
+            "apply_iva": service.apply_iva,
+            "apply_ice": service.apply_ice,
+            "description_ice": service.description_ice,
+            "apply_irbpnr": service.apply_irbpnr,
+            "tax_type": service.tax_type,
+            "ice_item_id": service.ice_item_id,
+            "peso": service.peso,
+            "is_active": service.is_active,
+            "created_at": service.created_at,
+            "updated_at": service.updated_at,
+        }
+        if hasattr(service, 'prices') and service.prices:
+            from app.schemas.price_type import ServicePriceResponse
+            service_dict["prices"] = [ServicePriceResponse.model_validate({
+                "id": p.id,
+                "service_id": p.service_id,
+                "price_type_id": p.price_type_id,
+                "price": p.price,
+                "currency": p.currency,
+                "created_at": p.created_at,
+                "updated_at": p.updated_at,
+                "price_type": {
+                    "id": p.price_type.id,
+                    "company_id": p.price_type.company_id,
+                    "name": p.price_type.name,
+                    "description": p.price_type.description,
+                    "is_active": p.price_type.is_active,
+                    "created_at": p.price_type.created_at,
+                    "updated_at": p.price_type.updated_at
+                } if p.price_type else None
+            }) for p in service.prices]
+        service_responses.append(ServiceResponse.model_validate(service_dict))
+    
     return ListResponse(
-        data=[ServiceResponse.model_validate(service) for service in services],
+        data=service_responses,
         total=total,
         page=page,
         size=size,
@@ -72,8 +118,50 @@ async def get_service(
             detail="Servicio no encontrado"
         )
     
+    # Incluir precios si existen
+    service_dict = {
+        "id": service.id,
+        "company_id": service.company_id,
+        "code": service.code,
+        "name": service.name,
+        "description": service.description,
+        "category": service.category,
+        "unit_price": service.unit_price,
+        "currency": service.currency,
+        "apply_iva": service.apply_iva,
+        "apply_ice": service.apply_ice,
+        "description_ice": service.description_ice,
+        "apply_irbpnr": service.apply_irbpnr,
+        "tax_type": service.tax_type,
+        "ice_item_id": service.ice_item_id,
+        "peso": service.peso,
+        "is_active": service.is_active,
+        "created_at": service.created_at,
+        "updated_at": service.updated_at,
+    }
+    if hasattr(service, 'prices') and service.prices:
+        from app.schemas.price_type import ServicePriceResponse
+        service_dict["prices"] = [ServicePriceResponse.model_validate({
+            "id": p.id,
+            "service_id": p.service_id,
+            "price_type_id": p.price_type_id,
+            "price": p.price,
+            "currency": p.currency,
+            "created_at": p.created_at,
+            "updated_at": p.updated_at,
+            "price_type": {
+                "id": p.price_type.id,
+                "company_id": p.price_type.company_id,
+                "name": p.price_type.name,
+                "description": p.price_type.description,
+                "is_active": p.price_type.is_active,
+                "created_at": p.price_type.created_at,
+                "updated_at": p.price_type.updated_at
+            } if p.price_type else None
+        }) for p in service.prices]
+    
     return DataResponse(
-        data=ServiceResponse.model_validate(service),
+        data=ServiceResponse.model_validate(service_dict),
         message="Servicio obtenido"
     )
 
@@ -83,12 +171,13 @@ async def create_service(
     service_data: ServiceCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
+    emission_point_id: int = Depends(get_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Crear nuevo servicio en la empresa del usuario"""
     try:
         service_service = ServiceService(db)
-        service = await service_service.create_service(service_data, company_id)
+        service = await service_service.create_service(service_data, company_id, emission_point_id)
         
         return DataResponse(
             data=ServiceResponse.model_validate(service),

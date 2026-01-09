@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, JSON, Date
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -15,11 +15,30 @@ class Client(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     identification = Column(String(13), index=True, nullable=False)  # Cédula o RUC (ya no es único globalmente)
     client_type = Column(Enum(ClientType), nullable=False)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
+    credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
+    fecha_nacimiento = Column(Date, nullable=True)
     full_name = Column(String(255), nullable=False)
     business_name = Column(String(255))  # Para personas jurídicas
-    address = Column(Text, nullable=False)
+    
+    # Ubicación
+    province = Column(String(100))
+    canton = Column(String(100))
+    parish = Column(String(100))
+    
+    # Contactos múltiples
+    addresses = Column(JSON)  # Lista de direcciones
+    phones = Column(JSON)     # Lista de teléfonos
+    emails = Column(JSON)     # Lista de emails
+    primary_address_index = Column(Integer)
+    primary_phone_index = Column(Integer)
+    primary_email_index = Column(Integer)
+    
+    # Campos legacy (mantener por compatibilidad, ahora opcionales)
+    address = Column(Text, nullable=True)
     phone = Column(String(20))
     email = Column(String(255))
     
@@ -41,6 +60,9 @@ class Client(Base):
     # Relaciones
     company = relationship("Company", back_populates="clients")
     invoices = relationship("Invoice", back_populates="client")
+    sales_notes = relationship("SalesNote", back_populates="client")
+    category = relationship("Category")
+    credit_type = relationship("CreditType")
     
     def __repr__(self):
         return f"<Client(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"
@@ -61,3 +83,16 @@ class Client(Base):
     def is_cedula(self) -> bool:
         """Verificar si es cédula (10 dígitos)"""
         return len(self.identification) == 10
+        
+    @property
+    def primary_address(self) -> str:
+        """Obtener dirección principal"""
+        if self.addresses and isinstance(self.addresses, list) and len(self.addresses) > 0:
+            idx = self.primary_address_index if self.primary_address_index is not None else 0
+            if 0 <= idx < len(self.addresses):
+                addr = self.addresses[idx]
+                if isinstance(addr, dict):
+                    # Fallback if addresses stored as dict (though schema says List[str], DB might have JSON objects)
+                    return addr.get("direccion", "") or addr.get("address", "") or str(addr)
+                return str(addr)
+        return self.address or ""
