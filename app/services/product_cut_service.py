@@ -7,7 +7,7 @@ from datetime import datetime
 from app.core.exceptions import NotFoundException, ConflictException, ValidationException
 from app.models.product import ProductCut, ProductCutItem, ProductCutStatus, Product
 from app.models.warehouse import Warehouse
-from app.schemas.product_cut import ProductCutCreate, ProductCutUpdate
+from app.schemas.product_cut import ProductCutCreate, ProductCutUpdate, ProductCutSearch
 from app.schemas.common import PaginationParams
 from app.services.inventory_service import InventoryService
 from app.schemas.stock import StockMovementCreate
@@ -19,15 +19,15 @@ class ProductCutService:
         self.inventory_service = InventoryService(db)
 
     async def get_product_cut(self, cut_id: int, company_id: int) -> Optional[ProductCut]:
-        """Obtener un corte de producto por ID"""
+        """Obtener un corte de producto por ID y empresa"""
         result = await self.db.execute(
             select(ProductCut)
             .options(
-                selectinload(ProductCut.items).selectinload(ProductCutItem.product),
                 selectinload(ProductCut.origin_warehouse),
                 selectinload(ProductCut.destination_warehouse),
                 selectinload(ProductCut.created_by),
-                selectinload(ProductCut.authorized_by)
+                selectinload(ProductCut.authorized_by),
+                selectinload(ProductCut.items).selectinload(ProductCutItem.product)
             )
             .where(ProductCut.id == cut_id, ProductCut.company_id == company_id)
         )
@@ -36,15 +36,47 @@ class ProductCutService:
     async def get_product_cuts(
         self, 
         company_id: int, 
-        pagination: PaginationParams,
-        status: Optional[ProductCutStatus] = None
-    ) -> Tuple[List[ProductCut], int]:
-        """Listar cortes de producto con paginación"""
-        query = select(ProductCut).where(ProductCut.company_id == company_id)
+        pagination: PaginationParams, 
+        search_params: Optional[ProductCutSearch] = None,
+        point_emission_id: Optional[int] = None
+    ) -> tuple[List[ProductCut], int]:
+        """Obtener lista de cortes con paginación y filtros avanzados"""
+        query = (
+            select(ProductCut)
+            .options(
+                selectinload(ProductCut.origin_warehouse),
+                selectinload(ProductCut.destination_warehouse),
+                selectinload(ProductCut.created_by),
+                selectinload(ProductCut.authorized_by),
+                selectinload(ProductCut.items).selectinload(ProductCutItem.product)
+            )
+            .where(ProductCut.company_id == company_id)
+        )
         
-        if status:
-            query = query.where(ProductCut.status == status)
-            
+        if point_emission_id:
+            query = query.where(ProductCut.point_emission_id == point_emission_id)
+        
+        # Aplicar filtros avanzados
+        if search_params:
+            if search_params.status:
+                query = query.where(ProductCut.status == search_params.status)
+            if search_params.origin_warehouse_id:
+                query = query.where(ProductCut.origin_warehouse_id == search_params.origin_warehouse_id)
+            if search_params.destination_warehouse_id:
+                query = query.where(ProductCut.destination_warehouse_id == search_params.destination_warehouse_id)
+            if search_params.created_by_id:
+                query = query.where(ProductCut.created_by_id == search_params.created_by_id)
+            if search_params.authorized_by_id:
+                query = query.where(ProductCut.authorized_by_id == search_params.authorized_by_id)
+            if search_params.start_date:
+                query = query.where(ProductCut.created_at >= search_params.start_date)
+            if search_params.end_date:
+                from datetime import timedelta
+                query = query.where(ProductCut.created_at < search_params.end_date + timedelta(days=1))
+            if search_params.search:
+                search_term = f"%{search_params.search}%"
+                query = query.where(ProductCut.observations.ilike(search_term))
+
         # Contar total
         count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
@@ -79,10 +111,10 @@ class ProductCutService:
         # Crear el encabezado
         cut = ProductCut(
             company_id=company_id,
-            point_emission_id=point_emission_id,
             origin_warehouse_id=cut_data.origin_warehouse_id,
             destination_warehouse_id=cut_data.destination_warehouse_id,
             created_by_id=user_id,
+            point_emission_id=point_emission_id,
             status=ProductCutStatus.PENDING,
             observations=cut_data.observations
         )

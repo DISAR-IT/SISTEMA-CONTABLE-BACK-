@@ -14,6 +14,7 @@ This functionality allows recording and authorizing stock transfers between ware
 **Filters:**
 
 - `status` (Optional): `PENDING`, `AUTHORIZED`, `CANCELLED`
+- `point_emission_id` (Optional): Filter by emission point ID.
 - Pagination params: `page`, `size`
 
 **Response:** List of `ProductCutResponse` objects.
