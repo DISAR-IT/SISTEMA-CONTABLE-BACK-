@@ -223,7 +223,7 @@ async def get_dashboard_billing_summary(
 
         recent_invoices.append(RecentInvoiceItem(
             id=inv.invoice_number,
-            customerName=inv.client.name if inv.client else "Unknown",
+            customerName=inv.client.full_name if inv.client else "Unknown",
             amount=_to_float(inv.total_amount),
             status=spec_status,
             dueDate=inv.due_date.isoformat(),
