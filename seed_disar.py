@@ -198,7 +198,7 @@ async def create_sample_data():
         await session.commit()
 
         # Crear bancos solo para la empresa techcorp
-        techcorp_company = next((c for c in companies if c.slug == "techcorp"), None)
+        techcorp_company = next((c for c in companies if c.slug == "disar-ec"), None)
         banks = []
         if techcorp_company:
             pe_id = company_to_establishment_id.get(techcorp_company.id)
@@ -558,7 +558,7 @@ async def create_sample_data():
         sri_code_to_id = {pfs.code: pfs.id for pfs in payment_forms_sri}
         
         # Obtener la primera empresa (techcorp) para asociar las formas de pago
-        techcorp_company = next((c for c in companies if c.slug == "techcorp"), companies[0])
+        techcorp_company = next((c for c in companies if c.slug == "disar-ec"), companies[0])
         pe_id = company_to_establishment_id.get(techcorp_company.id)
         
         # Crear formas de pago
@@ -570,6 +570,16 @@ async def create_sample_data():
                 name="Efectivo",
                 payment_form_sri_id=sri_code_to_id.get("01"),
                 apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="FAL001",
+                name="Fallecimiento",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
                 apply_sell=True,
                 is_active=True
             ),
@@ -636,6 +646,146 @@ async def create_sample_data():
             PaymentForm(
                 company_id=techcorp_company.id,
                 point_emission_id=pe_id,
+                code="WIL001",
+                name="Wildantec",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="WAR001",
+                name="Wilson Araujo",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="JQU001",
+                name="Juan Quilumba",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="JRU001",
+                name="John Rumipamba",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="RBE001",
+                name="Rafael Bernal",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="MAL001",
+                name="Maria Alban",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="BGU001",
+                name="Byron Guerrero",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="RPA001",
+                name="Roberto Paucay",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="AAL001",
+                name="Alex Alban",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="VLO001",
+                name="Vinicio Lopez",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="MAR001",
+                name="Miguel Arcos",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="MAB001",
+                name="Martin Abril",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="AVR001",
+                name="Anticipo Varios",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="APR001",
+                name="Anticipo Proveedores",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
+                apply_sell=False,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
                 code="TCP001",
                 name="Tarjeta De Credito Por Pagar",
                 payment_form_sri_id=sri_code_to_id.get("20"),
@@ -670,6 +820,196 @@ async def create_sample_data():
                 name="Devolucion Clientes",
                 payment_form_sri_id=sri_code_to_id.get("20"),
                 apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="RDI001",
+                name="Rrefinanciamineto Ditec",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="AOR001",
+                name="Alexis Ortiz",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="KTA001",
+                name="Karina Tandalla",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="TPE001",
+                name="Tatiana Perez",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="SMO001",
+                name="Stefania Morales",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="MVE001",
+                name="Mery Vera",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="DTP001",
+                name="Decimo Tercero  Por Pagar",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="DPA001",
+                name="Depositos Por Averiguar",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="REF001",
+                name="Refinanciamiento",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="MED001",
+                name="Mediacion",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="RPI001",
+                name="Refinanciamiento Por Imcumplimiento",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="IVR001",
+                name="Ingresos Varios",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=False,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="ACO001",
+                name="Ajuste Cobro",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="DME001",
+                name="Devolucion Mercaderia",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="DEV001",
+                name="Descuento en Ventas",
+                payment_form_sri_id=sri_code_to_id.get("01"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="CIN001",
+                name="Cuentas Incobrables",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="CPC001",
+                name="Comision Por Cobro",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=False,
+                apply_sell=True,
+                is_active=True
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="CCO001",
+                name="Cuenta Contable",
+                payment_form_sri_id=sri_code_to_id.get("01"),
+                apply_get=True,
+                apply_sell=True,
+                is_active=False
+            ),
+            PaymentForm(
+                company_id=techcorp_company.id,
+                point_emission_id=pe_id,
+                code="DBA001",
+                name="Débito Bancario",
+                payment_form_sri_id=sri_code_to_id.get("20"),
+                apply_get=True,
                 apply_sell=True,
                 is_active=True
             )
