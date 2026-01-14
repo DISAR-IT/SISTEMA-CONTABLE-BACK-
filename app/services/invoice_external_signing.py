@@ -219,6 +219,7 @@ def _build_sign_payload(
                 "yearEmission": year,
                 "codDoc": "01",
                 "rucBusiness": company.ruc,
+                "rucBusiness": company.ruc,
                 "environment": environment,
                 "typeEmission": "1",
                 "typeEmission": "1",
@@ -249,7 +250,7 @@ def _build_sign_payload(
             "totalsWithTax": totals_with_tax,
             "additionalInfo": [{"name": "Email", "value": customer_email}] if customer_email else [],
         },
-        "empresa_id": int(company.sri_id),
+        "empresa_id": int(company.id),
     }
     return payload
 

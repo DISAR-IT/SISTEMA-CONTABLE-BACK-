@@ -44,7 +44,7 @@ class ReceivablesService:
         res = await self.db.execute(
             select(AccountReceivable)
             .options(
-                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
@@ -77,7 +77,7 @@ class ReceivablesService:
                 selectinload(AccountReceivable.journal_entry),
             )
             .where(AccountReceivable.company_id == company_id)
-            .order_by(AccountReceivable.date_issue.desc(), AccountReceivable.id.desc())
+            .order_by(AccountReceivable.date_due.asc(), AccountReceivable.id.asc())
         )
         if client_id:
             q = q.where(AccountReceivable.client_id == client_id)
@@ -96,7 +96,7 @@ class ReceivablesService:
         if point_emission_id:
             q = q.where(AccountReceivable.point_emission_id == point_emission_id)
             
-        count_q = select(func.count(AccountReceivable.id)).select_from(q.subquery())
+        count_q = select(func.count()).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)
@@ -106,7 +106,7 @@ class ReceivablesService:
         res = await self.db.execute(
             select(AccountReceivable)
             .options(
-                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
             )
@@ -119,7 +119,7 @@ class ReceivablesService:
         res = await self.db.execute(
             select(AccountReceivable)
             .options(
-                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
             )
@@ -169,8 +169,7 @@ class ReceivablesService:
         )
         self.db.add(receivable)
         await self.db.commit()
-        await self.db.refresh(receivable)
-        return receivable
+        return await self.get_account_receivable_by_id(receivable.id, company_id)
 
     async def update_account_receivable(self, receivable_id: int, company_id: int, data: AccountReceivableUpdate) -> AccountReceivable:
         rec = await self.get_account_receivable_by_id(receivable_id, company_id)
@@ -180,8 +179,7 @@ class ReceivablesService:
         if values:
             await self.db.execute(update(AccountReceivable).where(AccountReceivable.id == receivable_id, AccountReceivable.company_id == company_id).values(**values))
             await self.db.commit()
-            await self.db.refresh(rec)
-        return rec
+        return await self.get_account_receivable_by_id(receivable_id, company_id)
 
     async def update_installment_schedule(self, company_id: int, invoice_id: int, installments: List[dict]) -> List[AccountReceivable]:
         """Actualiza fechas y montos de cuotas de una factura.
@@ -285,7 +283,7 @@ class ReceivablesService:
         q = (
             select(AccountReceivable)
             .options(
-                selectinload(AccountReceivable.client),
+                selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
@@ -322,3 +320,118 @@ class ReceivablesService:
         res = await self.db.execute(q)
         return res.scalars().all()
 
+    async def get_grouped_receivables(
+        self,
+        company_id: int,
+        client_id: Optional[int] = None,
+        fecha_desde: Optional[date] = None,
+        fecha_hasta: Optional[date] = None,
+        status: Optional[AccountsReceivableStatus] = None,
+        point_emission_id: Optional[int] = None
+    ) -> List[dict]:
+        """Obtiene cuentas por cobrar agrupadas por factura, nota de venta o de forma individual."""
+        from decimal import Decimal
+        from collections import defaultdict
+        from app.models.invoice import InvoiceStatus
+        
+        q = (
+            select(AccountReceivable)
+            .options(
+                selectinload(AccountReceivable.client).selectinload(Client.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
+            )
+            .where(AccountReceivable.company_id == company_id)
+        )
+        
+        if client_id:
+            q = q.where(AccountReceivable.client_id == client_id)
+        if fecha_desde:
+            q = q.where(AccountReceivable.date_issue >= fecha_desde)
+        if fecha_hasta:
+            q = q.where(AccountReceivable.date_issue <= fecha_hasta)
+        if status:
+            q = q.where(AccountReceivable.status == status)
+        if point_emission_id:
+            q = q.where(AccountReceivable.point_emission_id == point_emission_id)
+            
+        # Siempre excluir las canceladas
+        q = q.where(AccountReceivable.status != AccountsReceivableStatus.CANCELLED)
+        
+        res = await self.db.execute(q)
+        receivables = res.scalars().all()
+        
+        # Agrupar
+        grouped = defaultdict(list)
+        for rec in receivables:
+            if rec.invoice_id:
+                key = f"inv_{rec.invoice_id}"
+            elif rec.sales_note_id:
+                key = f"sn_{rec.sales_note_id}"
+            else:
+                key = f"man_{rec.id}"
+            grouped[key].append(rec)
+            
+        result = []
+        for key, installments in grouped.items():
+            installments.sort(key=lambda x: x.date_due or date.max)
+            first = installments[0]
+            
+            total_amount = sum(Decimal(str(inst.total_amount)) for inst in installments)
+            total_balance = sum(Decimal(str(inst.balance or 0)) for inst in installments)
+            
+            paid_count = sum(1 for inst in installments if inst.status == AccountsReceivableStatus.PAID or Decimal(str(inst.balance or 0)) == 0)
+            pending_count = len(installments) - paid_count
+            
+            # Próxima fecha de vencimiento pendiente
+            next_due = None
+            for inst in installments:
+                if Decimal(str(inst.balance or 0)) > 0:
+                    next_due = inst.date_due
+                    break
+            
+            rec_type = "INVOICE" if first.invoice_id else "SALES_NOTE" if first.sales_note_id else "MANUAL"
+            
+            grouped_data = {
+                "invoice_id": first.invoice_id,
+                "sales_note_id": first.sales_note_id,
+                "receivable_id": first.id if rec_type == "MANUAL" else None,
+                "date_issue": first.date_issue,
+                "date_due": next_due or installments[-1].date_due,
+                "total_amount": total_amount,
+                "total_balance": total_balance,
+                "currency": first.currency or "USD",
+                "total_installments": len(installments),
+                "paid_installments": paid_count,
+                "pending_installments": pending_count,
+                "installment_progress": f"{paid_count}/{len(installments)}",
+                "type": rec_type,
+                "client": {
+                    "id": first.client.id,
+                    "full_name": first.client.full_name,
+                    "business_name": first.client.business_name,
+                    "identification": first.client.identification,
+                } if first.client else None,
+                "invoice": {
+                    "id": first.invoice.id,
+                    "invoice_number": first.invoice.invoice_number,
+                } if first.invoice else None,
+                "sales_note": {
+                    "id": first.sales_note.id,
+                    "sales_note_number": first.sales_note.sales_note_number,
+                } if first.sales_note else None,
+                "installments": [
+                    {
+                        "id": inst.id,
+                        "date_due": inst.date_due,
+                        "total_amount": inst.total_amount,
+                        "balance": inst.balance,
+                        "status": inst.status
+                    } for inst in installments
+                ]
+            }
+            result.append(grouped_data)
+            
+        # Ordenar por fecha de emisión descendente
+        result.sort(key=lambda x: x["date_issue"], reverse=True)
+        return result

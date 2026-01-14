@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.category import Category
-from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.schemas.category import CategoryCreate, CategoryUpdate, CategorySearch
 from app.schemas.common import PaginationParams
 
 
@@ -25,21 +25,22 @@ class CategoryService:
         self,
         company_id: int,
         pagination: PaginationParams,
-        search: Optional[str] = None,
-        estado: Optional[str] = None,
-        cash: Optional[bool] = None,
+        search_params: Optional[CategorySearch] = None,
         point_emission_id: Optional[int] = None,
     ) -> tuple[List[Category], int]:
         query = select(Category).where(Category.company_id == company_id)
         if point_emission_id:
             query = query.where(Category.point_emission_id == point_emission_id)
-        if search:
-            like = f"%{search}%"
-            query = query.where(Category.name.ilike(like))
-        if estado:
-            query = query.where(Category.estado == estado)
-        if cash is not None:
-            query = query.where(Category.cash == cash)
+        
+        if search_params:
+            if search_params.search:
+                like = f"%{search_params.search}%"
+                query = query.where(Category.name.ilike(like))
+            if search_params.estado:
+                query = query.where(Category.estado == search_params.estado)
+            if search_params.cash is not None:
+                query = query.where(Category.cash == search_params.cash)
+
         count_query = select(func.count()).select_from(query.subquery())
         total = (await self.db.execute(count_query)).scalar_one()
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)

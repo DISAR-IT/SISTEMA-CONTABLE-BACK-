@@ -36,6 +36,10 @@ from app.models import (
     PriceType,
     ProductPrice,
     ServicePrice,
+    Vehicle,
+    VehicleType,
+    FuelType,
+    TransmissionType,
     Purchase,
     PurchaseItem,
     PurchaseStatus,
@@ -1840,6 +1844,97 @@ async def create_sample_data():
         
         await session.commit()
         
+        # Refrescar todos los clientes para obtener sus IDs
+        all_clients = clients + new_clients
+        for client in all_clients:
+            await session.refresh(client)
+        
+        # Crear 2 vehículos para cada cliente
+        vehicles = []
+        vehicle_counter = 1
+        # Lista de plantillas de vehículos variados para alternar
+        vehicle_templates = [
+            # Opción 1: Sedán básico
+            {
+                "brand": "Toyota",
+                "model": "Corolla",
+                "vehicle_type": VehicleType.SEDAN,
+                "color": "Blanco",
+                "fuel_type": FuelType.GASOLINE,
+                "engine_capacity": 1.8,
+                "transmission": TransmissionType.AUTOMATIC,
+                "manufacturing_year_offset": 0,  # 2020
+            },
+            # Opción 2: Sedán económico
+            {
+                "brand": "Nissan",
+                "model": "Sentra",
+                "vehicle_type": VehicleType.SEDAN,
+                "color": "Plata",
+                "fuel_type": FuelType.GASOLINE,
+                "engine_capacity": 1.6,
+                "transmission": TransmissionType.MANUAL,
+                "manufacturing_year_offset": -1,  # 2019
+            },
+            # Opción 3: SUV
+            {
+                "brand": "Chevrolet",
+                "model": "Trailblazer",
+                "vehicle_type": VehicleType.SUV,
+                "color": "Negro",
+                "fuel_type": FuelType.DIESEL,
+                "engine_capacity": 2.0,
+                "transmission": TransmissionType.AUTOMATIC,
+                "manufacturing_year_offset": -2,  # 2018
+            },
+            # Opción 4: Pickup
+            {
+                "brand": "Toyota",
+                "model": "Hilux",
+                "vehicle_type": VehicleType.TRUCK,
+                "color": "Rojo",
+                "fuel_type": FuelType.DIESEL,
+                "engine_capacity": 2.4,
+                "transmission": TransmissionType.MANUAL,
+                "manufacturing_year_offset": -3,  # 2017
+            },
+        ]
+        
+        base_year = 2020
+        for client in all_clients:
+            # Seleccionar 2 plantillas diferentes para cada cliente usando el índice del cliente
+            client_idx = all_clients.index(client) % len(vehicle_templates)
+            template_1 = vehicle_templates[client_idx % len(vehicle_templates)]
+            template_2 = vehicle_templates[(client_idx + 1) % len(vehicle_templates)]
+            
+            selected_templates = [template_1, template_2]
+            
+            for idx, template in enumerate(selected_templates):
+                # Generar placa única usando el ID del cliente y un contador
+                license_plate = f"ABC-{str(client.id).zfill(3)}-{str(vehicle_counter).zfill(3)}"
+                
+                vehicle = Vehicle(
+                    company_id=client.company_id,
+                    client_id=client.id,
+                    license_plate=license_plate,
+                    brand=template["brand"],
+                    model=template["model"],
+                    manufacturing_year=base_year + template["manufacturing_year_offset"],
+                    vehicle_type=template["vehicle_type"],
+                    color=template["color"],
+                    fuel_type=template["fuel_type"],
+                    engine_capacity=template["engine_capacity"],
+                    transmission=template["transmission"],
+                    is_active=True,
+                    notes=f"Vehículo {idx + 1} de {client.full_name or client.business_name}"
+                )
+                vehicles.append(vehicle)
+                vehicle_counter += 1
+        
+        for vehicle in vehicles:
+            session.add(vehicle)
+        
+        await session.commit()
         
         # Crear 1 vendedor para techcorp
         seller = Seller(
@@ -2006,6 +2101,7 @@ async def create_sample_data():
         print(f"📊 Empresas creadas: {len(companies)}")
         print(f"👥 Usuarios creados: {len(users)}")
         print(f"👤 Clientes creados: {len(clients) + len(new_clients)} ({len(clients)} iniciales + {len(new_clients)} con categorías y créditos)")
+        print(f"🚗 Vehículos creados: {len(vehicles)} (2 por cliente)")
         print(f"👨‍💼 Vendedores creados: 1 (solo para techcorp)")
         print(f"🏢 Establecimientos creados: {len(establishments)} (1 por empresa)")
         print(f"📦 Categorías creadas: {len(categories)}")

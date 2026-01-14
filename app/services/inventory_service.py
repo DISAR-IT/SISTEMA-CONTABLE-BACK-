@@ -109,26 +109,15 @@ class InventoryService:
             delta = target - current
             stock.quantity = target
 
-            # Para mantener consistencia con reportes (entradas/salidas/ajustes),
-            # registramos como:
-            # - ADJUSTMENT si delta > 0
-            # - OUTPUT si delta < 0
-            if delta > 0:
-                record_type = StockMovementType.ADJUSTMENT
-                record_qty = delta
-            elif delta < 0:
-                record_type = StockMovementType.OUTPUT
-                record_qty = abs(delta)
-            else:
-                record_type = None
-                record_qty = None
+            # Registramos siempre como ADJUSTMENT independientemente de si es incremento o decremento
+            record_qty = abs(delta)
 
-            if record_type and record_qty is not None and record_qty != 0:
+            if record_qty != 0:
                 movement = ProductStockMovement(
                     company_id=company_id,
                     product_id=product.id,
                     warehouse_id=warehouse.id,
-                    type=record_type,
+                    type=StockMovementType.ADJUSTMENT,
                     quantity=record_qty,
                     balance_after=target,
                     note=data.reason,
@@ -161,6 +150,10 @@ class InventoryService:
                 raise ConflictException("target_warehouse_id es requerido para TRANSFER")
             if data.target_warehouse_id == data.warehouse_id:
                 raise ConflictException("La bodega destino debe ser diferente a la de origen")
+            
+            # Obtener bodega destino primero para usar su nombre en la referencia
+            target_wh = await self._get_warehouse(company_id, data.target_warehouse_id)
+
             # Origen (no crear si no existe)
             source_stock = stock
             current = source_stock.quantity or Decimal("0")
@@ -171,30 +164,29 @@ class InventoryService:
                 company_id=company_id,
                 product_id=product.id,
                 warehouse_id=warehouse.id,
-                type=StockMovementType.OUTPUT,
+                type=movement_type,  # TRANSFER
                 quantity=quantity,
                 balance_after=source_stock.quantity,
                 note=data.reason,
                 observation=getattr(data, "observation", None),
-                reference=f"TRANSFER_TO:{data.target_warehouse_id}",
+                reference=f"Transferido a: {target_wh.name}",
                 point_emission_id=point_emission_id,
             )
             self.db.add(move_out)
 
             # Destino
-            target_wh = await self._get_warehouse(company_id, data.target_warehouse_id)
             target_stock = await self._get_or_create_stock(product.id, target_wh.id)
             target_stock.quantity = (target_stock.quantity or Decimal("0")) + quantity
             move_in = ProductStockMovement(
                 company_id=company_id,
                 product_id=product.id,
                 warehouse_id=target_wh.id,
-                type=StockMovementType.INPUT,
+                type=movement_type,  # TRANSFER
                 quantity=quantity,
                 balance_after=target_stock.quantity,
                 note=data.reason,
                 observation=getattr(data, "observation", None),
-                reference=f"TRANSFER_FROM:{warehouse.id}",
+                reference=f"Transferido desde: {warehouse.name}",
                 point_emission_id=point_emission_id,
             )
             self.db.add(move_in)
@@ -209,7 +201,7 @@ class InventoryService:
 
     async def register_stock_movements_batch(self, company_id: int, batch_data, point_emission_id: Optional[int] = None):
         """
-        Registra múltiples movimientos de stock en uan sola transacción
+        Registra múltiples movimientos de stock en una sola transacción
         """
         results = []
         for item in batch_data.items:
@@ -232,6 +224,11 @@ class InventoryService:
                 commit=False,
                 point_emission_id=point_emission_id
             )
+            
+            # Asegurar que el objeto esté cargado antes de acceder a sus atributos (evita MissingGreenlet)
+            await self.db.flush()
+            await self.db.refresh(stock)
+
             results.append({
                 "product_id": item.product_id,
                 "warehouse_id": stock.warehouse_id,
@@ -266,7 +263,7 @@ class InventoryService:
         result = await self.db.execute(stmt)
         return result.all()  # List[Tuple[ProductStock, str]]
 
-    async def adjust_stock_to(self, company_id: int, product_id: int, warehouse_id: int, new_stock: Decimal, reason: Optional[str] = None, type_adjustment: Optional[str] = None, observation: Optional[str] = None, point_emission_id: Optional[int] = None) -> tuple[ProductStock, str]:
+    async def adjust_stock_to(self, company_id: int, product_id: int, warehouse_id: int, new_stock: Decimal, reason: Optional[str] = None, type_adjustment: Optional[str] = None, observation: Optional[str] = None, point_emission_id: Optional[int] = None, commit: bool = True) -> tuple[ProductStock, str]:
         product = await self._get_product(company_id, product_id)
         warehouse = await self._get_warehouse(company_id, warehouse_id)
         stock = await self._get_or_create_stock(product.id, warehouse.id)
@@ -274,46 +271,48 @@ class InventoryService:
         stock.warehouse = warehouse
 
         current = stock.quantity or Decimal("0")
-        target = Decimal(str(new_stock))
+        adjustment_val = Decimal(str(new_stock))
 
-        if target == current:
-            return stock, warehouse.name or ""
+        # Validación: El monto del ajuste debe ser positivo
+        if adjustment_val <= 0:
+            raise ConflictException("La cantidad del ajuste debe ser mayor a cero")
 
-        if target > current:
-            delta = target - current
-            stock.quantity = target
-            movement = ProductStockMovement(
-                company_id=company_id,
-                product_id=product.id,
-                warehouse_id=warehouse.id,
-                type=StockMovementType.ADJUSTMENT,
-                quantity=delta,
-                balance_after=target,
-                note=reason,
-                type_adjustment=type_adjustment,
-                observation=observation,
-                point_emission_id=point_emission_id,
-            )
-            self.db.add(movement)
+        # Lógica basada en tipo de ajuste (ingreso/egreso) como delta
+        adj_type = type_adjustment.lower() if type_adjustment else None
+        
+        if adj_type == "ingreso":
+            target = current + adjustment_val
+            record_qty = adjustment_val
+        elif adj_type == "egreso":
+            target = current - adjustment_val
+            if target < 0:
+                raise ConflictException(f"El ajuste de egreso dejaría el stock en negativo (Actual: {current})")
+            record_qty = adjustment_val
         else:
-            delta = current - target
-            stock.quantity = target
-            movement = ProductStockMovement(
-                company_id=company_id,
-                product_id=product.id,
-                warehouse_id=warehouse.id,
-                type=StockMovementType.OUTPUT,
-                quantity=delta,
-                balance_after=target,
-                note=reason,
-                type_adjustment=type_adjustment,
-                observation=observation,
-                point_emission_id=point_emission_id,
-            )
-            self.db.add(movement)
+            # Lógica tradicional: new_stock es el stock final deseado
+            target = adjustment_val
+            if target == current:
+                return stock, warehouse.name or ""
+            record_qty = abs(target - current)
 
-        await self.db.commit()
-        await self.db.refresh(stock)
+        stock.quantity = target
+        movement = ProductStockMovement(
+            company_id=company_id,
+            product_id=product.id,
+            warehouse_id=warehouse.id,
+            type=StockMovementType.ADJUSTMENT,
+            quantity=record_qty,
+            balance_after=target,
+            note=reason,
+            type_adjustment=type_adjustment,
+            observation=observation,
+            point_emission_id=point_emission_id,
+        )
+        self.db.add(movement)
+
+        if commit:
+            await self.db.commit()
+            await self.db.refresh(stock)
         return stock, warehouse.name or ""
 
     async def list_total_kardex(
@@ -462,6 +461,7 @@ class InventoryService:
                     func.sum(
                         case(
                             (ProductStockMovement.type == StockMovementType.INPUT, ProductStockMovement.quantity),
+                            (and_(ProductStockMovement.type == StockMovementType.TRANSFER, ProductStockMovement.reference.like('TRANSFER_FROM:%')), ProductStockMovement.quantity),
                             else_=0
                         )
                     ),
@@ -471,6 +471,7 @@ class InventoryService:
                     func.sum(
                         case(
                             (ProductStockMovement.type == StockMovementType.OUTPUT, ProductStockMovement.quantity),
+                            (and_(ProductStockMovement.type == StockMovementType.TRANSFER, ProductStockMovement.reference.like('TRANSFER_TO:%')), ProductStockMovement.quantity),
                             else_=0
                         )
                     ),
@@ -718,12 +719,13 @@ class InventoryService:
                 reason=batch_data.reason,
                 type_adjustment=batch_data.type_adjustment,
                 observation=batch_data.observation,
-                point_emission_id=point_emission_id
+                point_emission_id=point_emission_id,
+                commit=False
             )
-            # Como adjust_stock_to hace commit, para batch idealmente deberíamos refactorizar para pasar commit=False
-            # Pero dado que el método existente hace commit forzado, por ahora funcionará como transacciones separadas
-            # Por simplicidad y seguridad con código existente, dejaremos que haga commits individuales por ahora,
-            # pero para cumplir el requerimiento de "batch" retornaremos la lista de resultados.
+            
+            # Asegurar que el objeto esté cargado
+            await self.db.flush()
+            await self.db.refresh(stock)
             
             results.append({
                 "product_id": item.product_id,
@@ -733,6 +735,8 @@ class InventoryService:
                 "updated_at": stock.updated_at
             })
         
+        # Commit final
+        await self.db.commit()
         return results
 
     async def list_all_movements(
@@ -929,3 +933,127 @@ class InventoryService:
 
         await self.db.commit()
         return True
+    async def get_warehouse_balance_report(
+        self,
+        company_id: int,
+        warehouse_id: int,
+        start_date: date,
+        end_date: date,
+        point_emission_id: Optional[int] = None,
+    ):
+        """
+        Obtiene un reporte de saldos por bodega.
+        Calcula stock inicial, ingresos, egresos y stock final en un rango de fechas.
+        """
+        from app.models.category import Category as ProductCategoryModel
+        
+        # 1. Obtener todos los productos que tienen stock en esta bodega
+        products_stmt = (
+            select(Product, ProductCategoryModel.name.label("category_name"))
+            .join(ProductStock, Product.id == ProductStock.product_id)
+            .join(ProductCategoryModel, Product.category_id == ProductCategoryModel.id)
+            .where(
+                Product.company_id == company_id,
+                ProductStock.warehouse_id == warehouse_id
+            )
+        )
+        if point_emission_id:
+            products_stmt = products_stmt.where(Product.point_emission_id == point_emission_id)
+            
+        products_res = await self.db.execute(products_stmt)
+        products_data = products_res.all()
+        
+        if not products_data:
+            return []
+
+        product_ids = [p.Product.id for p in products_data]
+        
+        # 2. Obtener el stock inicial (balance_after del último movimiento antes de start_date)
+        # Usamos una subconsulta para encontrar el ID del último movimiento anterior para cada producto
+        from sqlalchemy import func, over
+        
+        last_move_before_stmt = (
+            select(
+                ProductStockMovement.product_id,
+                ProductStockMovement.balance_after
+            )
+            .where(
+                ProductStockMovement.company_id == company_id,
+                ProductStockMovement.warehouse_id == warehouse_id,
+                ProductStockMovement.created_at < datetime.combine(start_date, datetime.min.time())
+            )
+            .order_by(
+                ProductStockMovement.product_id,
+                ProductStockMovement.created_at.desc()
+            )
+            .distinct(ProductStockMovement.product_id)
+        )
+        
+        last_move_res = await self.db.execute(last_move_before_stmt)
+        initial_stocks = {row.product_id: Decimal(str(row.balance_after or 0)) for row in last_move_res}
+
+        # 3. Sumar ingresos y egresos en el rango [start_date, end_date]
+        from sqlalchemy import case, and_
+        
+        # Para identificar ingresos vs egresos:
+        # INPUT -> Ingreso
+        # OUTPUT -> Egreso
+        # TRANSFER + "Transferido desde:" -> Ingreso
+        # TRANSFER + "Transferido a:" -> Egreso
+        # ADJUSTMENT + type_adjustment="ingreso" -> Ingreso
+        # ADJUSTMENT + type_adjustment="egreso" -> Egreso
+        
+        movements_stmt = (
+            select(
+                ProductStockMovement.product_id,
+                func.sum(
+                    case(
+                        (ProductStockMovement.type == StockMovementType.INPUT, ProductStockMovement.quantity),
+                        (and_(ProductStockMovement.type == StockMovementType.TRANSFER, ProductStockMovement.reference.ilike("Transferido desde:%")), ProductStockMovement.quantity),
+                        (and_(ProductStockMovement.type == StockMovementType.ADJUSTMENT, ProductStockMovement.type_adjustment.ilike("ingreso")), ProductStockMovement.quantity),
+                        else_=0
+                    )
+                ).label("inputs"),
+                func.sum(
+                    case(
+                        (ProductStockMovement.type == StockMovementType.OUTPUT, ProductStockMovement.quantity),
+                        (and_(ProductStockMovement.type == StockMovementType.TRANSFER, ProductStockMovement.reference.ilike("Transferido a:%")), ProductStockMovement.quantity),
+                        (and_(ProductStockMovement.type == StockMovementType.ADJUSTMENT, ProductStockMovement.type_adjustment.ilike("egreso")), ProductStockMovement.quantity),
+                        else_=0
+                    )
+                ).label("outputs")
+            )
+            .where(
+                ProductStockMovement.company_id == company_id,
+                ProductStockMovement.warehouse_id == warehouse_id,
+                ProductStockMovement.created_at >= datetime.combine(start_date, datetime.min.time()),
+                ProductStockMovement.created_at <= datetime.combine(end_date, datetime.max.time())
+            )
+            .group_by(ProductStockMovement.product_id)
+        )
+        
+        movements_res = await self.db.execute(movements_stmt)
+        movements_data = {row.product_id: (Decimal(str(row.inputs or 0)), Decimal(str(row.outputs or 0))) for row in movements_res}
+
+        # 4. Construir el resultado final
+        results = []
+        for p_row in products_data:
+            p = p_row.Product
+            cat_name = p_row.category_name
+            
+            initial = initial_stocks.get(p.id, Decimal("0"))
+            inputs, outputs = movements_data.get(p.id, (Decimal("0"), Decimal("0")))
+            final = initial + inputs - outputs
+            
+            results.append({
+                "product_code": p.code,
+                "product_name": p.name,
+                "product_description": p.description,
+                "category_name": cat_name,
+                "initial_stock": initial,
+                "inputs": inputs,
+                "outputs": outputs,
+                "final_stock": final
+            })
+            
+        return results

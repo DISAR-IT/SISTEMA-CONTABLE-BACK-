@@ -1,10 +1,10 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.supplier import Supplier
-from app.schemas.supplier import SupplierCreate, SupplierUpdate
+from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierSearch
 from app.schemas.common import PaginationParams
 
 
@@ -28,6 +28,7 @@ class SupplierService:
         self,
         company_id: int,
         pagination: PaginationParams,
+        search_params: Optional[SupplierSearch] = None,
         point_emission_id: Optional[int] = None
     ) -> tuple[List[Supplier], int]:
         query = select(Supplier).where(Supplier.company_id == company_id)
@@ -35,10 +36,26 @@ class SupplierService:
         if point_emission_id:
             query = query.where(Supplier.point_emission_id == point_emission_id)
         
+        # Aplicar filtros
+        if search_params:
+            if search_params.search:
+                search_term = f"%{search_params.search}%"
+                query = query.where(
+                    (Supplier.full_name.ilike(search_term)) |
+                    (Supplier.business_name.ilike(search_term)) |
+                    (Supplier.identification.ilike(search_term))
+                )
+            if search_params.client_type:
+                query = query.where(Supplier.client_type == search_params.client_type)
+            if search_params.is_taxpayer is not None:
+                query = query.where(Supplier.is_taxpayer == search_params.is_taxpayer)
+            if search_params.is_active is not None:
+                query = query.where(Supplier.is_active == search_params.is_active)
+
         # Contar total
-        count_query = select(Supplier.id).select_from(query.subquery())
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = total_result.scalar_one()
         
         # Paginación
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
@@ -71,6 +88,9 @@ class SupplierService:
                 raise ConflictException("La identificación ya está registrada en esta empresa")
         
         update_data = data.dict(exclude_unset=True)
+        if 'company_id' in update_data:
+            del update_data['company_id']
+            
         if update_data:
             await self.db.execute(
                 update(Supplier)

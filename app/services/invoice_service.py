@@ -491,7 +491,10 @@ class InvoiceService:
                 estab = str(invoice.establishment_id).zfill(3)
                 pto_emision = "001"
                 secuencial = str(invoice.invoice_number)[-9:].zfill(9)
-                reason = f"FAC {estab}-{pto_emision}-{secuencial}"
+                
+                client_name = invoice.client.display_name if invoice.client else ""
+                seller_name = invoice.seller.full_name if invoice.seller else ""
+                reason = f"FAC {estab}-{pto_emision}-{secuencial} Cliente: {client_name} Vendedor: {seller_name}"
                 # Registrar salida por cada producto
                 inv_inventory = InventoryService(self.db)
                 for item in (invoice.items or []):
