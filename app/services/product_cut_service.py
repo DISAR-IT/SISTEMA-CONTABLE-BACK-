@@ -173,8 +173,7 @@ class ProductCutService:
         cut.authorized_at = datetime.now()
 
         await self.db.commit()
-        await self.db.refresh(cut)
-        return cut
+        return await self.get_product_cut(cut.id, company_id)
 
     async def cancel_product_cut(self, cut_id: int, company_id: int) -> ProductCut:
         """Cancelar un corte de producto (solo si está PENDING)"""
@@ -187,8 +186,7 @@ class ProductCutService:
 
         cut.status = ProductCutStatus.CANCELLED
         await self.db.commit()
-        await self.db.refresh(cut)
-        return cut
+        return await self.get_product_cut(cut.id, company_id)
 
     async def update_product_cut(self, cut_id: int, cut_data: ProductCutUpdate, company_id: int) -> ProductCut:
         """Actualizar un corte de producto (solo si está PENDING)"""
@@ -234,8 +232,7 @@ class ProductCutService:
                     self.db.add(new_item)
 
         await self.db.commit()
-        await self.db.refresh(cut)
-        return cut
+        return await self.get_product_cut(cut.id, company_id)
 
     async def delete_product_cut(self, cut_id: int, company_id: int) -> bool:
         """Eliminar un corte de producto permanentemente (solo si está PENDING)"""
