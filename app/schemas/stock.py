@@ -1,7 +1,7 @@
 from typing import Optional, Literal, List
 from decimal import Decimal
-from pydantic import BaseModel
-from datetime import datetime
+from pydantic import BaseModel, Field
+from datetime import datetime, date
 
 
 class ProductDetail(BaseModel):
@@ -88,7 +88,7 @@ class StockMovementResponse(BaseModel):
 
 class StockAdjustmentRequest(BaseModel):
     warehouse_id: int
-    new_stock: Decimal
+    new_stock: Decimal = Field(..., gt=0)
     reason: Optional[str] = None
     type_adjustment: Optional[str] = None  # Nuevo campo opcional
     observation: Optional[str] = None  # Nuevo campo opcional
@@ -96,7 +96,7 @@ class StockAdjustmentRequest(BaseModel):
 
 class StockAdjustmentItem(BaseModel):
     product_id: int
-    new_stock: Decimal
+    new_stock: Decimal = Field(..., gt=0)
 
 
 class StockAdjustmentBatchRequest(BaseModel):
@@ -163,7 +163,34 @@ class KardexReportWithPricesResponse(BaseModel):
     stock_final: Decimal      # Stock final calculado (entradas - salidas + ajustes)
     product: ProductDetail
     warehouse: Optional[WarehouseDetail] = None
-    prices: list[PriceTypeInfo] = []  # Lista de precios por tipo de precio
+    prices: List[PriceTypeInfo] = []  # Lista de precios por tipo de precio
+
+    class Config:
+        from_attributes = True
+
+
+class WarehouseBalanceItem(BaseModel):
+    """Item individual del reporte de saldos por bodega"""
+    product_code: str
+    product_name: str
+    product_description: Optional[str] = None
+    category_name: str
+    initial_stock: Decimal
+    inputs: Decimal
+    outputs: Decimal
+    final_stock: Decimal
+
+    class Config:
+        from_attributes = True
+
+
+class WarehouseBalanceResponse(BaseModel):
+    """Respuesta del reporte de saldos por bodega"""
+    warehouse_id: int
+    warehouse_name: str
+    start_date: date
+    end_date: date
+    items: List[WarehouseBalanceItem]
 
     class Config:
         from_attributes = True
