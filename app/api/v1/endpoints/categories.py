@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_company_context, require_roles_or_permission, get_establishment_context, get_optional_establishment_context
 from app.schemas.common import ListResponse, DataResponse, PaginationParams
-from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryResponse
+from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryResponse, CategorySearch, CategoryEstado
 from app.models.user import User, UserRole
 from app.services.category_service import CategoryService
 
@@ -25,13 +25,16 @@ async def list_categories(
     db: AsyncSession = Depends(get_db),
 ):
     pagination = PaginationParams(page=page, size=size, search=search)
+    search_params = CategorySearch(
+        search=search,
+        estado=estado,
+        cash=cash
+    )
     service = CategoryService(db)
     items, total = await service.list(
         company_id=company_id,
         pagination=pagination,
-        search=search,
-        estado=estado,
-        cash=cash,
+        search_params=search_params,
         point_emission_id=emission_point_id,
     )
     pages = (total + size - 1) // size

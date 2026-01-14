@@ -59,7 +59,7 @@ def product_to_dict(product):
 @router.get("/", response_model=ListResponse[ProductResponse])
 async def get_products(
     page: int = Query(1, ge=1, description="Número de página"),
-    size: int = Query(5000, ge=1, le=5000, description="Tamaño de página"),
+    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
