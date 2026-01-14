@@ -23,16 +23,22 @@ async def get_db_with_audit(
     request: Request,
     db: AsyncSession = Depends(get_db)
 ) -> AsyncSession:
-    """Obtener sesión de base de datos con user_id configurado para auditoría.
+    """Obtener sesión de base de datos con contexto configurado para auditoría.
     
-    Configura session.info["user_id"] si está disponible en request.state.
-    Esto permite que los listeners de auditoría accedan al user_id.
+    Configura session.info con user_id, company_id y emission_point_id si están disponibles.
     """
-    # Intentar obtener user_id desde request.state
-    # Se puede configurar en un middleware o en get_current_user
-    user_id = getattr(request.state, "user_id", None)
-    if user_id is not None:
-        db.info["user_id"] = user_id
+    if hasattr(db, 'info') and db.info is not None:
+        # Intentar obtener valores desde request.state
+        user_id = getattr(request.state, "user_id", None)
+        company_id = getattr(request.state, "company_id", None)
+        emission_point_id = getattr(request.state, "emission_point_id", None)
+        
+        if user_id is not None:
+            db.info["user_id"] = user_id
+        if company_id is not None:
+            db.info["company_id"] = company_id
+        if emission_point_id is not None:
+            db.info["point_emission_id"] = emission_point_id
     
     return db
 
@@ -48,9 +54,16 @@ async def get_current_user(
         user = await auth_service.get_current_user(credentials.credentials)
         # Configurar user_id en request.state para auditoría
         request.state.user_id = user.id
-        # También configurarlo directamente en session.info para auditoría
+        # También configurarlos directamente en session.info para auditoría
         if hasattr(db, 'info') and db.info is not None:
             db.info["user_id"] = user.id
+            # El middleware ya debería haber configurado company_id y emission_point_id en request.state
+            company_id = getattr(request.state, "company_id", None)
+            emission_point_id = getattr(request.state, "emission_point_id", None)
+            if company_id:
+                db.info["company_id"] = company_id
+            if emission_point_id:
+                db.info["point_emission_id"] = emission_point_id
         return user
     except Exception as e:
         raise CredentialsException(str(e))
