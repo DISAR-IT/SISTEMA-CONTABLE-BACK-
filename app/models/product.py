@@ -167,3 +167,60 @@ class ProductSupplier(Base):
     
     def __repr__(self):
         return f"<ProductSupplier(id={self.id}, product_id={self.product_id}, supplier_id={self.supplier_id})>"
+
+
+class ProductCutStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    AUTHORIZED = "AUTHORIZED"
+    CANCELLED = "CANCELLED"
+
+
+class ProductCut(Base):
+    __tablename__ = "product_cuts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
+    
+    # Warehouses
+    origin_warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    destination_warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    
+    # Status and Authorization
+    status = Column(Enum(ProductCutStatus), default=ProductCutStatus.PENDING, nullable=False)
+    
+    # Metadata
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    authorized_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    authorized_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    observations = Column(Text, nullable=True)
+
+    # Relationships
+    company = relationship("Company")
+    origin_warehouse = relationship("Warehouse", foreign_keys=[origin_warehouse_id])
+    destination_warehouse = relationship("Warehouse", foreign_keys=[destination_warehouse_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    authorized_by = relationship("User", foreign_keys=[authorized_by_id])
+    items = relationship("ProductCutItem", back_populates="product_cut", cascade="all, delete-orphan")
+
+    def __repr__(self):
+        return f"<ProductCut(id={self.id}, status='{self.status}', origin_id={self.origin_warehouse_id}, dest_id={self.destination_warehouse_id})>"
+
+
+class ProductCutItem(Base):
+    __tablename__ = "product_cut_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_cut_id = Column(Integer, ForeignKey("product_cuts.id"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    quantity = Column(Numeric(12, 2), nullable=False)
+
+    # Relationships
+    product_cut = relationship("ProductCut", back_populates="items")
+    product = relationship("Product")
+
+    def __repr__(self):
+        return f"<ProductCutItem(id={self.id}, cut_id={self.product_cut_id}, product_id={self.product_id}, quantity={self.quantity})>"

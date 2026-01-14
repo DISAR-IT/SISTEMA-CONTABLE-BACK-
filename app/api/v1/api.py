@@ -2,7 +2,7 @@ import app.api.v1.endpoints.invoices_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases, product_cuts
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -51,4 +51,5 @@ api_router.include_router(received_vouchers.router, prefix="/received-vouchers",
 api_router.include_router(transits.router, prefix="/transits", tags=["tránsitos"])
 api_router.include_router(referral_guides.router, prefix="/referral-guides", tags=["guías de remisión"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
+api_router.include_router(product_cuts.router, prefix="/product_cuts", tags=["cortes de productos"])
 
