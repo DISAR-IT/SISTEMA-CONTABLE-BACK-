@@ -134,7 +134,7 @@ def _build_retention_payload(
             "taxes": taxes,
             "additionalInfo": []
         },
-        "empresa_id": int(company.id)
+        "empresa_id": int(company.sri_id)
     }
     return payload
 
