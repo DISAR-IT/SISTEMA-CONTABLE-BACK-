@@ -170,7 +170,49 @@ Utilizado en la actualización de estado a `sent` para indicar a qué servidor d
 
 ---
 
+---
+
 ### Eliminar Retención
 
 - **Endpoint**: `DELETE /api/v1/retentions/{id}`
 - **Nota**: Solo se pueden eliminar retenciones que no han sido autorizadas aún. Eliminar una retención también eliminará sus items asociados.
+
+## Monitoreo en Tiempo Real (WebSockets)
+
+Para monitorear el progreso de la firma electrónica y la autorización del SRI de una retención, se puede utilizar el WebSocket dedicado.
+
+### Conexión
+
+- **URL**: `ws://[host]/api/v1/retentions/ws/{retention_id}`
+- **Protocolo**: `ws` (o `wss` en producción).
+
+### Flujo de Uso
+
+1. El frontend realiza la petición `PATCH /status` para mover la retención a `sent`.
+2. Inmediatamente, el frontend abre una conexión WebSocket a `/ws/{retention_id}`.
+3. El servidor enviará actualizaciones cada 3 segundos (o cuando cambie el estado).
+4. El proceso termina y la conexión se cierra automáticamente cuando el estado es `authorized` o `rejected`.
+
+### Mensajes del Servidor (JSON)
+
+El servidor envía un objeto con el estado actual del documento:
+
+```json
+{
+  "status": "sent",
+  "access_code": "1401202607172287917600110010010000000022577533512",
+  "no_authorization": "001-001-000000002",
+  "xml_content": null,
+  "sri_message": null,
+  "is_final": false
+}
+```
+
+### Campos del Mensaje
+
+- `status`: Estado actual (`sent`, `authorized`, `rejected`).
+- `access_code`: Clave de acceso generada/recuperada.
+- `no_authorization`: Número secuencial del documento.
+- `xml_content`: Contenido del XML firmado (disponible cuando pasa a `authorized`).
+- `sri_message`: Errores o mensajes informativos devueltos por la API externa (disponible si hay errores).
+- `is_final`: Indica si el proceso ha terminado y la conexión se cerrará (`true` para `authorized` o `rejected`).

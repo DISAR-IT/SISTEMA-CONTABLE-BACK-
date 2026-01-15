@@ -14,6 +14,7 @@ from app.schemas.retention import (
     RetentionCreate, RetentionUpdate, RetentionSearch, RetentionStatusUpdate
 )
 from app.schemas.common import PaginationParams
+from app.services.retention_external_signing import spawn_sign_retention_task
 
 
 class RetentionService:
@@ -186,9 +187,11 @@ class RetentionService:
         
         # Transición DRAFT -> SENT
         if status_data.status == RetentionStatus.SENT and previous_status == RetentionStatus.DRAFT:
-            # Placeholder para lógica de firma y envío al SRI en segundo plano
-            # Similar a spawn_sign_invoice_task
-            await self._spawn_background_retention_task(retention.id, company_id, status_data.ambient)
+            # Seteamos el ambiente (default production = 2)
+            ambient = str(getattr(status_data, "ambient", "2"))
+            
+            # Disparar tarea de firma en segundo plano
+            spawn_sign_retention_task(retention_id=retention.id, company_id=company_id, environment=ambient)
             retention.status = RetentionStatus.SENT
 
         elif status_data.status != previous_status:
@@ -237,7 +240,5 @@ class RetentionService:
         return "001-001-000000001"
 
     async def _spawn_background_retention_task(self, retention_id: int, company_id: int, ambient: int):
-        """Placeholder for background task execution (signing, SRI submission)."""
-        # De momento solo dejamos el método abierto como pidió el usuario
-        print(f"[INFO] Spawning background task for Retention {retention_id}, Company {company_id}, Ambient {ambient}")
-        pass
+        """Redundant with spawn_sign_retention_task, keeping for internal service consistency if needed."""
+        spawn_sign_retention_task(retention_id=retention_id, company_id=company_id, environment=str(ambient))

@@ -1,4 +1,5 @@
 import app.api.v1.endpoints.invoices_ws
+import app.api.v1.endpoints.retentions_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
@@ -53,4 +54,5 @@ api_router.include_router(referral_guides.router, prefix="/referral-guides", tag
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
 api_router.include_router(product_cuts.router, prefix="/product_cuts", tags=["cortes de productos"])
 api_router.include_router(retentions.router, prefix="/retentions", tags=["retenciones"])
+api_router.include_router(app.api.v1.endpoints.retentions_ws.router, prefix="/retentions", tags=["retenciones-ws"])
 
