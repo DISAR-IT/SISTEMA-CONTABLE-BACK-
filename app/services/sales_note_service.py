@@ -434,11 +434,14 @@ class SalesNoteService:
         # NOTA: NO se genera access_code para notas de venta
         if update_data.get('status') == SalesNoteStatus.SENT.value:
             if sales_note.status == SalesNoteStatus.DRAFT:
-                # Construir motivo: NV {estab}-{pto}-{sec}
+                # Construir motivo: NV {estab}-{pto}-{sec} Cliente: {nombre} Vendedor: {nombre}
                 estab = str(sales_note.establishment_id).zfill(3)
                 pto_emision = "001"
                 secuencial = str(sales_note.sales_note_number)[-9:].zfill(9)
-                reason = f"NV {estab}-{pto_emision}-{secuencial}"
+                
+                client_name = sales_note.client.display_name if sales_note.client else ""
+                seller_name = sales_note.seller.full_name if sales_note.seller else ""
+                reason = f"NV {estab}-{pto_emision}-{secuencial} Cliente: {client_name} Vendedor: {seller_name}"
                 # Registrar salida por cada producto
                 inv_inventory = InventoryService(self.db)
                 for item in (sales_note.items or []):
@@ -572,18 +575,58 @@ class SalesNoteService:
             )
     
     async def delete_sales_note(self, sales_note_id: int, company_id: int) -> bool:
-        """Eliminar nota de venta permanentemente"""
+        """Eliminar nota de venta permanentemente y limpiar datos relacionados"""
         sales_note = await self.get_sales_note_by_id(sales_note_id, company_id)
         if not sales_note:
             raise NotFoundException("Nota de venta no encontrada")
         
-        # Solo permitir eliminar notas de venta en borrador
-        if sales_note.status != SalesNoteStatus.DRAFT:
-            raise ConflictException("Solo se pueden eliminar notas de venta en estado borrador")
+        # 1. Revertir movimientos de stock creados por esta nota de venta
+        # Construir motivo: NV {estab}-{pto}-{sec} Cliente: {nombre} Vendedor: {nombre}
+        estab = str(sales_note.establishment_id).zfill(3)
+        pto_emision = "001"
+        secuencial = str(sales_note.sales_note_number)[-9:].zfill(9)
         
-        # No hay movimientos de stock que revertir en borradores
+        client_name = sales_note.client.display_name if sales_note.client else ""
+        seller_name = sales_note.seller.full_name if sales_note.seller else ""
+        reason = f"NV {estab}-{pto_emision}-{secuencial} Cliente: {client_name} Vendedor: {seller_name}"
         
-        # Eliminar nota de venta permanentemente usando el ORM para respetar cascades en items
+        # Buscar movimientos de stock por este motivo y eliminarlos (lo cual restaura el stock)
+        inv_service = InventoryService(self.db)
+        # Buscar movimientos de tipo OUTPUT con ese motivo
+        from app.models.product import ProductStockMovement
+        movements_result = await self.db.execute(
+            select(ProductStockMovement).where(
+                ProductStockMovement.company_id == company_id,
+                ProductStockMovement.note == reason
+            )
+        )
+        movements = movements_result.scalars().all()
+        for movement in movements:
+            try:
+                # Usar delete_stock_movement que ya maneja la reversión del stock
+                await inv_service.delete_stock_movement(company_id, movement.id)
+            except Exception as e:
+                print(f"[WARN] Error revirtiendo stock para nota de venta {sales_note.id}: {e}")
+
+        # 2. Eliminar Cuentas por Cobrar
+        await self.db.execute(
+            delete(AccountReceivable).where(
+                AccountReceivable.sales_note_id == sales_note.id,
+                AccountReceivable.company_id == company_id
+            )
+        )
+        
+        # 3. Eliminar Asiento Contable si existe
+        from app.models.accounting import JournalEntry
+        if getattr(sales_note, "journal_id", None):
+            await self.db.execute(
+                delete(JournalEntry).where(
+                    JournalEntry.id == sales_note.journal_id,
+                    JournalEntry.company_id == company_id
+                )
+            )
+
+        # 4. Eliminar nota de venta permanentemente
         await self.db.delete(sales_note)
         await self.db.commit()
         

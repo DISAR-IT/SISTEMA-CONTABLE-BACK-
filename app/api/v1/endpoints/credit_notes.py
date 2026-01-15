@@ -49,6 +49,13 @@ def credit_note_to_dict(cn):
     elif cn.subtotal_5 > 0:
         iva_percentage = Decimal("5.00")
     
+    # Obtener el cliente desde el documento origen
+    client_obj = None
+    if cn.invoice and cn.invoice.client:
+        client_obj = cn.invoice.client
+    elif cn.sales_note and cn.sales_note.client:
+        client_obj = cn.sales_note.client
+    
     return {
         "id": cn.id,
         "company_id": cn.company_id,
@@ -56,13 +63,9 @@ def credit_note_to_dict(cn):
         "invoice_id": getattr(cn, "invoice_id", None),
         "sales_note_id": getattr(cn, "sales_note_id", None),
         "document_type": getattr(cn, "document_type", None),
-        "document_number": getattr(cn, "document_number", None),
-        "invoice_number": getattr(cn, "document_number", None),  # Compatibilidad
-        "type_emission_invoice": getattr(cn, "type_emission_invoice", None),
         "tipo_nc": getattr(cn, "tipo_nc", None),
-        "client_id": cn.client_id,
-        "client_name": (getattr(cn.client, "full_name", None) or getattr(cn.client, "business_name", None)) if getattr(cn, "client", None) else None,
-        "establishment_id": cn.establishment_id,
+        "client_name": (getattr(client_obj, "full_name", None) or getattr(client_obj, "business_name", None)) if client_obj else None,
+        "establishment_id": cn.point_emission_id,
         "created_by_user_id": cn.created_by_user_id,
         "issue_date": cn.issue_date,
         "due_date": cn.due_date,
@@ -92,13 +95,13 @@ def credit_note_to_dict(cn):
         "updated_at": cn.updated_at,
         "authorization_date": cn.created_at.date() if status_value == "authorized" else None,
         "client": {
-            "id": cn.client.id,
-            "full_name": cn.client.full_name,
-            "business_name": cn.client.business_name,
-            "identification": cn.client.identification,
-            "email": cn.client.email,
-            "phone": cn.client.phone,
-        } if cn.client else None,
+            "id": client_obj.id,
+            "full_name": client_obj.full_name,
+            "business_name": client_obj.business_name,
+            "identification": client_obj.identification,
+            "email": client_obj.email,
+            "phone": client_obj.phone,
+        } if client_obj else None,
         "created_by_user": {
             "id": cn.created_by_user.id,
             "full_name": cn.created_by_user.full_name,
