@@ -23,39 +23,54 @@ class CreditNoteService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    def _zfill3_if_numeric(self, value: Optional[str]) -> str:
+        s = str(value or "")
+        return s.zfill(3) if s.isdigit() else (s or "001")
+
     async def _get_next_credit_note_number(self, company_id: int, establishment_id: int) -> str:
         """Obtener el siguiente número secuencial formateado por serie.
         Formato: EEE-PPP-SSSSSSSSS
-        - EEE: establecimiento con 3 dígitos (zfill)
-        - PPP: punto de emisión (por ahora fijo '001')
-        - SSSSSSSSS: secuencial de 9 dígitos
-        El secuencial se incrementa en base a la última nota de crédito de la empresa y del establecimiento.
+        - EEE: código del establecimiento (zfill 3)
+        - PPP: punto de emisión (zfill 3)
+        - SSSSSSSSS: secuencial de 9 dígitos desde Establishment.credit_note_seq
         """
-        result = await self.db.execute(
-            select(CreditNote)
-            .where(
-                CreditNote.company_id == company_id,
-                CreditNote.point_emission_id == establishment_id
-            )
-            .order_by(CreditNote.created_at.desc())
-            .limit(1)
-        )
-        last_credit_note = result.scalar_one_or_none()
-        estab_code = str(establishment_id).zfill(3)
-        pto_emision = "001"
-        if not last_credit_note or not getattr(last_credit_note, "credit_note_number", None):
-            next_seq = "000000001"
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        try:
-            last_num_str = str(last_credit_note.credit_note_number)
-            # Tomar los últimos 9 dígitos del credit_note_number (ignorando separadores)
-            digits = "".join(ch for ch in last_num_str if ch.isdigit())
-            last_seq = int(digits[-9:]) if digits else 0
-            next_seq = str(last_seq + 1).zfill(9)
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        except Exception:
-            # Si no se puede parsear, reiniciar secuencia
-            return f"{estab_code}-{pto_emision}-000000001"
+        # Bloquear fila de establishment para evitar colisiones de secuencial en concurrencia
+        est = (await self.db.execute(
+            select(Establishment)
+            .where(Establishment.id == establishment_id, Establishment.company_id == company_id)
+            .with_for_update()
+        )).scalar_one_or_none()
+        
+        if not est:
+            raise NotFoundException("Establecimiento no encontrado")
+
+        estab_code = self._zfill3_if_numeric(getattr(est, "code", None))
+        pto_emision = self._zfill3_if_numeric(getattr(est, "point_emission", None))
+
+        # Tomar secuencial entero sin ceros; incrementar y persistir
+        current_seq = int(getattr(est, "credit_note_seq", 0) or 0)
+        next_seq_int = current_seq + 1
+
+        # Asegurar unicidad
+        while True:
+            seq9 = str(next_seq_int).zfill(9)
+            candidate = f"{estab_code}-{pto_emision}-{seq9}"
+            exists = (await self.db.execute(
+                select(CreditNote.id).where(
+                    CreditNote.company_id == company_id,
+                    # CreditNote usa point_emission_id para referirse al establecimiento en la BD (según el código previo)
+                    # pero validamos contra el ID de establecimiento pasado
+                    CreditNote.point_emission_id == establishment_id,
+                    CreditNote.credit_note_number == candidate,
+                )
+            )).scalar_one_or_none()
+            if not exists:
+                break
+            next_seq_int += 1
+
+        est.credit_note_seq = next_seq_int
+        self.db.add(est)
+        return f"{estab_code}-{pto_emision}-{str(next_seq_int).zfill(9)}"
 
     async def get_by_id(self, credit_note_id: int, company_id: int) -> Optional[CreditNote]:
         result = await self.db.execute(

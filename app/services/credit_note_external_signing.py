@@ -297,7 +297,7 @@ async def sign_credit_note_in_background(credit_note_id: int, company_id: int, e
             )
             
             # Guardar payload para revisión
-            _log_payload_to_file(payload, f"cn_{credit_note_id}")
+            #_log_payload_to_file(payload, f"cn_{credit_note_id}")
             
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)

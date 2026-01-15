@@ -21,6 +21,10 @@ class RetentionService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    def _zfill3_if_numeric(self, value: Optional[str]) -> str:
+        s = str(value or "")
+        return s.zfill(3) if s.isdigit() else (s or "001")
+
     # RetentionType CRUD
     async def get_retention_types(self, company_id: int) -> List[RetentionType]:
         result = await self.db.execute(
@@ -216,28 +220,44 @@ class RetentionService:
 
     async def _generate_retention_number(self, company_id: int, point_emission_id: Optional[int]) -> str:
         """Generar un número de retención secuencial similar a facturas."""
-        # Esta es una implementación simplificada. En un entorno real, usaría una secuencia por establecimiento.
-        # Buscamos el último número para esta empresa/punto
-        query = select(Retention.no_authorization).where(
-            Retention.company_id == company_id,
-            Retention.point_emission_id == point_emission_id
-        ).order_by(Retention.id.desc()).limit(1)
-        
-        result = await self.db.execute(query)
-        last_num = result.scalar_one_or_none()
-        
-        if not last_num:
+        if not point_emission_id:
             return "001-001-000000001"
+
+        # Bloquear fila de establishment para evitar colisiones de secuencial en concurrencia
+        est = (await self.db.execute(
+            select(Establishment)
+            .where(Establishment.id == point_emission_id, Establishment.company_id == company_id)
+            .with_for_update()
+        )).scalar_one_or_none()
         
-        try:
-            parts = last_num.split('-')
-            if len(parts) == 3:
-                seq = int(parts[2]) + 1
-                return f"{parts[0]}-{parts[1]}-{str(seq).zfill(9)}"
-        except:
-            pass
-            
-        return "001-001-000000001"
+        if not est:
+            return "001-001-000000001"
+
+        estab_code = self._zfill3_if_numeric(getattr(est, "code", None))
+        pto_emision = self._zfill3_if_numeric(getattr(est, "point_emission", None))
+
+        # Tomar secuencial entero sin ceros; incrementar y persistir
+        current_seq = int(getattr(est, "retention_seq", 0) or 0)
+        next_seq_int = current_seq + 1
+
+        # Asegurar unicidad
+        while True:
+            seq9 = str(next_seq_int).zfill(9)
+            candidate = f"{estab_code}-{pto_emision}-{seq9}"
+            exists = (await self.db.execute(
+                select(Retention.id).where(
+                    Retention.company_id == company_id,
+                    Retention.point_emission_id == point_emission_id,
+                    Retention.no_authorization == candidate,
+                )
+            )).scalar_one_or_none()
+            if not exists:
+                break
+            next_seq_int += 1
+
+        est.retention_seq = next_seq_int
+        self.db.add(est)
+        return f"{estab_code}-{pto_emision}-{str(next_seq_int).zfill(9)}"
 
     async def _spawn_background_retention_task(self, retention_id: int, company_id: int, ambient: int):
         """Redundant with spawn_sign_retention_task, keeping for internal service consistency if needed."""
