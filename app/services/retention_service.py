@@ -1,0 +1,213 @@
+from typing import List, Optional, Tuple
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, update, delete, func, or_
+from sqlalchemy.orm import selectinload
+
+from app.core.exceptions import NotFoundException, ConflictException
+from app.models.retention import Retention, RetentionType, RetentionItem, RetentionStatus
+from app.models.establishment import Establishment
+from app.models.supplier import Supplier
+from app.models.purchase import Purchase
+from app.schemas.retention import (
+    RetentionTypeCreate, RetentionTypeUpdate,
+    RetentionCreate, RetentionUpdate, RetentionSearch, RetentionStatusUpdate
+)
+from app.schemas.common import PaginationParams
+
+
+class RetentionService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    # RetentionType CRUD
+    async def get_retention_types(self, company_id: int) -> List[RetentionType]:
+        result = await self.db.execute(
+            select(RetentionType).where(RetentionType.company_id == company_id)
+        )
+        return result.scalars().all()
+
+    async def create_retention_type(self, data: RetentionTypeCreate, company_id: int) -> RetentionType:
+        retention_type = RetentionType(
+            **data.model_dump(),
+            company_id=company_id
+        )
+        self.db.add(retention_type)
+        await self.db.commit()
+        await self.db.refresh(retention_type)
+        return retention_type
+
+    async def update_retention_type(self, rt_id: int, data: RetentionTypeUpdate, company_id: int) -> RetentionType:
+        query = select(RetentionType).where(RetentionType.id == rt_id, RetentionType.company_id == company_id)
+        result = await self.db.execute(query)
+        rt = result.scalar_one_or_none()
+        if not rt:
+            raise NotFoundException("Tipo de retención no encontrado")
+        
+        update_data = data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(rt, key, value)
+        
+        await self.db.commit()
+        await self.db.refresh(rt)
+        return rt
+
+    async def delete_retention_type(self, rt_id: int, company_id: int):
+        query = delete(RetentionType).where(RetentionType.id == rt_id, RetentionType.company_id == company_id)
+        await self.db.execute(query)
+        await self.db.commit()
+
+    # Retention CRUD
+    async def get_retentions(
+        self, 
+        company_id: int, 
+        pagination: PaginationParams,
+        search_params: Optional[RetentionSearch] = None
+    ) -> Tuple[List[Retention], int]:
+        query = select(Retention).options(
+            selectinload(Retention.items).selectinload(RetentionItem.retention_type),
+            selectinload(Retention.supplier),
+            selectinload(Retention.purchase)
+        ).where(Retention.company_id == company_id)
+
+        if search_params:
+            if search_params.search:
+                search_term = f"%{search_params.search}%"
+                query = query.where(
+                    or_(
+                        Retention.no_authorization.ilike(search_term),
+                        Retention.access_code.ilike(search_term)
+                    )
+                )
+            if search_params.supplier_id:
+                query = query.where(Retention.supplier_id == search_params.supplier_id)
+            if search_params.status:
+                query = query.where(Retention.status == search_params.status)
+            if search_params.start_date:
+                query = query.where(Retention.issue_date >= search_params.start_date)
+            if search_params.end_date:
+                query = query.where(Retention.issue_date <= search_params.end_date)
+
+        # Count total
+        count_query = select(func.count()).select_from(query.subquery())
+        total_result = await self.db.execute(count_query)
+        total = int(total_result.scalar() or 0)
+
+        # Pagination
+        query = query.order_by(Retention.created_at.desc())
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        
+        result = await self.db.execute(query)
+        retentions = result.scalars().all()
+        return retentions, total
+
+    async def get_retention_by_id(self, retention_id: int, company_id: int) -> Optional[Retention]:
+        result = await self.db.execute(
+            select(Retention).options(
+                selectinload(Retention.items).selectinload(RetentionItem.retention_type),
+                selectinload(Retention.supplier),
+                selectinload(Retention.company),
+                selectinload(Retention.point_emission),
+                selectinload(Retention.purchase)
+            ).where(Retention.id == retention_id, Retention.company_id == company_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def create_retention(self, data: RetentionCreate, company_id: int, user_id: int) -> Retention:
+        # Validate supplier
+        supplier = (await self.db.execute(
+            select(Supplier).where(Supplier.id == data.supplier_id, Supplier.company_id == company_id)
+        )).scalar_one_or_none()
+        if not supplier:
+            raise NotFoundException("Proveedor no encontrado")
+
+        # Create retention record
+        retention_dict = data.model_dump(exclude={'items'})
+        retention_dict['company_id'] = company_id
+        retention_dict['created_by'] = user_id
+        retention_dict['status'] = RetentionStatus.DRAFT
+        
+        # Generar número de autorización si no viene (logica similar a factura)
+        # Por ahora dejamos el campo vacío o usamos una lógica base
+        if not retention_dict.get('no_authorization'):
+             retention_dict['no_authorization'] = await self._generate_retention_number(company_id, data.point_emission_id)
+
+        retention = Retention(**retention_dict)
+        self.db.add(retention)
+        await self.db.flush()
+
+        # Create items
+        for item_data in data.items:
+            item = RetentionItem(
+                retention_id=retention.id,
+                **item_data.model_dump()
+            )
+            self.db.add(item)
+
+        await self.db.commit()
+        await self.db.refresh(retention)
+        return await self.get_retention_by_id(retention.id, company_id)
+
+    async def update_retention_status(self, retention_id: int, status_data: RetentionStatusUpdate, company_id: int) -> Retention:
+        retention = await self.get_retention_by_id(retention_id, company_id)
+        if not retention:
+            raise NotFoundException("Retención no encontrada")
+
+        previous_status = retention.status
+        
+        # Transición DRAFT -> SENT
+        if status_data.status == RetentionStatus.SENT and previous_status == RetentionStatus.DRAFT:
+            # Placeholder para lógica de firma y envío al SRI en segundo plano
+            # Similar a spawn_sign_invoice_task
+            await self._spawn_background_retention_task(retention.id, company_id, status_data.ambient)
+            retention.status = RetentionStatus.SENT
+
+        elif status_data.status != previous_status:
+            retention.status = status_data.status
+
+        await self.db.commit()
+        await self.db.refresh(retention)
+        return retention
+
+    async def delete_retention(self, retention_id: int, company_id: int):
+        retention = await self.get_retention_by_id(retention_id, company_id)
+        if not retention:
+            raise NotFoundException("Retención no encontrada")
+        
+        if retention.status == RetentionStatus.AUTHORIZED:
+            raise ConflictException("No se puede eliminar una retención autorizada")
+
+        # Cascade delete is handled by SQLAlchemy relationship cascade="all, delete-orphan"
+        await self.db.delete(retention)
+        await self.db.commit()
+        return True
+
+    async def _generate_retention_number(self, company_id: int, point_emission_id: Optional[int]) -> str:
+        """Generar un número de retención secuencial similar a facturas."""
+        # Esta es una implementación simplificada. En un entorno real, usaría una secuencia por establecimiento.
+        # Buscamos el último número para esta empresa/punto
+        query = select(Retention.no_authorization).where(
+            Retention.company_id == company_id,
+            Retention.point_emission_id == point_emission_id
+        ).order_by(Retention.id.desc()).limit(1)
+        
+        result = await self.db.execute(query)
+        last_num = result.scalar_one_or_none()
+        
+        if not last_num:
+            return "001-001-000000001"
+        
+        try:
+            parts = last_num.split('-')
+            if len(parts) == 3:
+                seq = int(parts[2]) + 1
+                return f"{parts[0]}-{parts[1]}-{str(seq).zfill(9)}"
+        except:
+            pass
+            
+        return "001-001-000000001"
+
+    async def _spawn_background_retention_task(self, retention_id: int, company_id: int, ambient: int):
+        """Placeholder for background task execution (signing, SRI submission)."""
+        # De momento solo dejamos el método abierto como pidió el usuario
+        print(f"[INFO] Spawning background task for Retention {retention_id}, Company {company_id}, Ambient {ambient}")
+        pass

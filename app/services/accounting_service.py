@@ -6,7 +6,8 @@ from sqlalchemy.orm import selectinload
 from datetime import date
 
 from app.core.exceptions import NotFoundException, ConflictException
-from app.models.accounting import Account, JournalEntry, JournalLine, Tax, Retention, AccountType, JournalOrigin
+from app.models.accounting import Account, JournalEntry, JournalLine, Tax, AccountType, JournalOrigin
+from app.models.retention import Retention
 from app.schemas.accounting import (
     AccountCreate, AccountUpdate,
     JournalEntryCreate, JournalEntryUpdate, BalanceSheetResponse, GeneralBalanceResponse, BalanceAccountLine, BalanceSheetSection
