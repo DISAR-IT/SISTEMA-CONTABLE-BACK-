@@ -53,6 +53,11 @@ class CreditNote(Base):
     # Información adicional
     notes = Column(Text)
     terms_conditions = Column(Text)
+    
+    # SRI Integration
+    sri_message = Column(Text)  # Mensajes de error/éxito del SRI
+    xml_content = Column(Text)  # XML firmado
+    
     # Contabilidad
     journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
     

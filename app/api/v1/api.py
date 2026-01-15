@@ -1,5 +1,6 @@
 import app.api.v1.endpoints.invoices_ws
 import app.api.v1.endpoints.retentions_ws
+import app.api.v1.endpoints.credit_notes_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
@@ -22,6 +23,7 @@ api_router.include_router(suppliers.router, prefix="/suppliers", tags=["proveedo
 api_router.include_router(purchases.router, prefix="/purchases", tags=["compras"])
 api_router.include_router(purchase_settlements.router, prefix="/purchase_settlements", tags=["liquidaciones de compra"])
 api_router.include_router(credit_notes.router, prefix="/credit_notes", tags=["notas de crédito"])
+api_router.include_router(app.api.v1.endpoints.credit_notes_ws.router, prefix="/credit_notes", tags=["credit-notes-ws"])
 api_router.include_router(debit_notes.router, prefix="/debit_notes", tags=["notas de débito"])
 api_router.include_router(establishments.router, prefix="/establishments", tags=["establecimientos"])
 api_router.include_router(ice_items.router, prefix="/ice_items", tags=["ice items"])

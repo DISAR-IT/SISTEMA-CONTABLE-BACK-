@@ -158,7 +158,7 @@ class CreditNoteService:
             'terms_conditions': payload.get('terms_conditions'),
             'no_authorization': payload.get('no_authorization'),
             'reason': payload.get('reason'),
-            'status': InvoiceStatus.AUTHORIZED.value if isinstance(payload.get('status'), InvoiceStatus) else (payload.get('status') or InvoiceStatus.AUTHORIZED.value),
+            'status': InvoiceStatus.SENT.value if isinstance(payload.get('status'), InvoiceStatus) else (payload.get('status') or InvoiceStatus.SENT.value),
             'payment_method': payload.get('payment_method'),
             'subtotal_15': payload.get('subtotal_15', 0),
             'subtotal_5': payload.get('subtotal_5', 0),
@@ -171,8 +171,7 @@ class CreditNoteService:
             'ice_amount': str(payload.get('ice_amount', '0')),
             'irbpnr_amount': payload.get('irbpnr_amount', 0),
             'discount_amount': payload.get('discount_amount', 0),
-            'total_amount': payload.get('total_amount', 0),
-            'access_code': ''.join(secrets.choice('0123456789') for _ in range(49))
+            'total_amount': payload.get('total_amount', 0)
         }
         
         # Convertir payment_method a enum si es string
@@ -207,6 +206,10 @@ class CreditNoteService:
 
         await self.db.commit()
         created = await self.get_by_id(credit_note.id, company_id)
+        
+        # Disparar tarea de firma en segundo plano
+        from app.services.credit_note_external_signing import spawn_sign_credit_note_task
+        spawn_sign_credit_note_task(credit_note_id=created.id, company_id=company_id, environment="1")
         
         # Verificar si se debe crear un payment_receipt automáticamente
         # Si en reason hay la palabra "descuento" (case-insensitive) y hay un document.id
@@ -244,6 +247,11 @@ class CreditNoteService:
         cn = await self.get_by_id(credit_note_id, company_id)
         if not cn:
             raise NotFoundException("Nota de crédito no encontrada")
+        
+        # Detectar transición de DRAFT a SENT para disparar firma
+        old_status = cn.status.value if hasattr(cn.status, 'value') else str(cn.status)
+        new_status = data.status.value if hasattr(data.status, 'value') else str(data.status) if data.status else None
+        
         update_data = data.model_dump(exclude_unset=True)
         if update_data:
             await self.db.execute(
@@ -253,6 +261,12 @@ class CreditNoteService:
             )
             await self.db.commit()
             await self.db.refresh(cn)
+        
+        # Si cambió de DRAFT a SENT, disparar firma
+        if old_status == InvoiceStatus.DRAFT.value and new_status == InvoiceStatus.SENT.value:
+            from app.services.credit_note_external_signing import spawn_sign_credit_note_task
+            spawn_sign_credit_note_task(credit_note_id=credit_note_id, company_id=company_id, environment="1")
+        
         return cn
 
     async def delete(self, credit_note_id: int, company_id: int) -> bool:
