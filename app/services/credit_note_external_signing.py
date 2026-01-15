@@ -129,7 +129,7 @@ def _build_credit_note_payload(
             })
 
         detail = {
-            "internalCode": str(getattr(item.product, "code", None) or getattr(item.service, "code", None) or ""),
+            "internalCode": str(getattr(item.product, "code", None) or getattr(item.service, "code", None) or "NA"),
             "additionalCode": "",
             "description": item.description or "",
             "quantity": str(item.quantity),
