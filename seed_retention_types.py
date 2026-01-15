@@ -37,6 +37,20 @@ async def seed_retention_types():
             {"name": "Retención del 10 del IVA", "type": "IVA", "percentage": 10, "sri_code": "9"},
             {"name": "Retención del 20 del IVA", "type": "IVA", "percentage": 20, "sri_code": "10"},
             {"name": "Retención del 50 del IVA", "type": "IVA", "percentage": 50, "sri_code": "11"},
+            {"name": "PAGO NO RESIDENTES PRÉSTAMOS NO COMERCIALES PARTES RELAC (SIN DOMICILIO PARAÍS FISC/REG MEN)", "type": "IR", "percentage": 0, "sri_code": "5041"},
+            {"name": "PAGO A NO RESIDENTES - PENSIONES", "type": "IR", "percentage": 0, "sri_code": "516"},
+            {"name": "PAGOS CON TARJETA DE CREDITO", "type": "IR", "percentage": 0, "sri_code": "332G"},
+            {"name": "HONORARIOS PROFESIONALES Y SERVICIOS RELACIONADOS CON EL TÍTULO PROFESIONAL", "type": "IR", "percentage": 10, "sri_code": "303"},
+            {"name": "PAGO A NO RESIDENTES - INTERESES DE OTROS CRÉDITOS EXTERNOS", "type": "IR", "percentage": 0, "sri_code": "505E"},
+            {"name": "PAGOS EN EL PAÍS POR TRANSPORTE DE PASAJEROS O TRANSPORTE INTERNACIONAL DE CARGA", "type": "IR", "percentage": 0, "sri_code": "332D"},
+            {"name": "PRÉSTAMOS ACCIONISTAS, BENEFICIARIOS O PARTÍCIPES RESIDENTES O ESTABLECIDOS EN ECUADOR", "type": "IR", "percentage": 25, "sri_code": "325A"},
+            {"name": "SERVICIO PREDOMINA MANO DE OBRA", "type": "IR", "percentage": 2, "sri_code": "307"},
+            {"name": "DIVIDENDOS A NO RESIDENTES SIN INFORMAR COMPOSICIÓN SOCIETARIA", "type": "IR", "percentage": 0, "sri_code": "504B"},
+            {"name": "RENDIMIENTOS FINANCIEROS: OPERACIONES DE REPORTO - REPOS", "type": "IR", "percentage": 2, "sri_code": "323F"},
+            {"name": "DIVIDENDOS A SOCIEDADES CON BENEFICIARIO EFECTIVO PERSONA NATURAL RESIDENTE ECUADOR", "type": "IR", "percentage": 0, "sri_code": "504A"},
+            {"name": "PAGOS/CRÉDITOS EFECTUADOS POR BCE Y DEPÓSITOS CENTRALIZADOS VALORES EN CALIDAD INTERMEDIARIOS", "type": "IR", "percentage": 1, "sri_code": "324C"},
+            {"name": "CÁNONES, DERECHOS AUTOR, MARCAS, PATENTES SEGÚN CÓDIGO INGENIOS - PAGO P. NATURALES", "type": "IR", "percentage": 10, "sri_code": "314B"},
+            {"name": "PAGOS A DEPORTISTAS, ENTRENADORES Y MIEMBROS CUERPO TÉCNICO POR SUS ACTIVIDADES", "type": "IR", "percentage": 8, "sri_code": "304C"},
         ]
 
         # 3. Insertar registros
