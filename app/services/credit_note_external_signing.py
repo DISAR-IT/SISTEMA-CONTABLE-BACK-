@@ -129,7 +129,7 @@ def _build_credit_note_payload(
             })
 
         detail = {
-            "internalCode": str(item.product_id or item.service_id or ""),
+            "internalCode": str(getattr(item.product, "code", None) or getattr(item.service, "code", None) or ""),
             "additionalCode": "",
             "description": item.description or "",
             "quantity": str(item.quantity),
@@ -238,7 +238,8 @@ async def sign_credit_note_in_background(credit_note_id: int, company_id: int, e
             q = (
                 select(CreditNote)
                 .options(
-                    selectinload(CreditNote.items),
+                    selectinload(CreditNote.items).selectinload(CreditNoteItem.product),
+                    selectinload(CreditNote.items).selectinload(CreditNoteItem.service),
                     selectinload(CreditNote.establishment),
                     selectinload(CreditNote.invoice).selectinload(Invoice.client),
                     selectinload(CreditNote.sales_note).selectinload(SalesNote.client),
@@ -296,7 +297,7 @@ async def sign_credit_note_in_background(credit_note_id: int, company_id: int, e
             )
             
             # Guardar payload para revisión
-            # _log_payload_to_file(payload, f"cn_{credit_note_id}")
+            _log_payload_to_file(payload, f"cn_{credit_note_id}")
             
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)

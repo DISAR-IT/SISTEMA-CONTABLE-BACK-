@@ -116,14 +116,42 @@ Marca una nota de crédito como anulada.
 
 ---
 
+## Servicio WebSocket (Tiempo Real)
+
+Para monitorear el estado de la firma electrónica y autorización en tiempo real, se debe utilizar el endpoint de WebSocket. Esto evita realizar múltiples peticiones GET (polling) al servidor.
+
+- **URL:** `ws://{host}/api/v1/credit_notes/ws/{credit_note_id}`
+- **Comportamiento:**
+  - Envía una actualización inicial inmediatamente tras la conexión.
+  - Verifica cambios en el estado cada 3 segundos.
+  - Se cierra automáticamente cuando el documento llega a un estado final (`authorized` o `rejected`).
+
+#### Formato del Mensaje (JSON)
+
+```json
+{
+  "status": "sent", // draft, sent, authorized, rejected, cancelled
+  "access_code": "1501202604172287917600110010010000000051234567812",
+  "credit_note_number": "001-001-000000005",
+  "xml_content": "<?xml ... ?>", // Contenido del XML firmado
+  "sri_message": null, // Errores detallados del SRI si los hay
+  "notes": "Notas internas",
+  "is_final": false // true si la conexión se va a cerrar tras este mensaje
+}
+```
+
+---
+
 ## Estados (Status)
 
-| Estado       | Descripción                                             |
-| :----------- | :------------------------------------------------------ |
-| `draft`      | Borrador inicial.                                       |
-| `authorized` | Documento validado y autorizado (por defecto al crear). |
-| `cancelled`  | Documento anulado.                                      |
-| `paid`       | Documento liquidado totalmente.                         |
+| Estado       | Descripción                                                               |
+| :----------- | :------------------------------------------------------------------------ |
+| `draft`      | Borrador inicial.                                                         |
+| `sent`       | El documento ha sido enviado al microservicio de firma y está en proceso. |
+| `authorized` | Documento autorizado exitosamente por el SRI.                             |
+| `rejected`   | El SRI rechazó el documento. Ver `sri_message` para detalles.             |
+| `cancelled`  | Documento anulado manualmente.                                            |
+| `paid`       | Documento liquidado totalmente.                                           |
 
 ---
 
