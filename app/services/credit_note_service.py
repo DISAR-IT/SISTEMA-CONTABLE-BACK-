@@ -292,6 +292,32 @@ class CreditNoteService:
         cn = await self.get_by_id(credit_note_id, company_id)
         if not cn:
             raise NotFoundException("Nota de crédito no encontrada")
+        
+        # Decrementar secuencial en establishment si es la última nota de crédito
+        if cn.point_emission_id:
+            est = (await self.db.execute(
+                select(Establishment)
+                .where(Establishment.id == cn.point_emission_id, Establishment.company_id == company_id)
+                .with_for_update()
+            )).scalar_one_or_none()
+            
+            if est:
+                try:
+                    # Extraer los últimos 9 dígitos del credit_note_number
+                    cn_num = str(cn.credit_note_number or "")
+                    parts = cn_num.split('-')
+                    if len(parts) >= 3:
+                        seq_str = parts[-1]
+                        if seq_str.isdigit():
+                            doc_seq = int(seq_str)
+                            current_est_seq = int(getattr(est, "credit_note_seq", 0) or 0)
+                            
+                            if doc_seq == current_est_seq and current_est_seq > 0:
+                                est.credit_note_seq = current_est_seq - 1
+                                self.db.add(est)
+                except Exception as e:
+                    print(f"[WARN] No se pudo decrementar secuencial de nota de crédito en establishment: {e}")
+
         await self.db.delete(cn)
         await self.db.commit()
         return True

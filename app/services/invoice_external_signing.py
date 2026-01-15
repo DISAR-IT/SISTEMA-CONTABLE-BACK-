@@ -255,6 +255,26 @@ def _build_sign_payload(
     return payload
 
 
+def _log_payload_to_file(payload: Dict[str, Any], prefix: str):
+    """
+    Guarda el payload JSON en un archivo para depuración.
+    """
+    try:
+        from datetime import datetime
+        log_dir = "debug_payloads"
+        if not os.path.exists(log_dir):
+            os.makedirs(log_dir)
+        
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"{log_dir}/{prefix}_{timestamp}.json"
+        
+        with open(filename, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=4, ensure_ascii=False)
+        print(f"[DEBUG] Payload guardado en: {filename}")
+    except Exception as e:
+        print(f"[WARN] No se pudo guardar el payload de depuración: {e}")
+
+
 async def _generate_x_api_key(client: httpx.AsyncClient) -> str:
     resp = await client.post(
         f"{SIGN_SERVICE_BASE_URL}/api-key/generate",
@@ -308,6 +328,9 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
             )
 
             payload = _build_sign_payload(invoice, company, establishment, environment=environment)
+
+            # Guardar payload para revisión
+            _log_payload_to_file(payload, f"inv_{invoice_id}")
 
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)

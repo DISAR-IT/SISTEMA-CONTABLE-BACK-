@@ -213,6 +213,31 @@ class RetentionService:
         if retention.status == RetentionStatus.AUTHORIZED:
             raise ConflictException("No se puede eliminar una retención autorizada")
 
+        # Decrementar secuencial en establishment si es la última retención
+        if retention.point_emission_id:
+            est = (await self.db.execute(
+                select(Establishment)
+                .where(Establishment.id == retention.point_emission_id, Establishment.company_id == company_id)
+                .with_for_update()
+            )).scalar_one_or_none()
+            
+            if est:
+                try:
+                    # Extraer los últimos 9 dígitos del no_authorization
+                    ret_num = str(retention.no_authorization or "")
+                    parts = ret_num.split('-')
+                    if len(parts) >= 3:
+                        seq_str = parts[-1]
+                        if seq_str.isdigit():
+                            doc_seq = int(seq_str)
+                            current_est_seq = int(getattr(est, "retention_seq", 0) or 0)
+                            
+                            if doc_seq == current_est_seq and current_est_seq > 0:
+                                est.retention_seq = current_est_seq - 1
+                                self.db.add(est)
+                except Exception as e:
+                    print(f"[WARN] No se pudo decrementar secuencial de retención en establishment: {e}")
+
         # Cascade delete is handled by SQLAlchemy relationship cascade="all, delete-orphan"
         await self.db.delete(retention)
         await self.db.commit()

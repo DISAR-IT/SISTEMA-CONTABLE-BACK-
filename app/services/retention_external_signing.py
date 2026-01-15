@@ -139,6 +139,25 @@ def _build_retention_payload(
     return payload
 
 
+def _log_payload_to_file(payload: Dict[str, Any], prefix: str):
+    """
+    Guarda el payload JSON en un archivo para depuración.
+    """
+    try:
+        log_dir = "debug_payloads"
+        if not os.path.exists(log_dir):
+            os.makedirs(log_dir)
+        
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"{log_dir}/{prefix}_{timestamp}.json"
+        
+        with open(filename, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=4, ensure_ascii=False)
+        print(f"[DEBUG] Payload guardado en: {filename}")
+    except Exception as e:
+        print(f"[WARN] No se pudo guardar el payload de depuración: {e}")
+
+
 async def _generate_x_api_key(client: httpx.AsyncClient) -> str:
     resp = await client.post(
         f"{SIGN_SERVICE_BASE_URL}/api-key/generate",
@@ -183,16 +202,40 @@ async def sign_retention_in_background(retention_id: int, company_id: int, envir
 
             payload = _build_retention_payload(retention, company, retention.point_emission, environment=environment)
 
+            # Guardar payload para revisión
+            _log_payload_to_file(payload, f"ret_{retention_id}")
+
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)
-                resp = await http.post(
-                    f"{SIGN_SERVICE_BASE_URL}/retention/sign",
-                    headers={"x-api-key": api_key},
-                    json=payload,
-                    timeout=60,
-                )
-                resp.raise_for_status()
-                data = resp.json() or {}
+                
+                # Implementación de reintento si el identificador es 70
+                max_retries = 2
+                for attempt in range(max_retries):
+                    resp = await http.post(
+                        f"{SIGN_SERVICE_BASE_URL}/retention/sign",
+                        headers={"x-api-key": api_key},
+                        json=payload,
+                        timeout=60,
+                    )
+                    resp.raise_for_status()
+                    data = resp.json() or {}
+
+                    sri_messages = data.get("sriMessages")
+                    has_error_70 = False
+                    if isinstance(sri_messages, list):
+                        for msg in sri_messages:
+                            if str(msg.get("identificador")) == "70":
+                                has_error_70 = True
+                                break
+                    
+                    # Si recibimos el error 70 y es el primer intento, reintentamos
+                    if has_error_70 and attempt == 0:
+                        print(f"[INFO] Error 70 detectado en retención {retention_id}. Reintentando ({attempt + 1}/{max_retries})...")
+                        await asyncio.sleep(5) # Pequeña espera antes de reintentar
+                        continue
+                    
+                    # Si no es error 70 o ya reintentamos, salimos del loop
+                    break
 
             result = data.get("result")
             root_access_key = data.get("accessKey")
