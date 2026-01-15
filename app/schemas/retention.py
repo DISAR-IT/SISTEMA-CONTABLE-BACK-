@@ -36,6 +36,7 @@ class RetentionTypeResponse(RetentionTypeBase, IDMixin, TimestampMixin, BaseSche
 class RetentionItemBase(BaseModel):
     retention_type_id: int
     tax_base: Decimal = Field(..., ge=0)
+    percentage: Decimal = Field(..., ge=0, le=100)
     retained_value: Decimal = Field(..., ge=0)
 
 
@@ -43,7 +44,7 @@ class RetentionItemCreate(RetentionItemBase):
     pass
 
 
-class RetentionItemResponse(RetentionItemBase, IDMixin):
+class RetentionItemResponse(RetentionItemBase, IDMixin, BaseSchema):
     retention_type: Optional[RetentionTypeResponse] = None
 
 

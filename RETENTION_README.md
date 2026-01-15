@@ -70,6 +70,7 @@ Este módulo permite gestionar las retenciones emitidas por la empresa, incluyen
       "id": 1,
       "retention_type_id": 1,
       "tax_base": 100.0,
+      "percentage": 30.0,
       "retained_value": 30.0,
       "retention_type": {
         "id": 1,
@@ -117,6 +118,7 @@ Este módulo permite gestionar las retenciones emitidas por la empresa, incluyen
     {
       "retention_type_id": 1,
       "tax_base": 100.0,
+      "percentage": 30.0,
       "retained_value": 30.0
     }
   ]

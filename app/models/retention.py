@@ -84,6 +84,7 @@ class RetentionItem(Base):
     retention_id = Column(Integer, ForeignKey("retentions.id"), nullable=False)
     retention_type_id = Column(Integer, ForeignKey("retention_types.id"), nullable=False)
     tax_base = Column(Numeric(12, 2), nullable=False) # Base_imponible
+    percentage = Column(Numeric(5, 2), nullable=False) # Porcentaje aplicado
     retained_value = Column(Numeric(12, 2), nullable=False) # Valor retenido
     
     # Relationships

@@ -8,6 +8,7 @@ from app.models.retention import Retention, RetentionType, RetentionItem, Retent
 from app.models.establishment import Establishment
 from app.models.supplier import Supplier
 from app.models.purchase import Purchase
+from app.models.payment_form import PaymentForm
 from app.schemas.retention import (
     RetentionTypeCreate, RetentionTypeUpdate,
     RetentionCreate, RetentionUpdate, RetentionSearch, RetentionStatusUpdate
@@ -120,8 +121,37 @@ class RetentionService:
         if not supplier:
             raise NotFoundException("Proveedor no encontrado")
 
+        # Validate point_emission if provided
+        if data.point_emission_id is not None and data.point_emission_id != 0:
+            point_emission = (await self.db.execute(
+                select(Establishment).where(Establishment.id == data.point_emission_id, Establishment.company_id == company_id)
+            )).scalar_one_or_none()
+            if not point_emission:
+                raise NotFoundException("Punto de emisión no encontrado")
+
+        # Validate payment_form if provided
+        if data.payment_form_id is not None and data.payment_form_id != 0:
+            payment_form = (await self.db.execute(
+                select(PaymentForm).where(PaymentForm.id == data.payment_form_id, PaymentForm.company_id == company_id)
+            )).scalar_one_or_none()
+            if not payment_form:
+                raise NotFoundException(f"Forma de pago con ID {data.payment_form_id} no encontrada")
+
+        # Validate purchase if provided
+        if data.purchase_id is not None and data.purchase_id != 0:
+            purchase = (await self.db.execute(
+                select(Purchase).where(Purchase.id == data.purchase_id, Purchase.company_id == company_id)
+            )).scalar_one_or_none()
+            if not purchase:
+                raise NotFoundException("Compra no encontrada")
+
         # Create retention record
         retention_dict = data.model_dump(exclude={'items'})
+        
+        # Convert 0 to None for optional FKs (sent by frontend as "not selected")
+        for key in ['point_emission_id', 'payment_form_id', 'purchase_id']:
+            if retention_dict.get(key) == 0:
+                retention_dict[key] = None
         retention_dict['company_id'] = company_id
         retention_dict['created_by'] = user_id
         retention_dict['status'] = RetentionStatus.DRAFT
