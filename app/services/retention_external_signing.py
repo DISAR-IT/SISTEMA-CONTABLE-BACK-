@@ -203,7 +203,7 @@ async def sign_retention_in_background(retention_id: int, company_id: int, envir
             payload = _build_retention_payload(retention, company, retention.point_emission, environment=environment)
 
             # Guardar payload para revisión
-            _log_payload_to_file(payload, f"ret_{retention_id}")
+            #_log_payload_to_file(payload, f"ret_{retention_id}")
 
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)
