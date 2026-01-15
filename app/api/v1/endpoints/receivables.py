@@ -11,6 +11,7 @@ from app.schemas.receivables import (
     AccountReceivableResponse,
     ReceivableScheduleUpdate,
     ClientAccountStatementResponse,
+    GroupedReceivableResponse,
 )
 from app.models.receivables import AccountsReceivableStatus
 from app.models.user import User
@@ -316,6 +317,38 @@ async def get_client_account_statement(
         total=len(result),
         page=1,
         size=len(result),
+        pages=1
+    )
+
+
+@router.get("/grouped", response_model=ListResponse[GroupedReceivableResponse])
+async def get_grouped_receivables(
+    client_id: Optional[int] = Query(None),
+    status: Optional[AccountsReceivableStatus] = Query(None),
+    fecha_desde: Optional[date] = Query(None),
+    fecha_hasta: Optional[date] = Query(None),
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtiene cuentas por cobrar agrupadas por factura, nota de venta o manuales"""
+    service = ReceivablesService(db)
+    grouped = await service.get_grouped_receivables(
+        company_id=company_id,
+        client_id=client_id,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        status=status,
+        point_emission_id=emission_point_id
+    )
+    
+    responses = [GroupedReceivableResponse.model_validate(g) for g in grouped]
+    return ListResponse(
+        data=responses,
+        total=len(responses),
+        page=1,
+        size=len(responses),
         pages=1
     )
 

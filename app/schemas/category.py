@@ -25,6 +25,12 @@ class CategoryUpdate(BaseModel):
     estado: Optional[CategoryEstado] = None
 
 
+class CategorySearch(BaseModel):
+    search: Optional[str] = None
+    estado: Optional[CategoryEstado] = None
+    cash: Optional[bool] = None
+
+
 class CategoryResponse(BaseModel):
     id: int
     name: str

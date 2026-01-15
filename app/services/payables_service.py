@@ -35,7 +35,7 @@ class PayablesService:
         if point_emission_id:
             q = q.where(AccountPayable.point_emission_id == point_emission_id)
             
-        count_q = select(func.count(AccountPayable.id)).select_from(q.subquery())
+        count_q = select(func.count()).select_from(q.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
         q = q.offset((page - 1) * size).limit(size)
         res = await self.db.execute(q)

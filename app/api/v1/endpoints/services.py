@@ -16,7 +16,7 @@ router = APIRouter()
 @router.get("/", response_model=ListResponse[ServiceResponse])
 async def get_services(
     page: int = Query(1, ge=1, description="Número de página"),
-    size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    size: int = Query(5000, ge=1, le=100, description="Tamaño de página"),
     search: Optional[str] = Query(None, description="Término de búsqueda"),
     category: Optional[str] = Query(None, description="Categoría del servicio"),
     is_active: Optional[bool] = Query(None, description="Si está activo"),
@@ -57,6 +57,7 @@ async def get_services(
             "description": service.description,
             "category": service.category,
             "unit_price": service.unit_price,
+            "price_external": service.price_external,
             "currency": service.currency,
             "apply_iva": service.apply_iva,
             "apply_ice": service.apply_ice,
@@ -127,6 +128,7 @@ async def get_service(
         "description": service.description,
         "category": service.category,
         "unit_price": service.unit_price,
+        "price_external": service.price_external,
         "currency": service.currency,
         "apply_iva": service.apply_iva,
         "apply_ice": service.apply_ice,

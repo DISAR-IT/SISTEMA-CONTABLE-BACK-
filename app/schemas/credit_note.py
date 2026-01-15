@@ -56,10 +56,7 @@ class CreditNoteItemResponse(CreditNoteItemBase, IDMixin, TimestampMixin, BaseSc
 
 class CreditNoteBase(BaseModel):
     document: DocumentInfo = Field(..., description="Documento origen (factura o nota de venta)")
-    client_id: int = Field(...)
-    invoice_number: str = Field(..., description="Número del documento origen")
     tipo_nc: str = Field(..., description="Tipo de nota de crédito: 'valorada', etc.")
-    type_emission_invoice: str = Field(..., description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: date = Field(...)
     payment_date: Optional[date] = None
     notes: Optional[str] = None
@@ -84,26 +81,16 @@ class CreditNoteBase(BaseModel):
     discount_amount: Decimal = Field(0, ge=0)
     total_amount: Decimal = Field(0, ge=0)
 
-    @validator('type_emission_invoice')
-    def validate_type_emission_invoice(cls, v):
-        value = (v or '').strip().lower()
-        allowed = {'fisico', 'electronico'}
-        if value not in allowed:
-            raise ValueError("type_emission_invoice debe ser 'fisico' o 'electronico'")
-        return value
 
 
 class CreditNoteCreate(CreditNoteBase):
     # due_date no es requerido; se genera automáticamente desde issue_date
     due_date: Optional[date] = None
     items: List[CreditNoteItemCreate] = Field(..., min_items=1)
+    environment: Optional[str] = Field("1", description="Ambiente SRI: 1 para pruebas, 2 para producción")
 
 
 class CreditNoteUpdate(BaseModel):
-    client_id: Optional[int] = None
-    establishment_id: Optional[int] = None
-    invoice_number: Optional[str] = None
-    type_emission_invoice: Optional[str] = Field(None, description="Tipo de emisión de la factura: fisico o electronico")
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
@@ -126,15 +113,6 @@ class CreditNoteUpdate(BaseModel):
     discount_amount: Optional[Decimal] = Field(None, ge=0)
     total_amount: Optional[Decimal] = Field(None, ge=0)
 
-    @validator('type_emission_invoice')
-    def validate_type_emission_invoice_update(cls, v):
-        if v is None:
-            return v
-        value = (v or '').strip().lower()
-        allowed = {'fisico', 'electronico'}
-        if value not in allowed:
-            raise ValueError("type_emission_invoice debe ser 'fisico' o 'electronico'")
-        return value
 
 
 class CreditNoteStatusUpdate(BaseModel):
@@ -150,15 +128,13 @@ class CreditNoteResponse(IDMixin, TimestampMixin, BaseSchema):
     invoice_id: Optional[int] = None
     sales_note_id: Optional[int] = None
     document_type: str
-    document_number: str
-    invoice_number: str  # Compatibilidad
     tipo_nc: str
-    type_emission_invoice: str
-    client_id: int
     client_name: Optional[str] = None
     establishment_id: int
     status: InvoiceStatus
     access_code: Optional[str] = None
+    sri_message: Optional[str] = None
+    xml_content: Optional[str] = None
     no_authorization: Optional[str] = None
     reason: Optional[str] = None
     issue_date: date

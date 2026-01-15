@@ -72,3 +72,33 @@ class ClientAccountStatementResponse(BaseSchema):
     sales_note: Optional[dict] = None
 
 
+class GroupedReceivableInstallment(BaseModel):
+    """Detalle de una cuota individual para la respuesta agrupada"""
+    id: int
+    date_due: date
+    total_amount: Decimal
+    balance: Decimal
+    status: AccountsReceivableStatus
+
+
+class GroupedReceivableResponse(BaseSchema):
+    """Respuesta agrupada por factura, nota de venta o individual"""
+    invoice_id: Optional[int] = None
+    sales_note_id: Optional[int] = None
+    receivable_id: Optional[int] = None  # Para casos individuales
+    date_issue: date
+    date_due: Optional[date] = None
+    total_amount: Decimal = Field(..., ge=0)
+    total_balance: Decimal = Field(..., ge=0)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    total_installments: int = Field(..., ge=1)
+    paid_installments: int = Field(..., ge=0)
+    pending_installments: int = Field(..., ge=0)
+    installment_progress: str = Field(..., description="Progreso de cuotas (ej: 1/4)")
+    type: str = Field(..., description="Tipo: INVOICE, SALES_NOTE, MANUAL")
+    
+    # Campos enriquecidos
+    client: Optional[dict] = None
+    invoice: Optional[dict] = None
+    sales_note: Optional[dict] = None
+    installments: List[GroupedReceivableInstallment] = Field(default_factory=list, description="Lista detallada de cuotas")

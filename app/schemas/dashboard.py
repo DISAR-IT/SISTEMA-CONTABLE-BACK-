@@ -1,58 +1,59 @@
 from __future__ import annotations
 
-from typing import Literal, Optional
-
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
-Direction = Literal["up", "down", "neutral"]
+Trend = Literal["up", "down", "stable"]
+InvoiceStatus = Literal["paid", "pending", "overdue", "cancelled"]
+AlertSeverity = Literal["low", "medium", "high"]
 
 
-class SmartComparison(BaseModel):
-    percentage: int = Field(..., description="Percentage change vs comparison period")
-    direction: Direction
-    message: str
-
-
-class SmartKPI(BaseModel):
+class DashboardMetric(BaseModel):
     current: float
-    period: str
-    comparison: SmartComparison
+    previous: float
+    changePercentage: float
+    trend: Trend
 
 
 class DashboardOverview(BaseModel):
-    sales: SmartKPI
-    servicesCount: SmartKPI
-    vehiclesServiced: SmartKPI
+    totalRevenue: DashboardMetric
+    accountsReceivable: DashboardMetric
+    accountsPayable: DashboardMetric
+    netProfit: DashboardMetric
 
 
-class SalesHistoryPoint(BaseModel):
-    date: str
+class CashFlowItem(BaseModel):
+    month: str
+    income: float
+    expenses: float
+
+
+class RevenueByCategoryItem(BaseModel):
+    category: str
+    value: float
+
+
+class RecentInvoiceItem(BaseModel):
+    id: str
+    customerName: str
     amount: float
-    orders: int
+    status: InvoiceStatus
+    dueDate: str
+    issueDate: str
 
 
-class TopServiceItem(BaseModel):
+class PendingAlertItem(BaseModel):
     id: str
-    name: str
-    count: int
-    revenue: float
-    color: Optional[str] = None
+    type: str
+    message: str
+    severity: AlertSeverity
 
 
-class VehicleTodayItem(BaseModel):
-    id: str
-    plate: str
-    model: str
-    service_time: str
-    status: Literal["in_progress", "completed"]
-    service_summary: str
-
-
-class StockAlertItem(BaseModel):
-    id: str
-    name: str
-    current_stock: float
-    min_stock: float
-    status: Literal["critical", "warning"]
+class DashboardBillingSummaryResponse(BaseModel):
+    overview: DashboardOverview
+    cashFlow: List[CashFlowItem]
+    revenueByCategory: List[RevenueByCategoryItem]
+    recentInvoices: List[RecentInvoiceItem]
+    pendingAlerts: List[PendingAlertItem]
 

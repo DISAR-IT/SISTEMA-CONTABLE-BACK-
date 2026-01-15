@@ -3,9 +3,10 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_admin_or_vendedor, get_db, get_company_context, get_establishment_context, get_optional_establishment_context
-from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierResponse
+from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierResponse, SupplierSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.models.user import User
+from app.models.client import ClientType
 from app.services.supplier_service import SupplierService
 
 router = APIRouter()
@@ -15,14 +16,29 @@ router = APIRouter()
 async def get_suppliers(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(10, ge=1, le=100, description="Tamaño de página"),
+    search: Optional[str] = Query(None, description="Búsqueda por nombre, identificación o razón social"),
+    client_type: Optional[ClientType] = Query(None, description="Filtrar por tipo de cliente"),
+    is_taxpayer: Optional[bool] = Query(None, description="Filtrar por estado fiscal"),
+    is_active: Optional[bool] = Query(None, description="Filtrar por estado activo"),
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size)
+    search_params = SupplierSearch(
+        search=search,
+        client_type=client_type,
+        is_taxpayer=is_taxpayer,
+        is_active=is_active
+    )
     supplier_service = SupplierService(db)
-    suppliers, total = await supplier_service.get_suppliers(company_id, pagination, point_emission_id=emission_point_id)
+    suppliers, total = await supplier_service.get_suppliers(
+        company_id, 
+        pagination, 
+        search_params=search_params,
+        point_emission_id=emission_point_id
+    )
     pages = (total + size - 1) // size
     return ListResponse(
         data=[SupplierResponse.model_validate(s) for s in suppliers],

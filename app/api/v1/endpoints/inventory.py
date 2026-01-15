@@ -3,6 +3,7 @@ from typing import Optional, List
 from datetime import date
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.api.deps import get_db, get_company_context, require_admin_or_vendedor, get_current_active_seller, get_optional_establishment_context, get_establishment_context
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -18,7 +19,8 @@ from app.schemas.stock import (
     KardexReportWithPricesResponse,
     ProductDetail,
     WarehouseDetail,
-    PriceTypeInfo
+    PriceTypeInfo,
+    WarehouseBalanceResponse
 )
 from app.models.seller import Seller
 from app.models.user import User
@@ -551,3 +553,43 @@ async def delete_stock_movement(
     service = InventoryService(db)
     await service.delete_stock_movement(company_id, movement_id)
     return DataResponse(data=True, message="Movimiento eliminado y stock revertido correctamente")
+@router.get("/balance-report", response_model=DataResponse[WarehouseBalanceResponse])
+async def get_warehouse_balance_report(
+    warehouse_id: int = Query(..., description="ID de la bodega"),
+    start_date: date = Query(..., description="Fecha inicial (YYYY-MM-DD)"),
+    end_date: date = Query(..., description="Fecha final (YYYY-MM-DD)"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Obtiene un reporte detallado de saldos por bodega en un rango de fechas.
+    Incluye stock inicial, ingresos, egresos y stock final por producto.
+    """
+    service = InventoryService(db)
+    
+    # Obtener nombre de la bodega para la respuesta
+    from app.models.warehouse import Warehouse
+    warehouse_res = await db.execute(select(Warehouse).where(Warehouse.id == warehouse_id, Warehouse.company_id == company_id))
+    warehouse = warehouse_res.scalar_one_or_none()
+    if not warehouse:
+        return DataResponse(success=False, message="Bodega no encontrada", data=None)
+
+    items = await service.get_warehouse_balance_report(
+        company_id=company_id,
+        warehouse_id=warehouse_id,
+        start_date=start_date,
+        end_date=end_date,
+        point_emission_id=emission_point_id
+    )
+    
+    response = WarehouseBalanceResponse(
+        warehouse_id=warehouse_id,
+        warehouse_name=warehouse.name,
+        start_date=start_date,
+        end_date=end_date,
+        items=items
+    )
+    
+    return DataResponse(data=response, message="Reporte de saldos obtenido exitosamente")

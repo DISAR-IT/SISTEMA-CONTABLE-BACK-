@@ -28,6 +28,7 @@ class Service(Base):
     
     # Precios e impuestos
     unit_price = Column(Numeric(10, 2), nullable=False)
+    price_external = Column(Numeric(10, 2), nullable=True)  # Precio externo opcional
     currency = Column(String(3), default="USD", nullable=False)
     
     # Configuración de impuestos

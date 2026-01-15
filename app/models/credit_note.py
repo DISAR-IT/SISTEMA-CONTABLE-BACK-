@@ -17,16 +17,11 @@ class CreditNote(Base):
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=True)
     sales_note_id = Column(Integer, ForeignKey("sales_notes.id"), nullable=True)
     document_type = Column(String(20), nullable=False)  # "invoice" o "sales_note"
-    document_number = Column(String(30), index=True, nullable=False)  # Número del documento origen
-    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     access_code = Column(String(64), unique=True, index=True)
     no_authorization = Column(String(60))
     reason = Column(Text)
     tipo_nc = Column(String(20), nullable=False)  # "valorada", etc.
-    # Tipo de emisión de la factura origen de la nota de crédito
-    type_emission_invoice = Column(String(20), nullable=False)
     
     # Fechas
     issue_date = Column(Date, nullable=False)
@@ -58,6 +53,11 @@ class CreditNote(Base):
     # Información adicional
     notes = Column(Text)
     terms_conditions = Column(Text)
+    
+    # SRI Integration
+    sri_message = Column(Text)  # Mensajes de error/éxito del SRI
+    xml_content = Column(Text)  # XML firmado
+    
     # Contabilidad
     journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
     
@@ -67,9 +67,8 @@ class CreditNote(Base):
     
     # Relaciones
     company = relationship("Company")
-    client = relationship("Client")
     created_by_user = relationship("User")
-    establishment = relationship("Establishment", foreign_keys=[establishment_id])
+    establishment = relationship("Establishment", foreign_keys=[point_emission_id])
     invoice = relationship("Invoice")
     sales_note = relationship("SalesNote")
     items = relationship("CreditNoteItem", back_populates="credit_note", cascade="all, delete-orphan")

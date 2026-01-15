@@ -35,6 +35,7 @@ class ServiceBase(BaseModel):
     
     # Precios e impuestos
     unit_price: Decimal = Field(..., ge=0, description="Precio unitario del servicio")
+    price_external: Optional[Decimal] = Field(None, ge=0, description="Precio externo (opcional)")
     currency: str = Field("USD", max_length=3, description="Moneda del servicio")
     
     # Configuración de impuestos
@@ -64,6 +65,7 @@ class ServiceUpdate(BaseModel):
     
     # Precios e impuestos
     unit_price: Optional[Decimal] = Field(None, ge=0)
+    price_external: Optional[Decimal] = Field(None, ge=0)
     currency: Optional[str] = Field(None, max_length=3)
     
     # Configuración de impuestos

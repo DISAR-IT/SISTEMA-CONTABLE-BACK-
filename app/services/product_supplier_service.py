@@ -1,6 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete, and_
+from sqlalchemy import select, update, delete, and_, func
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
@@ -85,10 +85,11 @@ class ProductSupplierService:
         if supplier_id:
             query = query.where(ProductSupplier.supplier_id == supplier_id)
         
+        
         # Count total
-        count_query = select(ProductSupplier.id).select_from(query.subquery())
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = total_result.scalar_one()
         
         # Apply pagination if provided
         if pagination:

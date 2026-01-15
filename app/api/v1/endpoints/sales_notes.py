@@ -43,7 +43,7 @@ def sales_note_to_dict(sales_note):
     if getattr(sales_note, "seller", None):
         seller_email = pick_primary(getattr(sales_note.seller, "emails", None) or [], getattr(sales_note.seller, "primary_email_index", None))
         seller_phone = pick_primary(getattr(sales_note.seller, "phones", None) or [], getattr(sales_note.seller, "primary_phone_index", None))
-        seller_name = getattr(sales_note.seller, "full_name", None) or getattr(sales_note.seller, "business_name", None)
+        seller_name = getattr(sales_note.seller, "full_name", None)
     
     return {
         "id": sales_note.id,
@@ -116,7 +116,6 @@ def sales_note_to_dict(sales_note):
         "seller": {
             "id": sales_note.seller.id,
             "full_name": sales_note.seller.full_name,
-            "business_name": sales_note.seller.business_name,
             "identification": sales_note.seller.identification,
             "email": seller_email,
             "phone": seller_phone,

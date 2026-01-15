@@ -23,50 +23,64 @@ class CreditNoteService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    def _zfill3_if_numeric(self, value: Optional[str]) -> str:
+        s = str(value or "")
+        return s.zfill(3) if s.isdigit() else (s or "001")
+
     async def _get_next_credit_note_number(self, company_id: int, establishment_id: int) -> str:
         """Obtener el siguiente número secuencial formateado por serie.
         Formato: EEE-PPP-SSSSSSSSS
-        - EEE: establecimiento con 3 dígitos (zfill)
-        - PPP: punto de emisión (por ahora fijo '001')
-        - SSSSSSSSS: secuencial de 9 dígitos
-        El secuencial se incrementa en base a la última nota de crédito de la empresa y del establecimiento.
+        - EEE: código del establecimiento (zfill 3)
+        - PPP: punto de emisión (zfill 3)
+        - SSSSSSSSS: secuencial de 9 dígitos desde Establishment.credit_note_seq
         """
-        result = await self.db.execute(
-            select(CreditNote)
-            .where(
-                CreditNote.company_id == company_id,
-                CreditNote.establishment_id == establishment_id
-            )
-            .order_by(CreditNote.created_at.desc())
-            .limit(1)
-        )
-        last_credit_note = result.scalar_one_or_none()
-        estab_code = str(establishment_id).zfill(3)
-        pto_emision = "001"
-        if not last_credit_note or not getattr(last_credit_note, "credit_note_number", None):
-            next_seq = "000000001"
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        try:
-            last_num_str = str(last_credit_note.credit_note_number)
-            # Tomar los últimos 9 dígitos del credit_note_number (ignorando separadores)
-            digits = "".join(ch for ch in last_num_str if ch.isdigit())
-            last_seq = int(digits[-9:]) if digits else 0
-            next_seq = str(last_seq + 1).zfill(9)
-            return f"{estab_code}-{pto_emision}-{next_seq}"
-        except Exception:
-            # Si no se puede parsear, reiniciar secuencia
-            return f"{estab_code}-{pto_emision}-000000001"
+        # Bloquear fila de establishment para evitar colisiones de secuencial en concurrencia
+        est = (await self.db.execute(
+            select(Establishment)
+            .where(Establishment.id == establishment_id, Establishment.company_id == company_id)
+            .with_for_update()
+        )).scalar_one_or_none()
+        
+        if not est:
+            raise NotFoundException("Establecimiento no encontrado")
+
+        estab_code = self._zfill3_if_numeric(getattr(est, "code", None))
+        pto_emision = self._zfill3_if_numeric(getattr(est, "point_emission", None))
+
+        # Tomar secuencial entero sin ceros; incrementar y persistir
+        current_seq = int(getattr(est, "credit_note_seq", 0) or 0)
+        next_seq_int = current_seq + 1
+
+        # Asegurar unicidad
+        while True:
+            seq9 = str(next_seq_int).zfill(9)
+            candidate = f"{estab_code}-{pto_emision}-{seq9}"
+            exists = (await self.db.execute(
+                select(CreditNote.id).where(
+                    CreditNote.company_id == company_id,
+                    # CreditNote usa point_emission_id para referirse al establecimiento en la BD (según el código previo)
+                    # pero validamos contra el ID de establecimiento pasado
+                    CreditNote.point_emission_id == establishment_id,
+                    CreditNote.credit_note_number == candidate,
+                )
+            )).scalar_one_or_none()
+            if not exists:
+                break
+            next_seq_int += 1
+
+        est.credit_note_seq = next_seq_int
+        self.db.add(est)
+        return f"{estab_code}-{pto_emision}-{str(next_seq_int).zfill(9)}"
 
     async def get_by_id(self, credit_note_id: int, company_id: int) -> Optional[CreditNote]:
         result = await self.db.execute(
             select(CreditNote)
             .options(
-                selectinload(CreditNote.client),
                 selectinload(CreditNote.created_by_user),
                 selectinload(CreditNote.items).selectinload(CreditNoteItem.product),
                 selectinload(CreditNote.items).selectinload(CreditNoteItem.service),
-                selectinload(CreditNote.invoice),
-                selectinload(CreditNote.sales_note)
+                selectinload(CreditNote.invoice).selectinload(Invoice.client),
+                selectinload(CreditNote.sales_note).selectinload(SalesNote.client)
             )
             .where(CreditNote.id == credit_note_id, CreditNote.company_id == company_id)
         )
@@ -74,16 +88,15 @@ class CreditNoteService:
 
     async def get_list(self, company_id: int, pagination: PaginationParams, establishment_id: Optional[int] = None, point_emission_id: Optional[int] = None) -> tuple[List[CreditNote], int]:
         query = select(CreditNote).options(
-            selectinload(CreditNote.client),
             selectinload(CreditNote.created_by_user),
             selectinload(CreditNote.items).selectinload(CreditNoteItem.product),
             selectinload(CreditNote.items).selectinload(CreditNoteItem.service),
-            selectinload(CreditNote.invoice),
-            selectinload(CreditNote.sales_note)
+            selectinload(CreditNote.invoice).selectinload(Invoice.client),
+            selectinload(CreditNote.sales_note).selectinload(SalesNote.client)
         ).where(CreditNote.company_id == company_id)
 
         if establishment_id:
-            query = query.where(CreditNote.establishment_id == establishment_id)
+            query = query.where(CreditNote.point_emission_id == establishment_id)
             
         if point_emission_id:
             query = query.where(CreditNote.point_emission_id == point_emission_id)
@@ -92,7 +105,6 @@ class CreditNoteService:
             search_term = f"%{pagination.search}%"
             query = query.where(
                 (CreditNote.credit_note_number.ilike(search_term)) | 
-                (CreditNote.document_number.ilike(search_term)) | 
                 (CreditNote.notes.ilike(search_term))
             )
 
@@ -137,43 +149,32 @@ class CreditNoteService:
             if not sales_note:
                 raise NotFoundException("Nota de venta origen no encontrada")
 
-        # Validar cliente
-        client_result = await self.db.execute(
-            select(Client).where(Client.id == data.client_id, Client.company_id == company_id)
-        )
-        client = client_result.scalar_one_or_none()
-        if not client:
-            raise NotFoundException("Cliente no encontrado")
-
         # Autogenerar número de nota de crédito
         credit_note_number = await self._get_next_credit_note_number(company_id, establishment_id)
 
-        # Preparar payload - solo incluir campos que existen en el modelo
-        payload = data.model_dump(exclude={'items', 'document', 'establishment_id', 'invoice_number'})
+
+        # Preparar payload
+        payload = data.model_dump(exclude={'items', 'document'})
         
         # Campos del modelo CreditNote
         model_fields = {
             'company_id': company_id,
             'created_by_user_id': user_id,
-            'establishment_id': establishment_id,
-            'point_emission_id': point_emission_id,
+            'point_emission_id': point_emission_id or establishment_id,
             'credit_note_number': credit_note_number,
             'document_type': document_type,
-            'document_number': data.invoice_number,  # Número del documento origen
             'invoice_id': invoice.id if invoice else None,
             'sales_note_id': sales_note.id if sales_note else None,
-            'client_id': payload.get('client_id'),
             'tipo_nc': payload.get('tipo_nc'),
-            'type_emission_invoice': str(payload.get('type_emission_invoice', '')).strip().lower() if payload.get('type_emission_invoice') else 'electronico',
             'issue_date': payload.get('issue_date'),
-            'due_date': payload.get('due_date') or payload.get('issue_date'),  # Usar issue_date si no hay due_date
+            'due_date': payload.get('due_date') or payload.get('issue_date'),
             'payment_date': payload.get('payment_date'),
             'notes': payload.get('notes'),
             'terms_conditions': payload.get('terms_conditions'),
             'no_authorization': payload.get('no_authorization'),
             'reason': payload.get('reason'),
-            'status': InvoiceStatus.AUTHORIZED.value,  # Usar el valor del enum
-            'payment_method': payload.get('payment_method'),  # Puede ser None o string
+            'status': InvoiceStatus.SENT.value if isinstance(payload.get('status'), InvoiceStatus) else (payload.get('status') or InvoiceStatus.SENT.value),
+            'payment_method': payload.get('payment_method'),
             'subtotal_15': payload.get('subtotal_15', 0),
             'subtotal_5': payload.get('subtotal_5', 0),
             'subtotal_0': payload.get('subtotal_0', 0),
@@ -185,8 +186,7 @@ class CreditNoteService:
             'ice_amount': str(payload.get('ice_amount', '0')),
             'irbpnr_amount': payload.get('irbpnr_amount', 0),
             'discount_amount': payload.get('discount_amount', 0),
-            'total_amount': payload.get('total_amount', 0),
-            'access_code': ''.join(secrets.choice('0123456789') for _ in range(49))
+            'total_amount': payload.get('total_amount', 0)
         }
         
         # Convertir payment_method a enum si es string
@@ -222,6 +222,14 @@ class CreditNoteService:
         await self.db.commit()
         created = await self.get_by_id(credit_note.id, company_id)
         
+        # Disparar tarea de firma en segundo plano
+        from app.services.credit_note_external_signing import spawn_sign_credit_note_task
+        spawn_sign_credit_note_task(
+            credit_note_id=created.id, 
+            company_id=company_id, 
+            environment=data.environment or "1"
+        )
+        
         # Verificar si se debe crear un payment_receipt automáticamente
         # Si en reason hay la palabra "descuento" (case-insensitive) y hay un document.id
         if data.reason and data.document and data.document.id:
@@ -244,8 +252,6 @@ class CreditNoteService:
         update_data = data.model_dump(exclude_unset=True)
         if 'ice_amount' in update_data and update_data['ice_amount'] is not None:
             update_data['ice_amount'] = str(update_data['ice_amount'])
-        if 'type_emission_invoice' in update_data and update_data['type_emission_invoice'] is not None:
-            update_data['type_emission_invoice'] = str(update_data['type_emission_invoice']).strip().lower()
         if update_data:
             await self.db.execute(
                 update(CreditNote)
@@ -260,6 +266,11 @@ class CreditNoteService:
         cn = await self.get_by_id(credit_note_id, company_id)
         if not cn:
             raise NotFoundException("Nota de crédito no encontrada")
+        
+        # Detectar transición de DRAFT a SENT para disparar firma
+        old_status = cn.status.value if hasattr(cn.status, 'value') else str(cn.status)
+        new_status = data.status.value if hasattr(data.status, 'value') else str(data.status) if data.status else None
+        
         update_data = data.model_dump(exclude_unset=True)
         if update_data:
             await self.db.execute(
@@ -269,12 +280,44 @@ class CreditNoteService:
             )
             await self.db.commit()
             await self.db.refresh(cn)
+        
+        # Si cambió de DRAFT a SENT, disparar firma
+        if old_status == InvoiceStatus.DRAFT.value and new_status == InvoiceStatus.SENT.value:
+            from app.services.credit_note_external_signing import spawn_sign_credit_note_task
+            spawn_sign_credit_note_task(credit_note_id=credit_note_id, company_id=company_id, environment="1")
+        
         return cn
 
     async def delete(self, credit_note_id: int, company_id: int) -> bool:
         cn = await self.get_by_id(credit_note_id, company_id)
         if not cn:
             raise NotFoundException("Nota de crédito no encontrada")
+        
+        # Decrementar secuencial en establishment si es la última nota de crédito
+        if cn.point_emission_id:
+            est = (await self.db.execute(
+                select(Establishment)
+                .where(Establishment.id == cn.point_emission_id, Establishment.company_id == company_id)
+                .with_for_update()
+            )).scalar_one_or_none()
+            
+            if est:
+                try:
+                    # Extraer los últimos 9 dígitos del credit_note_number
+                    cn_num = str(cn.credit_note_number or "")
+                    parts = cn_num.split('-')
+                    if len(parts) >= 3:
+                        seq_str = parts[-1]
+                        if seq_str.isdigit():
+                            doc_seq = int(seq_str)
+                            current_est_seq = int(getattr(est, "credit_note_seq", 0) or 0)
+                            
+                            if doc_seq == current_est_seq and current_est_seq > 0:
+                                est.credit_note_seq = current_est_seq - 1
+                                self.db.add(est)
+                except Exception as e:
+                    print(f"[WARN] No se pudo decrementar secuencial de nota de crédito en establishment: {e}")
+
         await self.db.delete(cn)
         await self.db.commit()
         return True
@@ -306,13 +349,13 @@ class CreditNoteService:
         from decimal import Decimal
         
         # Obtener las AccountReceivable relacionadas al documento
+        # El cliente se deriva de la CxC o del documento
         if document_type == "invoice":
             receivables_result = await self.db.execute(
                 select(AccountReceivable)
                 .where(
                     AccountReceivable.invoice_id == document_id,
-                    AccountReceivable.company_id == company_id,
-                    AccountReceivable.client_id == credit_note.client_id
+                    AccountReceivable.company_id == company_id
                 )
             )
         elif document_type == "sales_note":
@@ -320,23 +363,27 @@ class CreditNoteService:
                 select(AccountReceivable)
                 .where(
                     AccountReceivable.sales_note_id == document_id,
-                    AccountReceivable.company_id == company_id,
-                    AccountReceivable.client_id == credit_note.client_id
+                    AccountReceivable.company_id == company_id
                 )
             )
         else:
-            return  # No crear payment_receipt si el tipo de documento no es válido
+            return
         
         receivables = receivables_result.scalars().all()
         
         if not receivables:
-            return  # No hay cuentas por cobrar relacionadas, no crear payment_receipt
+            return
+        
+        # El client_id se toma de la primera CxC encontrada
+        derived_client_id = receivables[0].client_id if receivables else None
+        if not derived_client_id:
+            return
         
         # Calcular el monto total disponible en las AccountReceivable
         total_available = sum(Decimal(str(r.balance)) for r in receivables if r.balance and r.balance > 0)
         
         if total_available == 0:
-            return  # No hay balance disponible, no crear payment_receipt
+            return
         
         # El monto del payment_receipt será el total_amount de la nota de crédito
         receipt_amount = Decimal(str(credit_note.total_amount))
@@ -347,7 +394,7 @@ class CreditNoteService:
         # Crear el payment_receipt
         payment_receipt = PaymentReceipt(
             company_id=company_id,
-            client_id=credit_note.client_id,
+            client_id=derived_client_id,
             date=credit_note.issue_date,
             description=f"N/C - {credit_note.credit_note_number} - {reason}",
             total_amount=amount_to_apply

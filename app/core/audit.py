@@ -77,17 +77,22 @@ def save_audit(session: Session, action: str, target):
     elif action == "CREATE":
         new_values = get_state(target)
     
-    # Obtener user_id desde session.info (se configurará en get_db)
-    # session.info puede estar en session directamente o en sync_session para AsyncSession
+    # Obtener metadatos desde session.info
     user_id = None
+    company_id = None
+    point_emission_id = None
     try:
         if hasattr(session, 'info') and session.info is not None:
             user_id = session.info.get("user_id", None)
+            company_id = session.info.get("company_id", None)
+            point_emission_id = session.info.get("point_emission_id", None)
     except (AttributeError, KeyError):
         pass
     
     audit = AuditLog(
         user_id=user_id,
+        company_id=company_id,
+        point_emission_id=point_emission_id,
         action=action,
         table_name=table,
         record_id=record_id,

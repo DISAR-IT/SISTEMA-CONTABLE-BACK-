@@ -613,7 +613,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Machala - Interbancario",
+                    name="Banco Machala - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",
                     is_active=True
@@ -622,7 +622,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Pacífico",
+                    name="Banco Pacífico",
                     type_gestion="Propio",
                     operation="Cobro",
                     is_active=True
@@ -631,7 +631,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Pacífico - Interbancario",
+                    name="Banco Pacífico - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",
                     is_active=True
@@ -640,7 +640,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Internacional",
+                    name="Banco Internacional",
                     type_gestion="Propio",
                     operation="Cobro",
                     is_active=True
@@ -649,7 +649,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Pichincha",
+                    name="Banco Pichincha",
                     type_gestion="Propio",
                     operation="Cobro",
                     is_active=True
@@ -658,7 +658,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash BanEcuador",
+                    name="BanEcuador",
                     type_gestion="Propio",
                     operation="Cobro",
                     is_active=True
@@ -667,7 +667,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Pacífico - Autorizaciones",
+                    name="Pacífico - Autorizaciones",
                     type_gestion="Interbancario",
                     operation="Autorización",
                     is_active=True
@@ -676,7 +676,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Guayaquil - Interbancario",
+                    name="Banco Guayaquil - Interbancario",
                     type_gestion="Interbancario",
                     operation="Cobro",
                     is_active=True
@@ -685,7 +685,7 @@ async def create_sample_data():
                     id=str(uuid.uuid4()),
                     company_id=techcorp_company.id,
                     point_emission_id=pe_id,
-                    name="Cash Guayaquil",
+                    name="Banco Guayaquil",
                     type_gestion="Propio",
                     operation="Cobro",
                     is_active=True
@@ -697,9 +697,9 @@ async def create_sample_data():
             cash_pacifico_interbank_id = None
             for bank in banks:
                 session.add(bank)
-                if bank.name == "Cash Guayaquil - Interbancario":
+                if bank.name == "Banco Guayaquil - Interbancario":
                     cash_guayaquil_interbank_id = bank.id
-                elif bank.name == "Cash Pacífico - Interbancario":
+                elif bank.name == "Banco Pacífico - Interbancario":
                     cash_pacifico_interbank_id = bank.id
             
             await session.commit()
@@ -1839,7 +1839,6 @@ async def create_sample_data():
             session.add(client)
         
         await session.commit()
-        
         
         # Crear 1 vendedor para techcorp
         seller = Seller(

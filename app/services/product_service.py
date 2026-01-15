@@ -14,6 +14,10 @@ class ProductService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
+    def _normalize_dict(self, data: dict) -> dict:
+        """Normaliza todos los valores de tipo string en un diccionario aplicando strip()."""
+        return {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
+    
     def _normalize_product_code(self, code: Optional[str]) -> Optional[str]:
         """Normaliza el código de producto para evitar errores por espacios en blanco."""
         if code is None:
@@ -118,32 +122,34 @@ class ProductService:
         products = result.scalars().all()
         
         return products, total
-    
     async def create_product(self, product_data: ProductCreate, company_id: int, point_emission_id: Optional[int] = None) -> Product:
         """Crear nuevo producto"""
-        normalized_code = self._validate_product_code(product_data.code)
-
+        # Crear producto
+        product_data_dict = product_data.model_dump(exclude_none=True)
+        product_data_dict = self._normalize_dict(product_data_dict)
+        
+        # Validar y asignar el código normalizado
+        normalized_code = self._validate_product_code(product_data_dict.get("code", ""))
+        product_data_dict["code"] = normalized_code
+        
         # Verificar código único en la empresa
         existing_product = await self.get_product_by_code(normalized_code, company_id)
         if existing_product:
             raise ConflictException("El código ya está registrado en esta empresa")
         
         # Verificar código de barras único en la empresa si se proporciona
-        if product_data.barcode:
-            existing_barcode = await self.get_product_by_barcode(product_data.barcode, company_id)
+        if product_data_dict.get("barcode"):
+            existing_barcode = await self.get_product_by_barcode(product_data_dict["barcode"], company_id)
             if existing_barcode:
                 raise ConflictException("El código de barras ya está registrado en esta empresa")
 
         # Validar ice_item_id si viene provisto
-        if getattr(product_data, 'ice_item_id', None) is not None:
-            result = await self.db.execute(select(ICEItem).where(ICEItem.id == product_data.ice_item_id))
+        if product_data_dict.get('ice_item_id') is not None:
+            result = await self.db.execute(select(ICEItem).where(ICEItem.id == product_data_dict['ice_item_id']))
             ice_item = result.scalar_one_or_none()
             if not ice_item:
                 raise NotFoundException("ICE Item no encontrado")
         
-        # Crear producto
-        product_data_dict = product_data.dict(exclude_none=True)
-        product_data_dict["code"] = normalized_code
         product_data_dict['company_id'] = company_id
         product_data_dict['point_emission_id'] = point_emission_id
         
@@ -178,27 +184,27 @@ class ProductService:
         if not product:
             raise NotFoundException("Producto no encontrado")
         
+        # Actualizar campos
+        update_data = product_data.model_dump(exclude_unset=True)
+        update_data = self._normalize_dict(update_data)
+        
         # Verificar código único si se está actualizando
-        if product_data.code is not None:
-            normalized_code = self._validate_product_code(product_data.code)
+        if "code" in update_data:
+            normalized_code = self._validate_product_code(update_data["code"])
+            update_data["code"] = normalized_code
             if normalized_code != product.code:
                 existing_product = await self.get_product_by_code(normalized_code, company_id)
                 if existing_product:
                     raise ConflictException("El código ya está registrado en esta empresa")
         
         # Verificar código de barras único si se está actualizando
-        if product_data.barcode and product_data.barcode != product.barcode:
-            existing_barcode = await self.get_product_by_barcode(product_data.barcode, company_id)
+        if update_data.get("barcode") and update_data["barcode"] != product.barcode:
+            existing_barcode = await self.get_product_by_barcode(update_data["barcode"], company_id)
             if existing_barcode:
                 raise ConflictException("El código de barras ya está registrado en esta empresa")
         
-        # Actualizar campos
-        update_data = product_data.model_dump(exclude_unset=True)
-        if "code" in update_data:
-            update_data["code"] = self._validate_product_code(update_data["code"])
-
         # Validar ice_item_id si viene provisto en la actualización
-        if 'ice_item_id' in update_data and update_data['ice_item_id'] is not None:
+        if update_data.get('ice_item_id') is not None:
             result = await self.db.execute(select(ICEItem).where(ICEItem.id == update_data['ice_item_id']))
             ice_item = result.scalar_one_or_none()
             if not ice_item:

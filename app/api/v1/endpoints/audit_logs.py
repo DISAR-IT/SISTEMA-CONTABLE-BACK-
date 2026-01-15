@@ -3,7 +3,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 
-from app.api.deps import get_current_active_user, get_db, require_admin, get_optional_establishment_context
+from app.api.deps import get_current_active_user, get_db, require_admin, get_optional_establishment_context, get_company_context
 from app.core.database import get_db
 from app.schemas.audit_log import AuditLogResponse, AuditLogSearch
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
@@ -24,6 +24,7 @@ async def get_audit_logs(
     start_date: Optional[datetime] = Query(None, description="Fecha de inicio para filtrar"),
     end_date: Optional[datetime] = Query(None, description="Fecha de fin para filtrar"),
     current_user: User = Depends(require_admin),  # Solo admins pueden ver logs de auditoría
+    company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -43,7 +44,7 @@ async def get_audit_logs(
         )
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_audit_logs(pagination, search_params, emission_point_id)
+    logs, total = await audit_service.get_audit_logs(company_id, pagination, search_params, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -60,11 +61,12 @@ async def get_audit_logs(
 @router.get("/tables", response_model=ListResponse[str])
 async def get_audit_tables(
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener lista de todas las tablas que tienen logs de auditoría"""
     audit_service = AuditService(db)
-    tables = await audit_service.get_tables_with_audit_logs()
+    tables = await audit_service.get_tables_with_audit_logs(company_id)
     
     return ListResponse(
         data=tables,
@@ -86,6 +88,7 @@ async def get_audit_logs_by_table(
     start_date: Optional[datetime] = Query(None, description="Fecha de inicio para filtrar"),
     end_date: Optional[datetime] = Query(None, description="Fecha de fin para filtrar"),
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -102,7 +105,7 @@ async def get_audit_logs_by_table(
         )
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_logs_by_table(table_name, pagination, search_params, emission_point_id)
+    logs, total = await audit_service.get_logs_by_table(company_id, table_name, pagination, search_params, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -123,6 +126,7 @@ async def get_audit_logs_by_record(
     page: int = Query(1, ge=1, description="Número de página"),
     size: int = Query(100, ge=1, le=500, description="Tamaño de página (máximo 500 para historial completo)"),
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -130,7 +134,7 @@ async def get_audit_logs_by_record(
     pagination = PaginationParams(page=page, size=size)
     
     audit_service = AuditService(db)
-    logs, total = await audit_service.get_logs_by_record(table_name, record_id, pagination, emission_point_id)
+    logs, total = await audit_service.get_logs_by_record(company_id, table_name, record_id, pagination, emission_point_id)
     
     pages = (total + size - 1) // size
     
@@ -148,11 +152,12 @@ async def get_audit_logs_by_record(
 async def get_audit_log(
     log_id: int = Path(..., description="ID del log de auditoría"),
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Obtener un log de auditoría específico por ID"""
     audit_service = AuditService(db)
-    log = await audit_service.get_audit_log_by_id(log_id)
+    log = await audit_service.get_audit_log_by_id(log_id, company_id)
     
     if not log:
         raise HTTPException(
@@ -170,12 +175,13 @@ async def get_audit_log(
 async def delete_audit_log(
     log_id: int = Path(..., description="ID del log de auditoría a eliminar"),
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     """Eliminar un log de auditoría específico por ID"""
     audit_service = AuditService(db)
-    deleted = await audit_service.delete_audit_log(log_id, emission_point_id)
+    deleted = await audit_service.delete_audit_log(log_id, company_id, emission_point_id)
     
     if not deleted:
         raise HTTPException(
@@ -198,6 +204,7 @@ async def delete_audit_logs(
     start_date: Optional[datetime] = Query(None, description="Eliminar logs desde esta fecha"),
     end_date: Optional[datetime] = Query(None, description="Eliminar logs hasta esta fecha"),
     current_user: User = Depends(require_admin),
+    company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
@@ -224,7 +231,7 @@ async def delete_audit_logs(
     )
     
     audit_service = AuditService(db)
-    deleted_count = await audit_service.delete_audit_logs_by_filters(search_params, emission_point_id)
+    deleted_count = await audit_service.delete_audit_logs_by_filters(company_id, search_params, emission_point_id)
     
     return DataResponse(
         data={"deleted_count": deleted_count},

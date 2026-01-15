@@ -52,7 +52,6 @@ class SupplierCreate(SupplierBase):
 
 
 class SupplierUpdate(BaseModel):
-    company_id: Optional[int] = None
     identification: Optional[str] = Field(None, min_length=10, max_length=13)
     client_type: Optional[ClientType] = None
     full_name: Optional[str] = Field(None, min_length=2, max_length=255)
@@ -106,5 +105,12 @@ class SupplierResponse(BaseModel):
         json_encoders = {
             datetime: lambda v: v.isoformat()
         }
+
+
+class SupplierSearch(BaseModel):
+    search: Optional[str] = None
+    client_type: Optional[ClientType] = None
+    is_taxpayer: Optional[bool] = None
+    is_active: Optional[bool] = None
 
 

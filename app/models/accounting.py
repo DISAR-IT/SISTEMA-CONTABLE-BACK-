@@ -71,8 +71,8 @@ class JournalEntry(Base):
     sales_notes = relationship("SalesNote", back_populates="journal_entry")
     credit_notes = relationship("CreditNote", back_populates="journal_entry")
     debit_notes = relationship("DebitNote", back_populates="journal_entry")
-    retentions = relationship("Retention", back_populates="journal_entry")
     purchases = relationship("Purchase", back_populates="journal_entry")
+    retentions = relationship("Retention", back_populates="journal_entry")
 
 
 class JournalLine(Base):
@@ -113,30 +113,5 @@ class Tax(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     company = relationship("Company", back_populates="taxes")
-
-
-class RetentionType(str, enum.Enum):
-    IVA = "IVA"
-    RENTA = "RENTA"
-
-
-class Retention(Base):
-    __tablename__ = "retentions"
-
-    id = Column(Integer, primary_key=True, index=True)
-    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
-    type = Column(Enum(RetentionType), nullable=False)
-    base_amount = Column(Numeric(14, 2), nullable=False)
-    percentage = Column(Numeric(5, 2), nullable=False)
-    retained_amount = Column(Numeric(14, 2), nullable=False)
-    authorization_number = Column(String(60))
-    date = Column(Date, nullable=False)
-    journal_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
-
-    company = relationship("Company", back_populates="retentions")
-    journal_entry = relationship("JournalEntry", back_populates="retentions")
 
 

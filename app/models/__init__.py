@@ -11,6 +11,7 @@ from .service import Service, ServiceCategory
 from .product import Product, ProductCategory, ProductStockMovement, StockMovementType, ProductSupplier
 from .warehouse import Warehouse
 from .product_stock import ProductStock
+from .retention import Retention, RetentionType, RetentionItem, RetentionStatus
 from .invoice import Invoice, InvoiceItem, InvoiceStatus
 from .payment_form import PaymentForm
 from .payment_form_sri import PaymentFormSRI
@@ -19,7 +20,7 @@ from .credit_note import CreditNote, CreditNoteItem
 from .debit_note import DebitNote, DebitNoteReason
 from .establishment import Establishment
 from .ice_item import ICEItem, RateType
-from .accounting import Account, JournalEntry, JournalLine, Tax, Retention, AccountType, JournalOrigin
+from .accounting import Account, JournalEntry, JournalLine, Tax, AccountType, JournalOrigin
 from .treasury import BankAccount, CashMovement, BankAccountType, CashMovementType
 from .receivables import AccountReceivable, AccountsReceivableStatus
 from .payables import AccountPayable, AccountPayablePayment, AccountsPayableStatus
@@ -78,6 +79,9 @@ __all__ = [
     "JournalLine",
     "Tax",
     "Retention",
+    "RetentionType",
+    "RetentionItem",
+    "RetentionStatus",
     "AccountType",
     "JournalOrigin",
     "BankAccount",

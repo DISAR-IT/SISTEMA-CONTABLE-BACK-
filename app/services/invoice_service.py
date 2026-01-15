@@ -491,7 +491,10 @@ class InvoiceService:
                 estab = str(invoice.establishment_id).zfill(3)
                 pto_emision = "001"
                 secuencial = str(invoice.invoice_number)[-9:].zfill(9)
-                reason = f"FAC {estab}-{pto_emision}-{secuencial}"
+                
+                client_name = invoice.client.display_name if invoice.client else ""
+                seller_name = invoice.seller.full_name if invoice.seller else ""
+                reason = f"FAC {estab}-{pto_emision}-{secuencial} Cliente: {client_name} Vendedor: {seller_name}"
                 # Registrar salida por cada producto
                 inv_inventory = InventoryService(self.db)
                 for item in (invoice.items or []):
@@ -658,16 +661,32 @@ class InvoiceService:
             )
         )
         
-        # 3. Eliminar Asiento Contable
-        if invoice.journal_id:
-            await self.db.execute(
-                delete(JournalEntry).where(
-                    JournalEntry.id == invoice.journal_id,
-                    JournalEntry.company_id == company_id
-                )
-            )
+        # 4. Decrementar secuencial en establishment si es la última factura
+        if invoice.establishment_id:
+            est = (await self.db.execute(
+                select(Establishment)
+                .where(Establishment.id == invoice.establishment_id, Establishment.company_id == company_id)
+                .with_for_update()
+            )).scalar_one_or_none()
+            
+            if est:
+                try:
+                    # Extraer los últimos 9 dígitos del invoice_number
+                    inv_num = str(invoice.invoice_number or "")
+                    parts = inv_num.split('-')
+                    if len(parts) >= 3:
+                        seq_str = parts[-1]
+                        if seq_str.isdigit():
+                            doc_seq = int(seq_str)
+                            current_est_seq = int(getattr(est, "invoice_seq", 0) or 0)
+                            
+                            if doc_seq == current_est_seq and current_est_seq > 0:
+                                est.invoice_seq = current_est_seq - 1
+                                self.db.add(est)
+                except Exception as e:
+                    print(f"[WARN] No se pudo decrementar secuencial de factura en establishment: {e}")
 
-        # 4. Eliminar factura permanentemente
+        # 5. Eliminar factura permanentemente
         await self.db.delete(invoice)
         await self.db.commit()
         
