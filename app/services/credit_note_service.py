@@ -209,7 +209,11 @@ class CreditNoteService:
         
         # Disparar tarea de firma en segundo plano
         from app.services.credit_note_external_signing import spawn_sign_credit_note_task
-        spawn_sign_credit_note_task(credit_note_id=created.id, company_id=company_id, environment="1")
+        spawn_sign_credit_note_task(
+            credit_note_id=created.id, 
+            company_id=company_id, 
+            environment=data.environment or "1"
+        )
         
         # Verificar si se debe crear un payment_receipt automáticamente
         # Si en reason hay la palabra "descuento" (case-insensitive) y hay un document.id

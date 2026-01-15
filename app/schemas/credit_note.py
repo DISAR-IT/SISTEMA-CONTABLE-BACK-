@@ -87,6 +87,7 @@ class CreditNoteCreate(CreditNoteBase):
     # due_date no es requerido; se genera automáticamente desde issue_date
     due_date: Optional[date] = None
     items: List[CreditNoteItemCreate] = Field(..., min_items=1)
+    environment: Optional[str] = Field("1", description="Ambiente SRI: 1 para pruebas, 2 para producción")
 
 
 class CreditNoteUpdate(BaseModel):
@@ -132,6 +133,8 @@ class CreditNoteResponse(IDMixin, TimestampMixin, BaseSchema):
     establishment_id: int
     status: InvoiceStatus
     access_code: Optional[str] = None
+    sri_message: Optional[str] = None
+    xml_content: Optional[str] = None
     no_authorization: Optional[str] = None
     reason: Optional[str] = None
     issue_date: date
