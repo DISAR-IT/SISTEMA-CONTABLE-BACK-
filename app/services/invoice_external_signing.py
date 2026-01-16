@@ -163,7 +163,7 @@ def _build_sign_payload(
                 "productName": str(name),
                 "description": str(getattr(it, "description", "") or ""),
                 "quantity": float(qty) if qty % 1 != 0 else int(qty),
-                "price": _fmt_money(unit_price),
+                "price": _fmt_money(getattr(it, "subtotal", 0)),
                 "discount": _fmt_money(disc_amount),
                 "subTotal": _fmt_money(getattr(it, "subtotal", 0)),
                 "taxTypeCode": tax_type_code,
@@ -330,7 +330,7 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
             payload = _build_sign_payload(invoice, company, establishment, environment=environment)
 
             # Guardar payload para revisión
-            #_log_payload_to_file(payload, f"inv_{invoice_id}")
+            _log_payload_to_file(payload, f"inv_{invoice_id}")
 
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)
