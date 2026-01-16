@@ -250,7 +250,7 @@ def _build_sign_payload(
             "totalsWithTax": totals_with_tax,
             "additionalInfo": [{"name": "Email", "value": customer_email}] if customer_email else [],
         },
-        "empresa_id": int(company.id),
+        "empresa_id": int(company.sri_id),
     }
     return payload
 
