@@ -16,7 +16,7 @@ from app.models.retention import Retention, RetentionItem, RetentionStatus, Rete
 from app.models.supplier import Supplier
 from app.models.purchase import Purchase
 
-SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "http://0.0.0.0:8000/sri").rstrip("/")
+SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "https://autocare.injoe.dev/sri").rstrip("/")
 SIGN_API_KEY_SECRET = os.getenv("INVOICE_SIGN_SECRET_KEY", "admin123")
 
 
