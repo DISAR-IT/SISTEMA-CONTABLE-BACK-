@@ -330,7 +330,7 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
             payload = _build_sign_payload(invoice, company, establishment, environment=environment)
 
             # Guardar payload para revisión
-            _log_payload_to_file(payload, f"inv_{invoice_id}")
+            #_log_payload_to_file(payload, f"inv_{invoice_id}")
 
             async with httpx.AsyncClient() as http:
                 api_key = await _generate_x_api_key(http)
