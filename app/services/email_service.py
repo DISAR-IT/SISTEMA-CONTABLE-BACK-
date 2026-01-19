@@ -267,6 +267,7 @@ class EmailService:
         invoice: Any,
         company: Any,
         xml_content: str,
+        pdf_content: Optional[bytes] = None,
     ) -> bool:
         subject = f"Factura {invoice.invoice_number} - {company.name}"
         
@@ -283,7 +284,7 @@ class EmailService:
             f"Nº de Autorización: {invoice.access_code}\n\n"
             f"TOTAL: $ {total_str}\n\n"
             "Descargue sus documentos electrónicos de nuestra página web: https://aplicativo.getsoft.app/ConsultaComprobantes\n\n"
-            "Adjuntamos el comprobante en formato XML. Por favor almacénelo de manera segura.\n\n"
+            "Adjuntamos el comprobante en formato XML y PDF. Por favor almacénelo de manera segura.\n\n"
             f"Atentamente,\n{company.name}"
         )
 
@@ -371,7 +372,7 @@ class EmailService:
 
                 <div style="margin-top:24px;background:#fffbe6;border:1px solid #fde68a;border-radius:8px;padding:12px;">
                   <div style="font-size:13px;color:#92400e;line-height:20px;">
-                    <strong>Importante:</strong> Adjuntamos el comprobante en formato XML. Por favor almacénelo de manera segura ya que tiene validez tributaria.
+                    <strong>Importante:</strong> Adjuntamos el comprobante en formato XML y PDF. Por favor almacénelo de manera segura ya que tiene validez tributaria.
                   </div>
                 </div>
               </td>
@@ -400,6 +401,14 @@ class EmailService:
                 "subtype": "xml"
             }
         ]
+
+        if pdf_content:
+            attachments.append({
+                "filename": f"{invoice.access_code}.pdf" if invoice.access_code else "factura.pdf",
+                "content": pdf_content,
+                "maintype": "application",
+                "subtype": "pdf"
+            })
 
         body_payload = {"text": text_body, "html": html_body}
         return await self.send_email(to_email=to_email, subject=subject, body=body_payload, attachments=attachments)

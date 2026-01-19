@@ -24,3 +24,6 @@ pyOpenSSL==23.2.0
 bcrypt==3.2.2
 openpyxl==3.1.5
 pandas==2.1.3
+fpdf2==2.8.5
+python-barcode==0.16.1
+Pillow
