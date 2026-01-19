@@ -26,7 +26,7 @@ def _fmt_money(value: Any) -> str:
         d = Decimal(str(value or 0))
     except Exception:
         d = Decimal("0")
-    return str(d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return str(d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) 
 
 
 def _pick_primary(items: Optional[list], idx: Optional[int]) -> Optional[Any]:
@@ -392,7 +392,18 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
                         )
                         if customer_email:
                             from app.services.email_service import EmailService
+                            from app.services.pdf_service import PDFService
+                            
                             email_service = EmailService()
+                            pdf_service = PDFService()
+                            
+                            # Generar PDF RIDE
+                            pdf_content = None
+                            try:
+                                pdf_content = pdf_service.generate_invoice_pdf(invoice, company)
+                            except Exception as pdf_err:
+                                print(f"[WARN] Error generando PDF para factura {invoice_id}: {pdf_err}")
+
                             # Recargamos invoice/company para asegurar datos frescos si fuera necesario, 
                             # pero ya tenemos los objetos en memoria.
                             # Ojo: pasar access_code y xml actualizados
@@ -402,7 +413,8 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
                                 to_email=customer_email,
                                 invoice=invoice,
                                 company=company,
-                                xml_content=str(xml_signed)
+                                xml_content=str(xml_signed),
+                                pdf_content=pdf_content
                             )
                     except Exception as email_err:
                         print(f"[WARN] Error enviando email de factura {invoice_id}: {email_err}")
