@@ -50,6 +50,12 @@ class PurchaseItemUpdate(BaseModel):
     ice_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de ICE del item")
     irbpnr_amount: Optional[Decimal] = Field(None, ge=0, description="Monto de IRBPNR del item")
     total_amount: Optional[Decimal] = Field(None, ge=0, description="Total del item")
+    
+    @validator('warehouse_id', 'product_id', 'service_id', pre=True)
+    def validate_optional_ids(cls, v):
+        if v == 0 or v == '0':
+            return None
+        return v
 
 
 class PurchaseItemResponse(PurchaseItemBase, IDMixin, TimestampMixin, BaseSchema):

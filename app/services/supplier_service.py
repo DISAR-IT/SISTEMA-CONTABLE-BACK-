@@ -70,7 +70,9 @@ class SupplierService:
             raise ConflictException("La identificación ya está registrada en esta empresa")
         data_dict = data.dict()
         data_dict['company_id'] = company_id
-        data_dict['point_emission_id'] = point_emission_id
+        # Solo sobreescribir si point_emission_id argument no es None
+        if point_emission_id is not None:
+            data_dict['point_emission_id'] = point_emission_id
         supplier = Supplier(**data_dict)
         self.db.add(supplier)
         await self.db.commit()
