@@ -945,13 +945,13 @@ class InventoryService:
         Obtiene un reporte de saldos por bodega.
         Calcula stock inicial, ingresos, egresos y stock final en un rango de fechas.
         """
-        from app.models.category import Category as ProductCategoryModel
+        from app.models.product import ProductCategory
         
         # 1. Obtener todos los productos que tienen stock en esta bodega
         products_stmt = (
-            select(Product, ProductCategoryModel.name.label("category_name"))
+            select(Product, ProductCategory.name.label("category_name"))
             .join(ProductStock, Product.id == ProductStock.product_id)
-            .join(ProductCategoryModel, Product.category_id == ProductCategoryModel.id)
+            .join(ProductCategory, Product.category_id == ProductCategory.id)
             .where(
                 Product.company_id == company_id,
                 ProductStock.warehouse_id == warehouse_id
