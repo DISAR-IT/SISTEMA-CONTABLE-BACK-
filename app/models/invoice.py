@@ -63,6 +63,7 @@ class Invoice(Base):
     # Estado y método de pago
     status = Column(Enum(InvoiceStatus), default=InvoiceStatus.DRAFT, nullable=False)
     payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
+    client_bank_account_id = Column(String(36), ForeignKey("client_bank_accounts.id"), nullable=True)
     
     # Información adicional
     notes = Column(Text)
@@ -81,6 +82,7 @@ class Invoice(Base):
     category = relationship("Category")
     credit_type = relationship("CreditType")
     created_by_user = relationship("User", back_populates="invoices_created")
+    client_bank_account = relationship("ClientBankAccount")
     items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="invoices")
     payment_form = relationship("PaymentForm")

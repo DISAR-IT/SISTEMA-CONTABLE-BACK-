@@ -4,7 +4,7 @@ from datetime import date, datetime
 from app.models.referral_guide import ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.schemas.supplier import SupplierResponse
-from app.schemas.warehouse import WarehouseResponse
+from app.schemas.client import ClientResponse
 
 class ReferralGuideItemBase(BaseModel):
     product_id: int
@@ -23,8 +23,10 @@ class ReferralGuideItemResponse(ReferralGuideItemBase, IDMixin):
 
 class ReferralGuideBase(BaseModel):
     type: ReferralGuideType
-    warehouse_origin_id: int
-    warehouse_destination_id: int
+    client_id: Optional[int] = None
+    departure_point: Optional[str] = Field(None, max_length=255)
+    arrival_point: Optional[str] = Field(None, max_length=255)
+    stock_movement_id: Optional[int] = None
     issue_date: date
     start_date: date
     end_date: date
@@ -40,8 +42,10 @@ class ReferralGuideCreate(ReferralGuideBase):
 
 class ReferralGuideUpdate(BaseModel):
     type: Optional[ReferralGuideType] = None
-    warehouse_origin_id: Optional[int] = None
-    warehouse_destination_id: Optional[int] = None
+    client_id: Optional[int] = None
+    departure_point: Optional[str] = Field(None, max_length=255)
+    arrival_point: Optional[str] = Field(None, max_length=255)
+    stock_movement_id: Optional[int] = None
     issue_date: Optional[date] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
@@ -66,8 +70,8 @@ class ReferralGuideResponse(ReferralGuideBase, IDMixin, TimestampMixin, BaseSche
     
     # Relaciones expandidas para el frontend
     supplier: Optional[SupplierResponse] = None 
-    warehouse_origin: Optional[WarehouseResponse] = None
-    warehouse_destination: Optional[WarehouseResponse] = None
+    client: Optional[ClientResponse] = None
+    # stock_movement: Optional[ProductStockMovementResponse] = None # If such a schema exists
     reference_document: Optional[str] = None # Campo calculado para mostrar TRA - ... o VT - ...
 
     class Config:
@@ -79,5 +83,4 @@ class ReferralGuideSearch(BaseModel):
     end_date: Optional[date] = None
     status: Optional[ReferralGuideStatus] = None
     sri_status: Optional[ReferralGuideSriStatus] = None
-    warehouse_origin_id: Optional[int] = None
-    warehouse_destination_id: Optional[int] = None
+    client_id: Optional[int] = None

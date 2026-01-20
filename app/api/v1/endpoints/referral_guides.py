@@ -50,8 +50,7 @@ async def get_referral_guides(
     end_date: Optional[date] = None,
     guide_status: Optional[ReferralGuideStatus] = Query(None, alias="status"),
     sri_status: Optional[ReferralGuideSriStatus] = None,
-    warehouse_origin_id: Optional[int] = None,
-    warehouse_destination_id: Optional[int] = None,
+    client_id: Optional[int] = None,
     current_user: User = Depends(get_current_active_user),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
@@ -66,8 +65,7 @@ async def get_referral_guides(
         end_date=end_date,
         status=guide_status,
         sri_status=sri_status,
-        warehouse_origin_id=warehouse_origin_id,
-        warehouse_destination_id=warehouse_destination_id
+        client_id=client_id
     )
     
     guides, total = await service.get_referral_guides(company_id, pagination, search_params, point_emission_id=emission_point_id)

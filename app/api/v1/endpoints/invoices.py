@@ -54,6 +54,7 @@ def invoice_to_dict(invoice):
         "category_id": getattr(invoice, "category_id", None),
         "credit_type_id": getattr(invoice, "credit_type_id", None),
         "payment_form_id": getattr(invoice, "payment_form_id", None),
+        "client_bank_account_id": getattr(invoice, "client_bank_account_id", None),
         # Nombres/descripcion amigables
         "seller_name": seller_name,
         "category": ({
@@ -132,6 +133,22 @@ def invoice_to_dict(invoice):
             "email": seller_email,
             "phone": seller_phone,
         } if getattr(invoice, "seller", None) else None,
+        "client_bank_account": {
+            "id": invoice.client_bank_account.id,
+            "client_id": invoice.client_bank_account.client_id,
+            "bank_id": invoice.client_bank_account.bank_id,
+            "bank_interbank_id": invoice.client_bank_account.bank_interbank_id,
+            "account_type": invoice.client_bank_account.account_type,
+            "account_number": invoice.client_bank_account.account_number,
+            "is_interbank": invoice.client_bank_account.is_interbank,
+            "registration_date": invoice.client_bank_account.registration_date,
+            "status": invoice.client_bank_account.status,
+            "observaciones": invoice.client_bank_account.observaciones,
+            "created_at": invoice.client_bank_account.created_at,
+            "bank_name": invoice.client_bank_account.bank.name if not invoice.client_bank_account.is_interbank and invoice.client_bank_account.bank else "",
+            "interbank_name": invoice.client_bank_account.bank_interbank.name if invoice.client_bank_account.is_interbank and invoice.client_bank_account.bank_interbank else "",
+            "interbank_bce_code": invoice.client_bank_account.bank_interbank.bce_code if invoice.client_bank_account.is_interbank and invoice.client_bank_account.bank_interbank else "",
+        } if getattr(invoice, "client_bank_account", None) else None,
         "created_by_user": {
             "id": invoice.created_by_user.id,
             "full_name": invoice.created_by_user.full_name,
