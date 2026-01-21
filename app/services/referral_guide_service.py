@@ -62,8 +62,8 @@ class ReferralGuideService:
     async def get_referral_guide_by_id(self, guide_id: int, company_id: int) -> Optional[ReferralGuide]:
         query = select(ReferralGuide).options(
              selectinload(ReferralGuide.items).selectinload(ReferralGuideItem.product),
-             selectinload(ReferralGuide.warehouse_origin),
-             selectinload(ReferralGuide.warehouse_destination),
+             selectinload(ReferralGuide.client),
+             selectinload(ReferralGuide.stock_movement),
              selectinload(ReferralGuide.supplier),
              selectinload(ReferralGuide.invoice),
              selectinload(ReferralGuide.sales_note)
@@ -82,8 +82,8 @@ class ReferralGuideService:
         
         query = select(ReferralGuide).options(
              selectinload(ReferralGuide.items).selectinload(ReferralGuideItem.product),
-             selectinload(ReferralGuide.warehouse_origin),
-             selectinload(ReferralGuide.warehouse_destination),
+             selectinload(ReferralGuide.client),
+             selectinload(ReferralGuide.stock_movement),
              selectinload(ReferralGuide.supplier),
              selectinload(ReferralGuide.invoice),
              selectinload(ReferralGuide.sales_note)
@@ -110,10 +110,8 @@ class ReferralGuideService:
                 query = query.where(ReferralGuide.status == search_params.status)
             if search_params.sri_status:
                 query = query.where(ReferralGuide.sri_status == search_params.sri_status)
-            if search_params.warehouse_origin_id:
-                query = query.where(ReferralGuide.warehouse_origin_id == search_params.warehouse_origin_id)
-            if search_params.warehouse_destination_id:
-                query = query.where(ReferralGuide.warehouse_destination_id == search_params.warehouse_destination_id)
+            if search_params.client_id:
+                query = query.where(ReferralGuide.client_id == search_params.client_id)
 
         # Ordenar por fecha descendente
         query = query.order_by(desc(ReferralGuide.issue_date), desc(ReferralGuide.id))
@@ -139,14 +137,12 @@ class ReferralGuideService:
         point_emission_id: Optional[int] = None
     ) -> ReferralGuide:
         
-        # Validar bodegas
-        w_origin = await self.db.get(Warehouse, data.warehouse_origin_id)
-        if not w_origin or w_origin.company_id != company_id:
-             raise NotFoundException("Bodega de origen no encontrada o no pertenece a la empresa")
-        
-        w_dest = await self.db.get(Warehouse, data.warehouse_destination_id)
-        if not w_dest or w_dest.company_id != company_id:
-             raise NotFoundException("Bodega de destino no encontrada o no pertenece a la empresa")
+        # Validar Cliente (si se especifica)
+        if data.client_id:
+            from app.models.client import Client
+            client = await self.db.get(Client, data.client_id)
+            if not client or client.company_id != company_id:
+                raise NotFoundException("Cliente no encontrado o no pertenece a la empresa")
              
         # Generar secuencial
         sequential = await self._get_next_sequential(company_id, establishment_id)

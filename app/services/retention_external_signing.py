@@ -28,6 +28,20 @@ def _fmt_money(value: Any) -> str:
     return str(d.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _fmt_percentage(value: Any) -> str:
+    """
+    Format percentage to string, preserving decimals if present (up to 2),
+    but removing them if it's an integer.
+    E.g. 2.75 -> "2.75", 20.0 -> "20"
+    """
+    try:
+        d = Decimal(str(value or 0))
+        # normalize() removes trailing zeros, e.g. 20.00 -> 20
+        return format(d.normalize(), 'f')
+    except Exception:
+        return "0"
+
+
 def _identification_type_sri(ident: str) -> str:
     ident = (ident or "").strip()
     if len(ident) == 10:
@@ -93,7 +107,7 @@ def _build_retention_payload(
             "codigo": tax_code,
             "codigoRetencion": rt.sri_code,
             "baseImponible": _fmt_money(item.tax_base),
-            "porcentajeRetener": str(int(item.percentage)),
+            "porcentajeRetener": _fmt_percentage(item.percentage),
             "valorRetenido": _fmt_money(item.retained_value),
             "codDocSustento": doc_sustento,
             "numDocSustento": num_sustento,

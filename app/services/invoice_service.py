@@ -10,7 +10,7 @@ from app.core.exceptions import NotFoundException, ConflictException
 from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
 from app.models.client import Client
 from app.models.seller import Seller
-from app.models.seller import Seller
+from app.models.bank import ClientBankAccount
 from app.models.product import Product, ProductStockMovement
 from app.models.service import Service
 from app.models.payment_form import PaymentForm
@@ -126,6 +126,8 @@ class InvoiceService:
                 selectinload(Invoice.credit_type),
                 selectinload(Invoice.payment_form),
                 selectinload(Invoice.created_by_user),
+                selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
+                selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank_interbank),
                 selectinload(Invoice.items).selectinload(InvoiceItem.product),
                 selectinload(Invoice.items).selectinload(InvoiceItem.service),
                 selectinload(Invoice.journal_entry)
@@ -156,6 +158,8 @@ class InvoiceService:
             selectinload(Invoice.credit_type),
             selectinload(Invoice.payment_form),
             selectinload(Invoice.created_by_user),
+            selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
+            selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank_interbank),
             selectinload(Invoice.items).selectinload(InvoiceItem.product),
             selectinload(Invoice.items).selectinload(InvoiceItem.service),
             selectinload(Invoice.journal_entry)
@@ -265,6 +269,17 @@ class InvoiceService:
             )).scalar_one_or_none()
             if not ct:
                 raise NotFoundException("Tipo de crédito no encontrado")
+        
+        # Validar cuenta de banco del cliente si se envía
+        if getattr(invoice_data, "client_bank_account_id", None) is not None:
+            ba = (await self.db.execute(
+                select(ClientBankAccount).where(
+                    ClientBankAccount.id == invoice_data.client_bank_account_id,
+                    ClientBankAccount.client_id == invoice_data.client_id
+                )
+            )).scalar_one_or_none()
+            if not ba:
+                raise NotFoundException("Cuenta de banco no encontrada para este cliente")
         
         # Determinar número de factura usando Establishment.invoice_seq
         # (si viene invoice_number en la petición, se respeta)
@@ -411,6 +426,18 @@ class InvoiceService:
             )).scalar_one_or_none()
             if not ct:
                 raise NotFoundException("Tipo de crédito no encontrado")
+        
+        # Validar cuenta de banco del cliente si se está actualizando
+        if getattr(invoice_data, "client_bank_account_id", None) is not None and invoice_data.client_bank_account_id != getattr(invoice, "client_bank_account_id", None):
+            client_id = invoice_data.client_id or invoice.client_id
+            ba = (await self.db.execute(
+                select(ClientBankAccount).where(
+                    ClientBankAccount.id == invoice_data.client_bank_account_id,
+                    ClientBankAccount.client_id == client_id
+                )
+            )).scalar_one_or_none()
+            if not ba:
+                raise NotFoundException("Cuenta de banco no encontrada para este cliente")
         
         # Actualizar campos
         update_data = invoice_data.model_dump(exclude_unset=True)

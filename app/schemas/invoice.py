@@ -73,6 +73,7 @@ class InvoiceBase(BaseModel):
     due_date: date = Field(..., description="Fecha de vencimiento")
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = Field(None, description="ID de la forma de pago (catálogo)")
+    client_bank_account_id: Optional[str] = Field(None, max_length=36, description="ID de la cuenta de banco del cliente")
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
@@ -135,6 +136,7 @@ class InvoiceUpdate(BaseModel):
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = None
+    client_bank_account_id: Optional[str] = Field(None, max_length=36)
     status: Optional[InvoiceStatus] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
@@ -166,6 +168,7 @@ class InvoiceUpdate(BaseModel):
 
 
 from app.schemas.client import ClientResponse
+from app.schemas.client_bank_account import ClientBankAccountResponse
 
 class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
@@ -185,6 +188,7 @@ class InvoiceResponse(InvoiceBase, IDMixin, TimestampMixin, BaseSchema):
     payment_form: Optional[dict] = None
     category: Optional[dict] = None
     credit_type: Optional[dict] = None
+    client_bank_account: Optional[ClientBankAccountResponse] = None
     
     # Contabilidad
     journal_id: Optional[int] = Field(None, description="ID del asiento contable")

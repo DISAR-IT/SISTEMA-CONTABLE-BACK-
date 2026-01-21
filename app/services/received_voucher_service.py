@@ -622,6 +622,14 @@ class ReceivedVoucherService:
                 existing = await supplier_service.get_supplier_by_identification(ruc, company_id)
                 if existing:
                     supplier_id = existing.id
+                    # Si ya existe pero no tiene point_emission_id, actualizarlo
+                    if not existing.point_emission_id and data["point_emission_id"]:
+                        from app.schemas.supplier import SupplierUpdate
+                        await supplier_service.update_supplier(
+                            supplier_id, 
+                            SupplierUpdate(point_emission_id=data["point_emission_id"]), 
+                            company_id
+                        )
                 else:
                     from app.schemas.supplier import SupplierCreate
                     supplier_data = SupplierCreate(
@@ -634,7 +642,7 @@ class ReceivedVoucherService:
                         address="Dirección por actualizar",
                         is_active=True
                     )
-                    supplier = await supplier_service.create_supplier(supplier_data, company_id)
+                    supplier = await supplier_service.create_supplier(supplier_data, company_id, point_emission_id=data["point_emission_id"])
                     supplier_id = supplier.id
                     registered += 1
                 

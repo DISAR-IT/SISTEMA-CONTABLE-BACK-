@@ -51,13 +51,22 @@ def receivable_to_dict(r):
         "invoice": ({
             "id": getattr(r.invoice, "id", None),
             "invoice_number": getattr(r.invoice, "invoice_number", None),
-            "address": getattr(r.invoice, "address", None),
             "seller_id": getattr(r.invoice, "seller_id", None),
             "seller_name": (
                 getattr(r.invoice.seller, "full_name", None) 
                 if getattr(r.invoice, "seller", None) 
                 else None
             ),
+            "category": getattr(r.invoice.category, "name", None) if getattr(r.invoice, "category", None) else None,
+            "client_bank_account": ({
+                "account_number": getattr(r.invoice.client_bank_account, "account_number", None),
+                "account_type": getattr(r.invoice.client_bank_account, "account_type", None),
+                "bank_name": (
+                    getattr(r.invoice.client_bank_account.bank, "name", None) 
+                    if getattr(r.invoice.client_bank_account, "bank", None) 
+                    else None
+                )
+            } if getattr(r.invoice, "client_bank_account", None) else None),
         } if getattr(r, "invoice", None) else None),
         # Sales note (si existe, datos completos)
         "sales_note": ({
@@ -292,6 +301,16 @@ async def get_client_account_statement(
                     if getattr(first_rec.invoice, "seller", None) 
                     else None
                 ),
+                "category": getattr(first_rec.invoice.category, "name", None) if getattr(first_rec.invoice, "category", None) else None,
+                "client_bank_account": ({
+                    "account_number": getattr(first_rec.invoice.client_bank_account, "account_number", None),
+                    "account_type": getattr(first_rec.invoice.client_bank_account, "account_type", None),
+                    "bank_name": (
+                        getattr(first_rec.invoice.client_bank_account.bank, "name", None) 
+                        if getattr(first_rec.invoice.client_bank_account, "bank", None) 
+                        else None
+                    )
+                } if getattr(first_rec.invoice, "client_bank_account", None) else None),
             } if getattr(first_rec, "invoice", None) else None),
             "sales_note": ({
                 "id": getattr(first_rec.sales_note, "id", None),

@@ -36,9 +36,13 @@ class ReferralGuide(Base):
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
     
-    # Origen y Destino
-    warehouse_origin_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
-    warehouse_destination_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    # Cliente y Origen/Destino
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=True)
+    departure_point = Column(String(255), nullable=True)
+    arrival_point = Column(String(255), nullable=True)
+    
+    # Movimiento de Stock
+    stock_movement_id = Column(Integer, ForeignKey("product_stock_movements.id"), nullable=True)
     
     # Transporte
     plate = Column(String(20), nullable=False)
@@ -63,8 +67,8 @@ class ReferralGuide(Base):
 
     # Relaciones
     company = relationship("Company")
-    warehouse_origin = relationship("Warehouse", foreign_keys=[warehouse_origin_id])
-    warehouse_destination = relationship("Warehouse", foreign_keys=[warehouse_destination_id])
+    client = relationship("Client")
+    stock_movement = relationship("ProductStockMovement")
     supplier = relationship("Supplier")
     invoice = relationship("Invoice")
     sales_note = relationship("SalesNote")
