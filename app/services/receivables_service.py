@@ -8,7 +8,7 @@ from sqlalchemy import select, update, func
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models import (
     AccountReceivable, AccountsReceivableStatus,
-    Client, Invoice, SalesNote
+    Client, Invoice, SalesNote, ClientBankAccount
 )
 from app.schemas.receivables import (
     AccountReceivableCreate, AccountReceivableUpdate
@@ -46,6 +46,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
@@ -73,6 +75,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
@@ -108,6 +112,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
             )
             .where(AccountReceivable.company_id == company_id, AccountReceivable.invoice_id == invoice_id)
@@ -121,6 +127,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
             )
             .where(AccountReceivable.company_id == company_id, AccountReceivable.sales_note_id == sales_note_id)
@@ -285,6 +293,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
                 selectinload(AccountReceivable.journal_entry),
             )
@@ -339,6 +349,8 @@ class ReceivablesService:
             .options(
                 selectinload(AccountReceivable.client).selectinload(Client.category),
                 selectinload(AccountReceivable.invoice).selectinload(Invoice.seller),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.category),
+                selectinload(AccountReceivable.invoice).selectinload(Invoice.client_bank_account).selectinload(ClientBankAccount.bank),
                 selectinload(AccountReceivable.sales_note).selectinload(SalesNote.seller),
             )
             .where(AccountReceivable.company_id == company_id)
@@ -415,6 +427,16 @@ class ReceivablesService:
                 "invoice": {
                     "id": first.invoice.id,
                     "invoice_number": first.invoice.invoice_number,
+                    "category": getattr(first.invoice.category, "name", None) if getattr(first.invoice, "category", None) else None,
+                    "client_bank_account": ({
+                        "account_number": getattr(first.invoice.client_bank_account, "account_number", None),
+                        "account_type": getattr(first.invoice.client_bank_account, "account_type", None),
+                        "bank_name": (
+                            getattr(first.invoice.client_bank_account.bank, "name", None) 
+                            if getattr(first.invoice.client_bank_account, "bank", None) 
+                            else None
+                        )
+                    } if getattr(first.invoice, "client_bank_account", None) else None),
                 } if first.invoice else None,
                 "sales_note": {
                     "id": first.sales_note.id,

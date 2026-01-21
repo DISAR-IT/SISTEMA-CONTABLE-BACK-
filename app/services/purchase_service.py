@@ -156,6 +156,9 @@ class PurchaseService:
             if item_data.service_id:
                srv = await self.db.scalar(select(Service).where(Service.id == item_data.service_id, Service.company_id == company_id))
                if not srv: raise NotFoundException(f"Servicio {item_data.service_id} no encontrado")
+            if item_data.warehouse_id:
+               wh = await self.db.scalar(select(Warehouse).where(Warehouse.id == item_data.warehouse_id, Warehouse.company_id == company_id))
+               if not wh: raise NotFoundException(f"Bodega {item_data.warehouse_id} no encontrada")
             
             # Create Item
             item = PurchaseItem(
@@ -195,12 +198,23 @@ class PurchaseService:
             existing_items_map = {item.id: item for item in purchase.items}
             
             for item_data in items_data:
-                # We strictly only update existing items that belong to this purchase
-                # If no ID is provided or ID not in map, we ignore it (per instruction: "no adding")
-                # If ID is provided and in map, we update it
                 item_id = item_data.get('id')
                 if item_id and item_id in existing_items_map:
                     item_model = existing_items_map[item_id]
+                    
+                    # Validaciones si cambian IDs
+                    if item_data.get('product_id'):
+                        prod = await self.db.scalar(select(Product).where(Product.id == item_data['product_id'], Product.company_id == company_id))
+                        if not prod: raise NotFoundException(f"Producto {item_data['product_id']} no encontrado")
+                    
+                    if item_data.get('service_id'):
+                        srv = await self.db.scalar(select(Service).where(Service.id == item_data['service_id'], Service.company_id == company_id))
+                        if not srv: raise NotFoundException(f"Servicio {item_data['service_id']} no encontrado")
+                        
+                    if item_data.get('warehouse_id'):
+                        wh = await self.db.scalar(select(Warehouse).where(Warehouse.id == item_data['warehouse_id'], Warehouse.company_id == company_id))
+                        if not wh: raise NotFoundException(f"Bodega {item_data['warehouse_id']} no encontrada")
+
                     # Update fields
                     for field, value in item_data.items():
                         if field != 'id' and value is not None:
