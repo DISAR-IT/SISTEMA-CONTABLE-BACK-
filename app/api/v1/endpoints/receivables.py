@@ -4,7 +4,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_company_context, get_db, require_admin_or_vendedor, get_optional_establishment_context
-from app.schemas.common import DataResponse, ListResponse
+from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.schemas.receivables import (
     AccountReceivableCreate,
     AccountReceivableUpdate,
@@ -12,6 +12,8 @@ from app.schemas.receivables import (
     ReceivableScheduleUpdate,
     ClientAccountStatementResponse,
     GroupedReceivableResponse,
+    ReceivablesReportResponse,
+    ReceivablesReportSearch,
 )
 from app.models.receivables import AccountsReceivableStatus
 from app.models.user import User
@@ -369,6 +371,59 @@ async def get_grouped_receivables(
         page=1,
         size=len(responses),
         pages=1
+    )
+
+
+@router.get("/report", response_model=ReceivablesReportResponse)
+async def get_receivables_report(
+    page: int = Query(1, ge=1, description="Número de página"),
+    size: int = Query(10, ge=1, le=5000, description="Tamaño de página"),
+    search: Optional[str] = Query(None, description="Búsqueda por nombre de cliente o número de documento"),
+    client_id: Optional[int] = Query(None, description="ID del cliente"),
+    vendor_id: Optional[int] = Query(None, description="ID del vendedor"),
+    issue_date_from: Optional[date] = Query(None, description="Desde fecha de emisión"),
+    issue_date_to: Optional[date] = Query(None, description="Hasta fecha de emisión"),
+    only_with_balance: bool = Query(False, description="Solo con saldo pendiente"),
+    sort_by: Optional[str] = Query(None, description="Campo por el cual ordenar"),
+    sort_order: Optional[str] = Query("asc", description="Orden (asc o desc)"),
+    fecha_corte: Optional[date] = Query(None, description="Fecha de corte para el reporte (YYYY-MM-DD)"),
+    current_user: User = Depends(require_admin_or_vendedor),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Genera un reporte detallado de cuentas por cobrar agrupado por documento.
+    Incluye cálculos de saldos, cuotas pagadas, cuotas vencidas y días de mora con paginación completa.
+    """
+    pagination = PaginationParams(page=page, size=size, search=search)
+    search_params = ReceivablesReportSearch(
+        search=search,
+        client_id=client_id,
+        vendor_id=vendor_id,
+        issue_date_from=issue_date_from,
+        issue_date_to=issue_date_to,
+        only_with_balance=only_with_balance,
+        sort_by=sort_by,
+        sort_order=sort_order
+    )
+    
+    service = ReceivablesService(db)
+    items, total = await service.get_receivables_report(
+        company_id=company_id,
+        pagination=pagination,
+        search_params=search_params,
+        fecha_corte=fecha_corte
+    )
+    
+    pages = (total + size - 1) // size if size > 0 else 1
+    
+    return ReceivablesReportResponse(
+        data=items,
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Reporte de cuentas por cobrar obtenido exitosamente"
     )
 
 

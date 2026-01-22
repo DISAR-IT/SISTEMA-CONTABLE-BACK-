@@ -3,7 +3,7 @@ from typing import Optional, List
 from datetime import date, datetime
 from decimal import Decimal
 
-from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
+from app.schemas.common import BaseSchema, TimestampMixin, IDMixin, ListResponse
 from app.models.receivables import AccountsReceivableStatus
 
 
@@ -81,6 +81,7 @@ class GroupedReceivableInstallment(BaseModel):
     status: AccountsReceivableStatus
 
 
+
 class GroupedReceivableResponse(BaseSchema):
     """Respuesta agrupada por factura, nota de venta o individual"""
     invoice_id: Optional[int] = None
@@ -102,3 +103,43 @@ class GroupedReceivableResponse(BaseSchema):
     invoice: Optional[dict] = None
     sales_note: Optional[dict] = None
     installments: List[GroupedReceivableInstallment] = Field(default_factory=list, description="Lista detallada de cuotas")
+
+
+class ReceivablesReportItem(BaseModel):
+    client_id: int
+    identification: str
+    client_name: str
+    document_id: int
+    document_type: str  # FAC or NV
+    document_number: str
+    credit_number: Optional[int] = None
+    date_issue: date
+    date_due: date
+    total_amount: Decimal
+    credit_number: Optional[int] = None
+    installments_count: int
+    paid_amount: Decimal
+    remaining_balance: Decimal
+    collected_installments: int
+    overdue_installments: int
+    overdue_days: int
+    client_mobile: Optional[str] = None
+    client_email: Optional[str] = None
+    vendor_id: Optional[int] = None
+    vendor_name: Optional[str] = None
+    installment_value: Decimal
+
+
+class ReceivablesReportSearch(BaseModel):
+    search: Optional[str] = Field(None, description="Búsqueda por nombre de cliente o número de documento")
+    client_id: Optional[int] = None
+    vendor_id: Optional[int] = None
+    issue_date_from: Optional[date] = None
+    issue_date_to: Optional[date] = None
+    only_with_balance: bool = False
+    sort_by: Optional[str] = Field(None, description="Campo por el cual ordenar")
+    sort_order: Optional[str] = Field("asc", description="Orden (asc o desc)")
+
+
+class ReceivablesReportResponse(ListResponse[ReceivablesReportItem]):
+    pass
