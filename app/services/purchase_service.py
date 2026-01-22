@@ -92,6 +92,8 @@ class PurchaseService:
                 query = query.where(Purchase.supplier_id == search_params.supplier_id)
             if search_params.status:
                 query = query.where(Purchase.status == search_params.status)
+            if search_params.is_transit is not None:
+                query = query.where(Purchase.is_transit == search_params.is_transit)
             if search_params.issue_date_from:
                 query = query.where(Purchase.issue_date >= search_params.issue_date_from)
             if search_params.issue_date_to:
