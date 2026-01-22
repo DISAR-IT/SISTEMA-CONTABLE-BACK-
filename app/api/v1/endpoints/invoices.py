@@ -82,6 +82,7 @@ def invoice_to_dict(invoice):
         "created_by_user_id": invoice.created_by_user_id,
         "issue_date": invoice.issue_date,
         "due_date": invoice.due_date,
+        "credit_number": invoice.credit_number,
         "payment_date": invoice.payment_date,
         "access_code": getattr(invoice, "access_code", None),
         "reason_error": getattr(invoice, "reason_error", None),
