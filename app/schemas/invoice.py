@@ -79,6 +79,7 @@ class InvoiceBase(BaseModel):
     status: Optional[InvoiceStatus] = InvoiceStatus.DRAFT
     no_authorization: Optional[str] = Field(None, max_length=60, description="Número de autorización opcional")
     journal_id: Optional[int] = Field(None, description="ID del asiento contable (opcional)")
+    credit_number: Optional[int] = Field(None, description="Número de créditos")
     
     # Subtotales por tipo de impuesto
     subtotal_15: Decimal = Field(0, ge=0, description="Subtotal con IVA 15%")
@@ -141,6 +142,7 @@ class InvoiceUpdate(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     no_authorization: Optional[str] = Field(None, max_length=60)
+    credit_number: Optional[int] = None
     
     @validator('ice_amount', pre=True)
     def validate_ice_amount(cls, v):

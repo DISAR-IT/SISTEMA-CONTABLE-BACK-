@@ -37,6 +37,7 @@ class Invoice(Base):
     reason_error = Column(Text, nullable=True)
     # Número de autorización (cuando aplique). Campo opcional editable por endpoint dedicado
     no_authorization = Column(String(60))
+    credit_number = Column(Integer, nullable=True) # Número de créditos
     
     # Fechas
     issue_date = Column(Date, nullable=False)
