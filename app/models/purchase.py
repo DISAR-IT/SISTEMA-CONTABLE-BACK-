@@ -58,6 +58,7 @@ class Purchase(Base):
     # Estado y método de pago
     status = Column(Enum(PurchaseStatus), default=PurchaseStatus.DRAFT, nullable=False)
     payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
+    is_transit = Column(Boolean, default=False, nullable=False)
     
     # Información adicional
     notes = Column(Text)

@@ -70,6 +70,7 @@ def purchase_to_dict(purchase):
         "discount_amount": purchase.discount_amount,
         "total_amount": purchase.total_amount,
         "status": purchase.status,
+        "is_transit": purchase.is_transit,
         "notes": purchase.notes,
         "terms_conditions": purchase.terms_conditions,
         "created_at": purchase.created_at,
@@ -132,6 +133,7 @@ async def get_purchases(
     search: Optional[str] = Query(None),
     supplier_id: Optional[int] = Query(None),
     status: Optional[PurchaseStatus] = Query(None),
+    is_transit: Optional[bool] = Query(None),
     issue_date_from: Optional[str] = Query(None), # str for date parsing if needed or let fastapi handle date
     issue_date_to: Optional[str] = Query(None),
     current_user: User = Depends(require_admin_or_vendedor),
@@ -148,7 +150,7 @@ async def get_purchases(
         search=search,
         supplier_id=supplier_id,
         status=status,
-        # issue_date_from=... 
+        is_transit=is_transit
     )
     
     service = PurchaseService(db)

@@ -88,6 +88,7 @@ class PurchaseBase(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[PurchaseStatus] = PurchaseStatus.DRAFT
+    is_transit: bool = Field(False, description="Indica si la compra está en tránsito")
     journal_id: Optional[int] = Field(None, description="ID del asiento contable (opcional)")
     
     # Subtotales por tipo de impuesto
@@ -147,6 +148,7 @@ class PurchaseUpdate(BaseModel):
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = None
     status: Optional[PurchaseStatus] = None
+    is_transit: Optional[bool] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     
@@ -222,6 +224,7 @@ class PurchaseSearch(BaseModel):
     search: Optional[str] = None
     supplier_id: Optional[int] = None
     status: Optional[PurchaseStatus] = None
+    is_transit: Optional[bool] = None
     issue_date_from: Optional[date] = None
     issue_date_to: Optional[date] = None
     due_date_from: Optional[date] = None
