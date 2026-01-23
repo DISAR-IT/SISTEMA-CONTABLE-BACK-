@@ -13,7 +13,8 @@ from app.models.payroll import (
 from app.schemas.payroll import (
     PayrollCreate, VacationCreate, VacationSummary, VacationResponse, VacationUpdate,
     PayrollPeriodCreate, PayrollPeriodUpdate, EmployeeObligationCreate, EmployeeObligationUpdate,
-    EmployeeUpdate, PayrollBulkCreate
+    EmployeeUpdate, PayrollBulkCreate, PayrollBulkPreparationResponse, PayrollPreparationItem,
+    PayrollPreparationRubric
 )
 from app.schemas.common import PaginationParams
 
@@ -427,6 +428,122 @@ class PayrollService:
         await self.db.delete(vacation)
         await self.db.commit()
         return True
+
+    async def prepare_bulk_payroll_data(self, company_id: int, period_id: int) -> PayrollBulkPreparationResponse:
+        # Validate period
+        period = await self.get_period_by_id(period_id, company_id)
+        if not period:
+            raise NotFoundException("Periodo de nómina no encontrado")
+            
+        # Get all employees for this company
+        result = await self.db.execute(
+            select(Employee).where(Employee.company_id == company_id)
+        )
+        employees = result.scalars().all()
+        
+        # Get all active obligations for these employees
+        result = await self.db.execute(
+            select(EmployeeObligation)
+            .where(
+                EmployeeObligation.employee_id.in_([e.id for e in employees] if employees else []),
+                EmployeeObligation.status == ObligationStatus.ACTIVE
+            )
+        )
+        all_obligations = result.scalars().all()
+        
+        # Group obligations by employee
+        emp_obligations = {}
+        for obj in all_obligations:
+            if obj.employee_id not in emp_obligations:
+                emp_obligations[obj.employee_id] = []
+            emp_obligations[obj.employee_id].append(obj)
+
+        preparation_items = []
+        for emp in employees:
+            # Basic Calculations
+            salary = emp.salary or 0
+            salary_iees = emp.salary_iees or salary # Fallback to salary if iees is not set
+            hourly_value = round(salary / 240, 2) if salary else 0 # 30 days * 8 hours
+            daily_value = round(salary / 30, 2) if salary else 0
+            
+            # 1. Suggested Details (Rubrics)
+            suggested_details = []
+            
+            # --- Incomes ---
+            # Sueldo Base
+            suggested_details.append(PayrollPreparationRubric(
+                type="income",
+                code="SUELDO",
+                description="Sueldo Mensual",
+                value=salary,
+                total=salary,
+                quantity=1
+            ))
+            
+            # Extra hours placeholders
+            suggested_details.append(PayrollPreparationRubric(
+                type="income",
+                code="HEXTRA50",
+                description="Horas Extra 50%",
+                value=round(float(hourly_value) * 1.5, 2),
+                total=0,
+                quantity=0
+            ))
+            suggested_details.append(PayrollPreparationRubric(
+                type="income",
+                code="HEXTRA100",
+                description="Horas Extra 100%",
+                value=round(float(hourly_value) * 2.0, 2),
+                total=0,
+                quantity=0
+            ))
+            
+            # --- Deductions ---
+            # IESS (9.45%)
+            if emp.iess_contribution:
+                iess_value = round(float(salary_iees) * 0.0945, 2)
+                suggested_details.append(PayrollPreparationRubric(
+                    type="deduction",
+                    code="IESS",
+                    description="Aporte IESS 9.45%",
+                    value=iess_value,
+                    total=iess_value,
+                    quantity=1
+                ))
+            
+            # Obligations (Anticipos / Préstamos)
+            employee_objs = emp_obligations.get(emp.id, [])
+            for obj in employee_objs:
+                val = min(obj.installment_value, obj.balance)
+                suggested_details.append(PayrollPreparationRubric(
+                    type="deduction",
+                    code=obj.type.upper().replace(" ", "_"),
+                    description=f"Cuota - {obj.type}",
+                    value=val,
+                    total=val,
+                    quantity=1
+                ))
+
+            # Add to main response
+            preparation_items.append(PayrollPreparationItem(
+                employee_id=emp.id,
+                first_name=emp.first_name,
+                last_name=emp.last_name,
+                identification=emp.identification,
+                salary=salary,
+                salary_iees=salary_iees,
+                iess_contribution=emp.iess_contribution or False,
+                hourly_value=hourly_value,
+                daily_value=daily_value,
+                monthly_value=salary,
+                days_worked=30,
+                suggested_details=suggested_details,
+                obligations=employee_objs # Original objects for reference
+            ))
+
+        return PayrollBulkPreparationResponse(
+            employees=preparation_items
+        )
 
 
 

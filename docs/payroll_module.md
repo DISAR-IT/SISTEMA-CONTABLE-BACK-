@@ -90,6 +90,49 @@ Si un empleado tiene un préstamo que debe descontarse en el rol de pago, se reg
 
 - **Generar Rol (Individual):** `POST /api/v1/payroll/payrolls`
 - **Generación Masiva:** `POST /api/v1/payroll/payrolls/bulk`
+- **Preparación Masiva (Cálculos):** `GET /api/v1/payroll/payrolls/prepare-bulk?period_id={period_id}`
+
+### Preparación para Carga Masiva (Recomendado)
+
+Antes de enviar el JSON de creación masiva, puedes obtener una lista de todos los empleados con sus cálculos sugeridos (Sueldo, IESS, Préstamos, etc.) usando el endpoint de preparación.
+
+**Respuesta Exitosa:**
+
+```json
+{
+  "data": {
+    "employees": [
+      {
+        "employee_id": 5,
+        "first_name": "Gabriel",
+        "last_name": "Tates",
+        "identification": "1722879179",
+        "salary": 800.0,
+        "salary_iees": 500.15,
+        "hourly_value": 3.33,
+        "daily_value": 26.67,
+        "days_worked": 30,
+        "suggested_details": [
+          {
+            "type": "income",
+            "code": "SUELDO",
+            "description": "Sueldo Mensual",
+            "value": 800.0,
+            "total": 800.0
+          },
+          {
+            "type": "deduction",
+            "code": "IESS",
+            "description": "Aporte IESS 9.45%",
+            "value": 47.26,
+            "total": 47.26
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ### JSON de Creación (Individual)
 

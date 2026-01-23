@@ -213,6 +213,40 @@ class ObligationMovementResponse(BaseModel):
         from_attributes = True
 
 
+# Payroll Preparation (Pre-calculation)
+class PayrollPreparationRubric(BaseModel):
+    type: str # income / deduction
+    code: str
+    description: str
+    value: condecimal(max_digits=12, decimal_places=2)
+    total: condecimal(max_digits=12, decimal_places=2)
+    quantity: Optional[condecimal(max_digits=12, decimal_places=2)] = 1
+
+
+class PayrollPreparationItem(BaseModel):
+    employee_id: int
+    first_name: str
+    last_name: str
+    identification: str
+    salary: condecimal(max_digits=12, decimal_places=2)
+    salary_iees: condecimal(max_digits=12, decimal_places=2)
+    iess_contribution: bool
+    
+    # Calculated values
+    hourly_value: condecimal(max_digits=12, decimal_places=2)
+    daily_value: condecimal(max_digits=12, decimal_places=2)
+    monthly_value: condecimal(max_digits=12, decimal_places=2)
+    days_worked: int = 30
+    
+    # Pre-calculated Rubrics (Suggested details)
+    suggested_details: List[PayrollPreparationRubric]
+    obligations: List[EmployeeObligationResponse] = []
+
+
+class PayrollBulkPreparationResponse(BaseModel):
+    employees: List[PayrollPreparationItem]
+
+
 # Payroll Details
 class PayrollDetailBase(BaseModel):
     type: str

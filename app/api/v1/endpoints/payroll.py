@@ -15,7 +15,7 @@ from app.schemas.payroll import (
     VacationCreate, VacationResponse, VacationSummary, VacationUpdate,
     PayrollPeriodCreate, PayrollPeriodUpdate, PayrollPeriodResponse,
     EmployeeObligationCreate, EmployeeObligationUpdate, EmployeeObligationResponse,
-    ObligationMovementResponse, PayrollBulkCreate
+    ObligationMovementResponse, PayrollBulkCreate, PayrollBulkPreparationResponse
 )
 from app.services.payroll_service import PayrollService
 from app.services.accounting_integration import AccountingIntegrationService
@@ -219,6 +219,21 @@ async def create_payrolls_bulk(
             status_code=status.HTTP_409_CONFLICT if isinstance(e, ConflictException) else status.HTTP_404_NOT_FOUND,
             detail=str(e)
         )
+
+
+@router.get("/payrolls/prepare-bulk", response_model=DataResponse[PayrollBulkPreparationResponse])
+async def prepare_bulk_payroll(
+    period_id: int = Query(..., description="ID del periodo de nómina"),
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        data = await service.prepare_bulk_payroll_data(company_id, period_id)
+        return DataResponse(data=data, message="Datos de preparación de nómina generados")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
 @router.get("/payrolls", response_model=ListResponse[PayrollResponse])
