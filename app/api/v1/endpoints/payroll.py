@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import Optional, List
+from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -208,11 +209,12 @@ async def create_payrolls_bulk(
     body: PayrollBulkCreate,
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
+    point_emission_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = PayrollService(db)
-        payrolls = await service.create_payrolls_bulk(company_id, body)
+        payrolls = await service.create_payrolls_bulk(company_id, body, point_emission_id)
         return DataResponse(data=payrolls, message=f"{len(payrolls)} nóminas creadas exitosamente")
     except (NotFoundException, ConflictException) as e:
         raise HTTPException(
@@ -242,13 +244,22 @@ async def list_payrolls(
     size: int = Query(10, ge=1, le=100),
     period_id: Optional[int] = Query(None),
     employee_id: Optional[int] = Query(None),
+    start_date: Optional[date] = Query(None),
+    end_date: Optional[date] = Query(None),
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     db: AsyncSession = Depends(get_db)
 ):
     pagination = PaginationParams(page=page, size=size)
     service = PayrollService(db)
-    items, total = await service.list_payrolls(company_id, pagination, period_id, employee_id)
+    items, total = await service.list_payrolls(
+        company_id=company_id, 
+        pagination=pagination, 
+        period_id=period_id, 
+        employee_id=employee_id,
+        start_date=start_date,
+        end_date=end_date
+    )
     pages = (total + size - 1) // size
     return ListResponse(data=items, total=total, page=page, size=size, pages=pages, message="Lista de nóminas")
 

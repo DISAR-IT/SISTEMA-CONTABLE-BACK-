@@ -90,6 +90,9 @@ Si un empleado tiene un préstamo que debe descontarse en el rol de pago, se reg
 
 - **Generar Rol (Individual):** `POST /api/v1/payroll/payrolls`
 - **Generación Masiva:** `POST /api/v1/payroll/payrolls/bulk`
+- **Listar Nóminas:** `GET /api/v1/payroll/payrolls`
+  - Filtros: `period_id`, `employee_id`, `start_date`, `end_date`
+  - Respuesta incluye: `employee_name`, `period_month`, `period_year`
 - **Preparación Masiva (Cálculos):** `GET /api/v1/payroll/payrolls/prepare-bulk?period_id={period_id}`
 
 ### Preparación para Carga Masiva (Recomendado)

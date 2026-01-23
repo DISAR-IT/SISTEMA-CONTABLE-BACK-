@@ -206,7 +206,9 @@ class PayrollService:
         company_id: int, 
         pagination: PaginationParams,
         period_id: Optional[int] = None,
-        employee_id: Optional[int] = None
+        employee_id: Optional[int] = None,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None
     ) -> Tuple[List[Payroll], int]:
         query = select(Payroll).where(Payroll.company_id == company_id)
         
@@ -214,11 +216,21 @@ class PayrollService:
             query = query.where(Payroll.payroll_period_id == period_id)
         if employee_id:
             query = query.where(Payroll.employee_id == employee_id)
+        
+        # Filter by date range (using created_at)
+        if start_date:
+            query = query.where(func.date(Payroll.created_at) >= start_date)
+        if end_date:
+            query = query.where(func.date(Payroll.created_at) <= end_date)
             
         count_query = select(func.count()).select_from(query.subquery())
         total = (await self.db.execute(count_query)).scalar_one()
         
-        query = query.options(selectinload(Payroll.details))
+        query = query.options(
+            selectinload(Payroll.details),
+            selectinload(Payroll.employee),
+            selectinload(Payroll.payroll_period)
+        )
         query = query.order_by(Payroll.id.desc())
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
         res = await self.db.execute(query)
@@ -230,12 +242,19 @@ class PayrollService:
         if not period:
             raise NotFoundException("Periodo de nómina no encontrado")
             
-        payroll = await self._create_payroll_record(company_id, data.employee_id, data.payroll_period_id, data.status, data.details, point_emission_id)
+        payroll = await self._create_payroll_record(
+            company_id=company_id,
+            employee_id=data.employee_id,
+            period_id=data.payroll_period_id,
+            status=data.status,
+            details=data.details,
+            point_emission_id=point_emission_id or data.point_emission_id
+        )
         await self.db.commit()
         await self.db.refresh(payroll)
         return await self.get_payroll_by_id(payroll.id, company_id)
 
-    async def create_payrolls_bulk(self, company_id: int, data: PayrollBulkCreate) -> List[Payroll]:
+    async def create_payrolls_bulk(self, company_id: int, data: PayrollBulkCreate, point_emission_id: Optional[int] = None) -> List[Payroll]:
         # Validate period
         period = await self.get_period_by_id(data.payroll_period_id, company_id)
         if not period:
@@ -249,7 +268,7 @@ class PayrollService:
                 period_id=data.payroll_period_id,
                 status=item.status,
                 details=item.details,
-                point_emission_id=data.point_emission_id
+                point_emission_id=point_emission_id or data.point_emission_id
             )
             results.append(payroll)
             

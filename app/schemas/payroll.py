@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field, condecimal, model_validator
+from pydantic import BaseModel, Field, condecimal, model_validator, computed_field
 from typing import Optional, List, Any
 from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 
 class EmployeeBase(BaseModel):
@@ -21,10 +22,19 @@ class EmployeeBase(BaseModel):
             if "salary_iess" in data and ("salary_iees" not in data or data["salary_iees"] is None):
                 data["salary_iees"] = data["salary_iess"]
             
-            # Convert empty strings to None and empty strings in dates to None
+            # Convert empty strings to None and handle rounding
             for key, value in data.items():
                 if value == "":
                     data[key] = None
+                
+                # Round decimals to 2 places
+                if key in ["salary", "salary_iees", "disability_percentage"] and value is not None:
+                    try:
+                        from decimal import Decimal, ROUND_HALF_UP
+                        val = Decimal(str(value))
+                        data[key] = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    except Exception:
+                        pass
         return data
     
     # New fields
@@ -83,10 +93,19 @@ class EmployeeUpdate(BaseModel):
             if "salary_iess" in data and ("salary_iees" not in data or data["salary_iees"] is None):
                 data["salary_iees"] = data["salary_iess"]
             
-            # Convert empty strings to None and empty strings in dates to None
+            # Convert empty strings to None and handle rounding
             for key, value in data.items():
                 if value == "":
                     data[key] = None
+                
+                # Round decimals to 2 places
+                if key in ["salary", "salary_iees", "disability_percentage"] and value is not None:
+                    try:
+                        from decimal import Decimal, ROUND_HALF_UP
+                        val = Decimal(str(value))
+                        data[key] = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    except Exception:
+                        pass
         return data
 
 
@@ -252,9 +271,22 @@ class PayrollDetailBase(BaseModel):
     type: str
     code: str
     description: Optional[str] = None
-    quantity: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    quantity: Optional[condecimal(max_digits=12, decimal_places=2)] = 1
     value: condecimal(max_digits=12, decimal_places=2)
     total: condecimal(max_digits=12, decimal_places=2)
+
+    @model_validator(mode='before')
+    @classmethod
+    def round_decimals(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for field in ["value", "total", "quantity"]:
+                if field in data and data[field] is not None:
+                    try:
+                        val = Decimal(str(data[field]))
+                        data[field] = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    except Exception:
+                        pass
+        return data
 
 
 class PayrollDetailCreate(PayrollDetailBase):
@@ -272,6 +304,7 @@ class PayrollDetailResponse(PayrollDetailBase):
 class PayrollBase(BaseModel):
     payroll_period_id: int
     employee_id: int
+    point_emission_id: Optional[int] = None
     status: str = "draft"
 
 
@@ -304,6 +337,28 @@ class PayrollResponse(PayrollBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     details: List[PayrollDetailResponse] = []
+    
+    # Internal fields for computation (excluded from output)
+    employee: Optional['EmployeeBase'] = Field(default=None, exclude=True)
+    payroll_period: Optional['PayrollPeriodBase'] = Field(default=None, exclude=True)
+
+    @computed_field
+    def employee_name(self) -> str:
+        if hasattr(self, 'employee') and self.employee:
+            return f"{self.employee.first_name} {self.employee.last_name}"
+        return ""
+
+    @computed_field
+    def period_month(self) -> Optional[int]:
+        if hasattr(self, 'payroll_period') and self.payroll_period:
+            return self.payroll_period.month
+        return None
+
+    @computed_field
+    def period_year(self) -> Optional[int]:
+        if hasattr(self, 'payroll_period') and self.payroll_period:
+            return self.payroll_period.year
+        return None
 
     class Config:
         from_attributes = True
