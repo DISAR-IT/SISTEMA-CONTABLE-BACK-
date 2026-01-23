@@ -196,7 +196,11 @@ class PayrollService:
     async def get_payroll_by_id(self, payroll_id: int, company_id: int) -> Optional[Payroll]:
         res = await self.db.execute(
             select(Payroll)
-            .options(selectinload(Payroll.details))
+            .options(
+                selectinload(Payroll.details),
+                selectinload(Payroll.employee),
+                selectinload(Payroll.payroll_period)
+            )
             .where(Payroll.company_id == company_id, Payroll.id == payroll_id)
         )
         return res.scalar_one_or_none()
@@ -281,6 +285,82 @@ class PayrollService:
             final_payrolls.append(await self.get_payroll_by_id(p.id, company_id))
             
         return final_payrolls
+
+    async def approve_payrolls_bulk(self, company_id: int, payroll_ids: List[int]) -> List[Payroll]:
+        # Fetch payrolls with details
+        query = select(Payroll).options(selectinload(Payroll.details)).where(
+            Payroll.company_id == company_id,
+            Payroll.id.in_(payroll_ids)
+        )
+        payrolls = (await self.db.execute(query)).scalars().all()
+        
+        if not payrolls:
+            raise NotFoundException("No se encontraron nóminas para aprobar")
+
+        period_ids = set()
+        
+        for payroll in payrolls:
+            if payroll.status == PayrollStatus.APPROVED:
+                continue
+                
+            payroll.status = PayrollStatus.APPROVED
+            period_ids.add(payroll.payroll_period_id)
+            
+            # Process Obligations
+            # Find deductions in payroll details
+            deductions = [d for d in payroll.details if d.type == 'deduction']
+            
+            for deduction in deductions:
+                # Find matching active obligation for this employee and type (code)
+                obligation = await self.db.execute(
+                    select(EmployeeObligation).where(
+                        EmployeeObligation.employee_id == payroll.employee_id,
+                        func.lower(EmployeeObligation.type) == func.lower(deduction.code), # Match code with obligation type (case insensitive)
+                        EmployeeObligation.status == ObligationStatus.ACTIVE
+                    )
+                )
+                obligation = obligation.scalar_one_or_none()
+                
+                if obligation:
+                    # Create Movement
+                    movement = ObligationMovement(
+                        obligation_id=obligation.id,
+                        payroll_period_id=payroll.payroll_period_id,
+                        value=deduction.total,
+                        interest=0, # Assuming interest is already calculated or 0 for now
+                        installment_number=obligation.installments_number - int((obligation.balance - deduction.total) / obligation.installment_value), # Estimate
+                        previous_balance=obligation.balance,
+                        current_balance=obligation.balance - deduction.total
+                    )
+                    self.db.add(movement)
+                    
+                    # Update Obligation Balance
+                    obligation.balance -= deduction.total
+                    if obligation.balance <= 0:
+                        obligation.balance = 0
+                        obligation.status = ObligationStatus.PAID
+                    
+                    self.db.add(obligation)
+
+        # Update Periods to PAID if pertinent (Logic: if approving payrolls, maybe close period? 
+        # Or just let user close it separately? Requirement says "periodo quede como pagado")
+        # Let's update the status of involved periods to PAID
+        if period_ids:
+            periods_query = select(PayrollPeriod).where(PayrollPeriod.id.in_(period_ids))
+            periods = (await self.db.execute(periods_query)).scalars().all()
+            for period in periods:
+                period.status = PayrollPeriodStatus.PAID
+                self.db.add(period)
+
+        await self.db.commit()
+        
+        # Refresh results
+        approved_payrolls = []
+        for p in payrolls:
+             await self.db.refresh(p)
+             approved_payrolls.append(await self.get_payroll_by_id(p.id, company_id))
+             
+        return approved_payrolls
 
     async def _create_payroll_record(self, company_id: int, employee_id: int, period_id: int, status: str, details: list, point_emission_id: Optional[int] = None) -> Payroll:
         # Validate employee

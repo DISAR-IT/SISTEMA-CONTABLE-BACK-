@@ -16,7 +16,8 @@ from app.schemas.payroll import (
     VacationCreate, VacationResponse, VacationSummary, VacationUpdate,
     PayrollPeriodCreate, PayrollPeriodUpdate, PayrollPeriodResponse,
     EmployeeObligationCreate, EmployeeObligationUpdate, EmployeeObligationResponse,
-    ObligationMovementResponse, PayrollBulkCreate, PayrollBulkPreparationResponse
+    ObligationMovementResponse, PayrollBulkCreate, PayrollBulkPreparationResponse,
+    PayrollBulkApprove
 )
 from app.services.payroll_service import PayrollService
 from app.services.accounting_integration import AccountingIntegrationService
@@ -222,6 +223,20 @@ async def create_payrolls_bulk(
             detail=str(e)
         )
 
+@router.post("/payrolls/approve-bulk", response_model=DataResponse[List[PayrollResponse]])
+async def approve_payrolls_bulk(
+    body: PayrollBulkApprove,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        service = PayrollService(db)
+        payrolls = await service.approve_payrolls_bulk(company_id, body.payroll_ids)
+        return DataResponse(data=payrolls, message=f"{len(payrolls)} nóminas aprobadas exitosamente")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
 
 @router.get("/payrolls/prepare-bulk", response_model=DataResponse[PayrollBulkPreparationResponse])
 async def prepare_bulk_payroll(
@@ -278,13 +293,6 @@ async def get_payroll(
     return DataResponse(data=payroll, message="Nómina obtenida")
 
 
-@router.post("/payrolls/{payroll_id}/post", response_model=DataResponse[PayrollResponse])
-async def post_payroll(payroll_id: int, current_user: User = Depends(require_admin_or_contador), company_id: int = Depends(get_company_context), db: AsyncSession = Depends(get_db)):
-    integ = AccountingIntegrationService(db)
-    await integ.create_journal_from_payroll(payroll_id, company_id, current_user.id)
-    service = PayrollService(db)
-    payroll = await service.get_payroll_by_id(payroll_id, company_id)
-    return DataResponse(data=payroll, message="Nómina contabilizada")
 
 
 # --- Vacations ---

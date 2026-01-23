@@ -365,3 +365,6 @@ class PayrollResponse(PayrollBase):
 
 
 
+
+class PayrollBulkApprove(BaseModel):
+    payroll_ids: List[int]
