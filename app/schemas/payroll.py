@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, condecimal
-from typing import Optional, List
+from pydantic import BaseModel, Field, condecimal, model_validator
+from typing import Optional, List, Any
 from datetime import date, datetime
 
 
@@ -9,8 +9,23 @@ class EmployeeBase(BaseModel):
     identification: str
     position: Optional[str] = None
     salary: condecimal(max_digits=12, decimal_places=2)
+    salary_iees: Optional[condecimal(max_digits=12, decimal_places=2)] = None
     start_date: date
     end_date: Optional[date] = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def handle_empty_strings_and_mapping(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # Map salary_iess to salary_iees if provided
+            if "salary_iess" in data and ("salary_iees" not in data or data["salary_iees"] is None):
+                data["salary_iees"] = data["salary_iess"]
+            
+            # Convert empty strings to None and empty strings in dates to None
+            for key, value in data.items():
+                if value == "":
+                    data[key] = None
+        return data
     
     # New fields
     bank_name: Optional[str] = None
@@ -40,6 +55,7 @@ class EmployeeUpdate(BaseModel):
     identification: Optional[str] = None
     position: Optional[str] = None
     salary: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    salary_iees: Optional[condecimal(max_digits=12, decimal_places=2)] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     
@@ -58,6 +74,20 @@ class EmployeeUpdate(BaseModel):
     utilities: Optional[bool] = None
     fourteenth_salary: Optional[bool] = None
     thirteenth_salary: Optional[bool] = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def handle_empty_strings_and_mapping(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # Map salary_iess to salary_iees if provided
+            if "salary_iess" in data and ("salary_iees" not in data or data["salary_iees"] is None):
+                data["salary_iees"] = data["salary_iess"]
+            
+            # Convert empty strings to None and empty strings in dates to None
+            for key, value in data.items():
+                if value == "":
+                    data[key] = None
+        return data
 
 
 class EmployeeResponse(EmployeeBase):
@@ -98,31 +128,103 @@ class VacationSummary(BaseModel):
     vacations: List[VacationResponse] = []
 
 
-class PayrollDetailBase(BaseModel):
+# Payroll Period
+class PayrollPeriodBase(BaseModel):
+    month: int
+    year: int
+    start_date: date
+    end_date: date
+    status: str = "draft"
+
+
+class PayrollPeriodCreate(PayrollPeriodBase):
+    point_emission_id: Optional[int] = None
+
+
+class PayrollPeriodUpdate(BaseModel):
+    month: Optional[int] = None
+    year: Optional[int] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    status: Optional[str] = None
+
+
+class PayrollPeriodResponse(PayrollPeriodBase):
+    id: int
+    company_id: int
+    point_emission_id: Optional[int] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+# Employee Obligation
+class EmployeeObligationBase(BaseModel):
+    type: str
+    total_amount: condecimal(max_digits=12, decimal_places=2)
+    balance: condecimal(max_digits=12, decimal_places=2)
+    installments_number: int
+    installment_value: condecimal(max_digits=12, decimal_places=2)
+    interest_rate: Optional[condecimal(max_digits=5, decimal_places=2)] = None
+    start_date: date
+    status: str = "active"
+    observation: Optional[str] = None
+
+
+class EmployeeObligationCreate(EmployeeObligationBase):
     employee_id: int
-    gross: condecimal(max_digits=12, decimal_places=2)
-    deductions: condecimal(max_digits=12, decimal_places=2) = 0
-    net: condecimal(max_digits=12, decimal_places=2)
+
+
+class EmployeeObligationUpdate(BaseModel):
+    type: Optional[str] = None
+    total_amount: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    balance: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    installments_number: Optional[int] = None
+    installment_value: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    interest_rate: Optional[condecimal(max_digits=5, decimal_places=2)] = None
+    status: Optional[str] = None
+    observation: Optional[str] = None
+
+
+class EmployeeObligationResponse(EmployeeObligationBase):
+    id: int
+    employee_id: int
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+# Obligation Movement
+class ObligationMovementResponse(BaseModel):
+    id: int
+    obligation_id: int
+    payroll_period_id: int
+    value: condecimal(max_digits=12, decimal_places=2)
+    interest: condecimal(max_digits=12, decimal_places=2)
+    installment_number: int
+    previous_balance: condecimal(max_digits=12, decimal_places=2)
+    current_balance: condecimal(max_digits=12, decimal_places=2)
+
+    class Config:
+        from_attributes = True
+
+
+# Payroll Details
+class PayrollDetailBase(BaseModel):
+    type: str
+    code: str
+    description: Optional[str] = None
+    quantity: Optional[condecimal(max_digits=12, decimal_places=2)] = None
+    value: condecimal(max_digits=12, decimal_places=2)
+    total: condecimal(max_digits=12, decimal_places=2)
 
 
 class PayrollDetailCreate(PayrollDetailBase):
     pass
-
-
-class PayrollBase(BaseModel):
-    period: str = Field(..., pattern="^[0-9]{4}-[0-9]{2}$")
-    status: str = Field("draft", pattern="^(draft|approved)$")
-    details: List[PayrollDetailCreate]
-
-
-class PayrollCreate(PayrollBase):
-    pass
-
-
-class PayrollUpdate(BaseModel):
-    period: Optional[str] = Field(None, pattern="^[0-9]{4}-[0-9]{2}$")
-    status: Optional[str] = Field(None, pattern="^(draft|approved)$")
-    details: Optional[List[PayrollDetailCreate]] = None
 
 
 class PayrollDetailResponse(PayrollDetailBase):
@@ -132,14 +234,45 @@ class PayrollDetailResponse(PayrollDetailBase):
         from_attributes = True
 
 
+# Payroll
+class PayrollBase(BaseModel):
+    payroll_period_id: int
+    employee_id: int
+    status: str = "draft"
+
+
+class PayrollCreate(PayrollBase):
+    details: List[PayrollDetailCreate]
+
+
+class PayrollUpdate(BaseModel):
+    status: Optional[str] = None
+    details: Optional[List[PayrollDetailCreate]] = None
+
+
+class PayrollItemCreate(BaseModel):
+    employee_id: int
+    status: str = "draft"
+    details: List[PayrollDetailCreate]
+
+
+class PayrollBulkCreate(BaseModel):
+    payroll_period_id: int
+    point_emission_id: Optional[int] = None
+    items: List[PayrollItemCreate]
+
+
 class PayrollResponse(PayrollBase):
     id: int
-    total_gross: condecimal(max_digits=14, decimal_places=2)
+    total_income: condecimal(max_digits=14, decimal_places=2)
+    total_deductions: condecimal(max_digits=14, decimal_places=2)
     total_net: condecimal(max_digits=14, decimal_places=2)
     created_at: datetime
     updated_at: Optional[datetime] = None
+    details: List[PayrollDetailResponse] = []
 
     class Config:
         from_attributes = True
+
 
 

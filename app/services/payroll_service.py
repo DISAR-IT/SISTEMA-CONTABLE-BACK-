@@ -1,33 +1,198 @@
 from typing import Optional, List, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete, func
+from sqlalchemy import select, update, delete, func, or_
 from sqlalchemy.orm import selectinload
 
 from datetime import date
 from dateutil.relativedelta import relativedelta
 from app.core.exceptions import NotFoundException, ConflictException
-from app.models.payroll import Employee, Payroll, PayrollDetail, PayrollStatus, Vacation
-from app.schemas.payroll import PayrollCreate, VacationCreate, VacationSummary, VacationResponse, VacationUpdate
+from app.models.payroll import (
+    Employee, Payroll, PayrollDetail, PayrollStatus, Vacation, 
+    PayrollPeriod, EmployeeObligation, ObligationMovement, PayrollPeriodStatus, ObligationStatus
+)
+from app.schemas.payroll import (
+    PayrollCreate, VacationCreate, VacationSummary, VacationResponse, VacationUpdate,
+    PayrollPeriodCreate, PayrollPeriodUpdate, EmployeeObligationCreate, EmployeeObligationUpdate,
+    EmployeeUpdate, PayrollBulkCreate
+)
+from app.schemas.common import PaginationParams
 
 
 class PayrollService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    def _normalize_dict(self, data: dict) -> dict:
+        """Normaliza todos los valores de tipo string en un diccionario aplicando strip()."""
+        return {k: (v.strip() if isinstance(v, str) else v) for k, v in data.items()}
+
     # Employees
-    async def create_employee(self, company_id: int, data) -> Employee:
-        emp = Employee(company_id=company_id, **data.model_dump())
+    async def get_employee_by_id(self, employee_id: int, company_id: int) -> Optional[Employee]:
+        result = await self.db.execute(
+            select(Employee).where(Employee.id == employee_id, Employee.company_id == company_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_employees(
+        self, 
+        company_id: int, 
+        pagination: PaginationParams,
+        search: Optional[str] = None
+    ) -> Tuple[List[Employee], int]:
+        query = select(Employee).where(Employee.company_id == company_id)
+        
+        if search:
+            search_term = f"%{search}%"
+            query = query.where(
+                or_(
+                    Employee.first_name.ilike(search_term),
+                    Employee.last_name.ilike(search_term),
+                    Employee.identification.ilike(search_term)
+                )
+            )
+            
+        count_query = select(func.count()).select_from(query.subquery())
+        total = (await self.db.execute(count_query)).scalar_one()
+        
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        res = await self.db.execute(query)
+        return res.scalars().all(), total
+
+    async def create_employee(self, company_id: int, data, point_emission_id: Optional[int] = None) -> Employee:
+        employee_data = self._normalize_dict(data.model_dump())
+        emp = Employee(company_id=company_id, point_emission_id=point_emission_id, **employee_data)
         self.db.add(emp)
         await self.db.commit()
         await self.db.refresh(emp)
         return emp
 
-    async def list_employees(self, company_id: int) -> List[Employee]:
-        res = await self.db.execute(select(Employee).where(Employee.company_id == company_id))
-        return res.scalars().all()
+    async def update_employee(self, employee_id: int, company_id: int, data: EmployeeUpdate) -> Employee:
+        emp = await self.get_employee_by_id(employee_id, company_id)
+        if not emp:
+            raise NotFoundException("Empleado no encontrado")
+            
+        update_data = self._normalize_dict(data.model_dump(exclude_unset=True))
+        for key, value in update_data.items():
+            setattr(emp, key, value)
+            
+        await self.db.commit()
+        await self.db.refresh(emp)
+        return emp
+
+    async def delete_employee(self, employee_id: int, company_id: int) -> bool:
+        emp = await self.get_employee_by_id(employee_id, company_id)
+        if not emp:
+            raise NotFoundException("Empleado no encontrado")
+            
+        await self.db.delete(emp)
+        await self.db.commit()
+        return True
+
+    # Payroll Period
+    async def get_period_by_id(self, period_id: int, company_id: int) -> Optional[PayrollPeriod]:
+        result = await self.db.execute(
+            select(PayrollPeriod).where(PayrollPeriod.id == period_id, PayrollPeriod.company_id == company_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_periods(
+        self, 
+        company_id: int, 
+        pagination: PaginationParams,
+        point_emission_id: Optional[int] = None
+    ) -> Tuple[List[PayrollPeriod], int]:
+        query = select(PayrollPeriod).where(PayrollPeriod.company_id == company_id)
+        
+        if point_emission_id:
+            query = query.where(PayrollPeriod.point_emission_id == point_emission_id)
+            
+        count_query = select(func.count()).select_from(query.subquery())
+        total = (await self.db.execute(count_query)).scalar_one()
+        
+        query = query.order_by(PayrollPeriod.year.desc(), PayrollPeriod.month.desc())
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        res = await self.db.execute(query)
+        return res.scalars().all(), total
+
+    async def create_period(self, company_id: int, data: PayrollPeriodCreate, point_emission_id: Optional[int] = None) -> PayrollPeriod:
+        # Check if period already exists
+        existing = await self.db.execute(
+            select(PayrollPeriod).where(
+                PayrollPeriod.company_id == company_id,
+                PayrollPeriod.month == data.month,
+                PayrollPeriod.year == data.year
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise ConflictException(f"Ya existe un periodo para {data.month}/{data.year}")
+            
+        period = PayrollPeriod(
+            company_id=company_id,
+            point_emission_id=point_emission_id or data.point_emission_id,
+            **data.model_dump(exclude={"point_emission_id"})
+        )
+        self.db.add(period)
+        await self.db.commit()
+        await self.db.refresh(period)
+        return period
+
+    async def update_period(self, period_id: int, company_id: int, data: PayrollPeriodUpdate) -> PayrollPeriod:
+        period = await self.get_period_by_id(period_id, company_id)
+        if not period:
+            raise NotFoundException("Periodo no encontrado")
+            
+        update_data = data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(period, key, value)
+            
+        await self.db.commit()
+        await self.db.refresh(period)
+        return period
+
+    # Employee Obligation
+    async def get_obligation_by_id(self, obligation_id: int, company_id: int) -> Optional[EmployeeObligation]:
+        result = await self.db.execute(
+            select(EmployeeObligation)
+            .join(Employee)
+            .where(EmployeeObligation.id == obligation_id, Employee.company_id == company_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def list_obligations(
+        self, 
+        company_id: int, 
+        pagination: PaginationParams,
+        employee_id: Optional[int] = None,
+        status: Optional[str] = None
+    ) -> Tuple[List[EmployeeObligation], int]:
+        query = select(EmployeeObligation).join(Employee).where(Employee.company_id == company_id)
+        
+        if employee_id:
+            query = query.where(EmployeeObligation.employee_id == employee_id)
+        if status:
+            query = query.where(EmployeeObligation.status == status)
+            
+        count_query = select(func.count()).select_from(query.subquery())
+        total = (await self.db.execute(count_query)).scalar_one()
+        
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        res = await self.db.execute(query)
+        return res.scalars().all(), total
+
+    async def create_obligation(self, company_id: int, data: EmployeeObligationCreate) -> EmployeeObligation:
+        # Validate employee
+        emp = await self.get_employee_by_id(data.employee_id, company_id)
+        if not emp:
+            raise NotFoundException("Empleado no encontrado")
+            
+        obligation = EmployeeObligation(**data.model_dump())
+        self.db.add(obligation)
+        await self.db.commit()
+        await self.db.refresh(obligation)
+        return obligation
 
     # Payroll
-    async def get_payroll_by_id(self, company_id: int, payroll_id: int) -> Optional[Payroll]:
+    async def get_payroll_by_id(self, payroll_id: int, company_id: int) -> Optional[Payroll]:
         res = await self.db.execute(
             select(Payroll)
             .options(selectinload(Payroll.details))
@@ -35,55 +200,121 @@ class PayrollService:
         )
         return res.scalar_one_or_none()
 
-    async def list_payrolls(self, company_id: int, page: int, size: int) -> Tuple[List[Payroll], int]:
-        base_q = (
-            select(Payroll)
-            .options(selectinload(Payroll.details))
-            .where(Payroll.company_id == company_id)
-            .order_by(Payroll.period.desc(), Payroll.id.desc())
-        )
-        count_q = select(func.count()).select_from(base_q.subquery())
-        total = (await self.db.execute(count_q)).scalar_one()
-        q = base_q.offset((page - 1) * size).limit(size)
-        res = await self.db.execute(q)
+    async def list_payrolls(
+        self, 
+        company_id: int, 
+        pagination: PaginationParams,
+        period_id: Optional[int] = None,
+        employee_id: Optional[int] = None
+    ) -> Tuple[List[Payroll], int]:
+        query = select(Payroll).where(Payroll.company_id == company_id)
+        
+        if period_id:
+            query = query.where(Payroll.payroll_period_id == period_id)
+        if employee_id:
+            query = query.where(Payroll.employee_id == employee_id)
+            
+        count_query = select(func.count()).select_from(query.subquery())
+        total = (await self.db.execute(count_query)).scalar_one()
+        
+        query = query.options(selectinload(Payroll.details))
+        query = query.order_by(Payroll.id.desc())
+        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        res = await self.db.execute(query)
         return res.scalars().all(), total
 
-    async def create_payroll(self, company_id: int, data: PayrollCreate) -> Payroll:
-        payroll = Payroll(company_id=company_id, period=data.period, status=data.status)
+    async def create_payroll(self, company_id: int, data: PayrollCreate, point_emission_id: Optional[int] = None) -> Payroll:
+        # Validate period
+        period = await self.get_period_by_id(data.payroll_period_id, company_id)
+        if not period:
+            raise NotFoundException("Periodo de nómina no encontrado")
+            
+        payroll = await self._create_payroll_record(company_id, data.employee_id, data.payroll_period_id, data.status, data.details, point_emission_id)
+        await self.db.commit()
+        await self.db.refresh(payroll)
+        return await self.get_payroll_by_id(payroll.id, company_id)
+
+    async def create_payrolls_bulk(self, company_id: int, data: PayrollBulkCreate) -> List[Payroll]:
+        # Validate period
+        period = await self.get_period_by_id(data.payroll_period_id, company_id)
+        if not period:
+            raise NotFoundException("Periodo de nómina no encontrado")
+            
+        results = []
+        for item in data.items:
+            payroll = await self._create_payroll_record(
+                company_id=company_id,
+                employee_id=item.employee_id,
+                period_id=data.payroll_period_id,
+                status=item.status,
+                details=item.details,
+                point_emission_id=data.point_emission_id
+            )
+            results.append(payroll)
+            
+        await self.db.commit()
+        
+        # Refresh and return
+        final_payrolls = []
+        for p in results:
+            await self.db.refresh(p)
+            final_payrolls.append(await self.get_payroll_by_id(p.id, company_id))
+            
+        return final_payrolls
+
+    async def _create_payroll_record(self, company_id: int, employee_id: int, period_id: int, status: str, details: list, point_emission_id: Optional[int] = None) -> Payroll:
+        # Validate employee
+        emp = await self.get_employee_by_id(employee_id, company_id)
+        if not emp:
+            raise NotFoundException(f"Empleado {employee_id} no encontrado")
+            
+        # Check if already exists for this employee and period
+        existing = await self.db.execute(
+            select(Payroll).where(
+                Payroll.payroll_period_id == period_id,
+                Payroll.employee_id == employee_id
+            )
+        )
+        if existing.scalar_one_or_none():
+             raise ConflictException(f"Ya existe una nómina para el empleado {employee_id} en este periodo")
+
+        payroll = Payroll(
+            company_id=company_id,
+            point_emission_id=point_emission_id,
+            payroll_period_id=period_id,
+            employee_id=employee_id,
+            status=status
+        )
         self.db.add(payroll)
         await self.db.flush()
 
-        total_gross = 0
-        total_net = 0
-        for d in data.details:
-            # Validate employee belongs to company
-            res = await self.db.execute(select(Employee).where(Employee.id == d.employee_id, Employee.company_id == company_id))
-            emp = res.scalar_one_or_none()
-            if not emp:
-                raise NotFoundException("Empleado no encontrado en la empresa")
-
+        total_income = 0
+        total_deductions = 0
+        for d in details:
             det = PayrollDetail(
                 payroll_id=payroll.id,
-                employee_id=d.employee_id,
-                gross=d.gross,
-                deductions=d.deductions,
-                net=d.net,
+                type=d.type,
+                code=d.code,
+                description=d.description,
+                quantity=d.quantity,
+                value=d.value,
+                total=d.total,
             )
-            total_gross += d.gross
-            total_net += d.net
+            if d.type == "income":
+                total_income += d.total
+            else:
+                total_deductions += d.total
             self.db.add(det)
 
-        payroll.total_gross = total_gross
-        payroll.total_net = total_net
-        await self.db.commit()
-        # Devolver con detalles eager-loaded para evitar lazy load en respuesta
-        loaded = await self.get_payroll_by_id(company_id, payroll.id)
-        return loaded if loaded else payroll
+        payroll.total_income = total_income
+        payroll.total_deductions = total_deductions
+        payroll.total_net = total_income - total_deductions
+        
+        return payroll
+
     # Vacation Management
     async def create_vacation(self, company_id: int, employee_id: int, data: VacationCreate) -> Vacation:
-        # Validate employee
-        res = await self.db.execute(select(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
-        emp = res.scalar_one_or_none()
+        emp = await self.get_employee_by_id(employee_id, company_id)
         if not emp:
             raise NotFoundException("Empleado no encontrado")
 
@@ -104,9 +335,8 @@ class PayrollService:
         return vacation
 
     async def list_vacations(self, company_id: int, employee_id: int) -> List[Vacation]:
-        # Validate employee first? Optional, but safer
-        res = await self.db.execute(select(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
-        if not res.scalar_one_or_none():
+        emp = await self.get_employee_by_id(employee_id, company_id)
+        if not emp:
              raise NotFoundException("Empleado no encontrado")
              
         query = select(Vacation).where(Vacation.employee_id == employee_id).order_by(Vacation.start_date.desc())
@@ -123,29 +353,18 @@ class PayrollService:
         if not emp:
             raise NotFoundException("Empleado no encontrado")
 
-        # Calculate tenure
         now_date = date.today()
-        if emp.end_date:
-            reference_date = emp.end_date 
-        else:
-            reference_date = now_date
+        reference_date = emp.end_date if emp.end_date else now_date
             
         rd = relativedelta(reference_date, emp.start_date)
         years_worked_str = f"{rd.years} años, {rd.months} meses, {rd.days} días"
         
-        # Calculate accumulated days (15 per year approx)
-        # Using exact calculation: (days worked / 365) * 15
         total_days_worked = (reference_date - emp.start_date).days
         accumulated_days = (total_days_worked / 365) * 15
-        
-        # Calculate taken days
         taken_days = sum(v.days_taken for v in emp.vacations)
-        
         available_days = accumulated_days - taken_days
         
         vacations_response = [VacationResponse.model_validate(v) for v in emp.vacations]
-        # Sort if needed, but list_vacations handles sorting usually. 
-        # Here we just dump existing loaded relationship which might not be ordered.
         vacations_response.sort(key=lambda x: x.start_date, reverse=True)
 
         return VacationSummary(
@@ -157,7 +376,6 @@ class PayrollService:
         )
 
     async def update_vacation(self, company_id: int, employee_id: int, vacation_id: int, data: VacationUpdate) -> Vacation:
-        # Find vacation ensuring it belongs to employee and company (via employee)
         query = (
             select(Vacation)
             .join(Employee)
@@ -177,17 +395,11 @@ class PayrollService:
         if not fields:
             return vacation
             
-        # Update fields
         for key, value in fields.items():
             setattr(vacation, key, value)
             
-        # Recalculate days if dates changed
         if "start_date" in fields or "end_date" in fields:
-            # Re-read if partially updated, otherwise usage of existing attr is fine
-            start = vacation.start_date
-            end = vacation.end_date
-            
-            days_taken = (end - start).days + 1
+            days_taken = (vacation.end_date - vacation.start_date).days + 1
             if days_taken <= 0:
                  raise ConflictException("La fecha de fin debe ser posterior o igual a la de inicio")
             vacation.days_taken = days_taken
@@ -215,5 +427,6 @@ class PayrollService:
         await self.db.delete(vacation)
         await self.db.commit()
         return True
+
 
 
