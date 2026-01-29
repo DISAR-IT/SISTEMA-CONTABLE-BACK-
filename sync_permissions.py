@@ -19,6 +19,9 @@ async def sync_permissions():
         rbac = RBACService(session)
         created_or_updated = 0
         
+        # Track unique tags to add default permissions later
+        unique_tags = set()
+
         # Iterate over all routes in the FastAPI app
         for route in app.routes:
             methods: List[str] = getattr(route, "methods", []) or []
@@ -35,6 +38,8 @@ async def sync_permissions():
             try:
                 tag_list = getattr(route, "tags", []) or []
                 tag = tag_list[0] if tag_list else None
+                if tag:
+                    unique_tags.add(tag)
             except Exception:
                 tag = None
             
@@ -58,6 +63,38 @@ async def sync_permissions():
                     is_system=True,
                 )
                 created_or_updated += 1
+        
+        # Add default permissions for Download and Reports for each module
+        for tag in unique_tags:
+            # Download permission
+            download_code = f"{tag}:DOWNLOAD"
+            download_name = f"{tag.capitalize()} Descargar"
+            print(f"Processing default: {download_code}")
+            await rbac.upsert_permission(
+                code=download_code,
+                name=download_name,
+                description=f"Permiso de descarga para {tag}",
+                tag=tag,
+                method="DOWNLOAD",
+                path=None,
+                is_system=True,
+            )
+            created_or_updated += 1
+
+            # Report permission
+            report_code = f"{tag}:REPORTS"
+            report_name = f"{tag.capitalize()} Reportes"
+            print(f"Processing default: {report_code}")
+            await rbac.upsert_permission(
+                code=report_code,
+                name=report_name,
+                description=f"Permiso de reportes para {tag}",
+                tag=tag,
+                method="REPORTS",
+                path=None,
+                is_system=True,
+            )
+            created_or_updated += 1
         
         print(f"Successfully synced {created_or_updated} permissions.")
 

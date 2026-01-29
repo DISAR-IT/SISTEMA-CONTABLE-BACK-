@@ -465,20 +465,7 @@ class InvoiceService:
         
         return invoice
 
-    async def update_invoice_authorization(self, invoice_id: int, company_id: int, data: InvoiceAuthorizationUpdate) -> Invoice:
-        """Actualizar solo el campo no_authorization de la factura"""
-        invoice = await self.get_invoice_by_id(invoice_id, company_id)
-        if not invoice:
-            raise NotFoundException("Factura no encontrada")
-        update_data = data.model_dump(exclude_unset=True)
-        await self.db.execute(
-            update(Invoice)
-            .where(Invoice.id == invoice_id, Invoice.company_id == company_id)
-            .values(**update_data)
-        )
-        await self.db.commit()
-        await self.db.refresh(invoice)
-        return invoice
+
     
     async def update_invoice_status(self, invoice_id: int, status_data: InvoiceStatusUpdate, company_id: int) -> Invoice:
         """Actualizar estado de la factura"""
