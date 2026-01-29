@@ -231,7 +231,7 @@ async def permission_guard(
     """
     # No aplicar guardia en rutas de autenticación ni públicas
     path = request.url.path
-    if path.startswith("/api/v1/auth") or path in ("/", "/health"):
+    if path.startswith("/api/v1/auth") or path in ("/", "/health") or path.endswith("/users/me/password"):
         return
 
     # Si no hay token, no aplicamos guardia (las rutas protegidas ya exigirán auth por sus dependencias)

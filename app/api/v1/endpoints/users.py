@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     get_current_active_user, 
+    get_current_user,
     require_admin, 
     require_admin_or_contador,
     get_user_service,
@@ -32,10 +33,25 @@ async def get_current_user_info(
 @router.put("/me/password")
 async def update_current_user_password(
     password_data: UserPasswordUpdate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Actualizar contraseña del usuario actual"""
+    """Actualizar contraseña del usuario actual
+    
+    Permite el cambio de contraseña si:
+    - El usuario está activo.
+    - El usuario NO está verificado (incluso si está inactive, para permitir activación).
+    
+    Bloquea si:
+    - El usuario está inactivo Y verificado (ej: usuario baneado).
+    """
+    # Verificar permisos manualmente
+    if not current_user.is_active and current_user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Usuario inactivo"
+        )
+
     try:
         await user_service.update_password(current_user.id, password_data)
         return DataResponse(
