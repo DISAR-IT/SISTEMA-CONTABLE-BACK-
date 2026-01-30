@@ -248,7 +248,10 @@ def _build_sign_payload(
             },
             "details": details,
             "totalsWithTax": totals_with_tax,
-            "additionalInfo": [{"name": "Email", "value": customer_email}] if customer_email else [],
+            "additionalInfo": (
+                ([{"name": "Email", "value": customer_email}] if customer_email else []) +
+                ([{"name": "Extras", "value": invoice.terms_conditions}] if invoice.terms_conditions else [])
+            ),
         },
         "empresa_id": int(company.sri_id),
     }

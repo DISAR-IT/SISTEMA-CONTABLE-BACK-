@@ -7,6 +7,10 @@ from app.schemas.user import UserLogin, UserToken, UserCreate, UserResponse, Log
 from app.schemas.seller import SellerLogin, SellerLoginResponse
 from app.schemas.common import DataResponse
 from app.services.auth_service import AuthService
+from app.services.rbac_service import RBACService
+from app.models.user import User
+from app.schemas.user import UserPermissionsResponse
+from app.api.deps import get_current_active_user
 
 router = APIRouter()
 
@@ -83,5 +87,36 @@ async def seller_login(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e)
+        )
+
+@router.get("/me/permissions", response_model=DataResponse[UserPermissionsResponse])
+async def get_my_permissions(
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Obtener permisos y roles del usuario actual"""
+    try:
+        rbac_service = RBACService(db)
+        
+        # Obtener roles y códigos de permiso
+        rbac_roles = await rbac_service.list_roles_by_user(user_id=current_user.id)
+        permission_codes = await rbac_service.get_user_permission_codes(user_id=current_user.id)
+        
+        # Convertir a schemas
+        from app.schemas.rbac import RoleLite
+        roles_lite = [RoleLite.model_validate(role) for role in rbac_roles]
+        
+        return DataResponse(
+            data=UserPermissionsResponse(
+                role=current_user.role,
+                rbac_roles=roles_lite,
+                rbac_permission_codes=permission_codes
+            ),
+            message="Permisos obtenidos exitosamente"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )

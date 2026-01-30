@@ -87,11 +87,23 @@ class UserSummary(BaseModel):
     email: EmailStr
     username: str
     full_name: str
-    role: UserRole
     company_id: int
     is_active: bool
     is_verified: bool
-    last_login: Optional[datetime] = None
+
+
+class UserSummary(BaseModel):
+    id: int
+    email: EmailStr
+    username: str
+    full_name: str
+    company_id: int
+    is_active: bool
+    is_verified: bool
+
+
+class UserPermissionsResponse(BaseModel):
+    role: UserRole
     rbac_roles: List[RoleLite] = []
     rbac_permission_codes: List[str] = []
 

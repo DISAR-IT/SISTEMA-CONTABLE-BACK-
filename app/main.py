@@ -117,8 +117,8 @@ app.add_middleware(
 # Middleware de contexto de empresa y punto de emisión
 @app.middleware("http")
 async def verify_company_context(request: Request, call_next):
-    company_id = request.headers.get("X-Company-ID")
-    emission_point_id = request.headers.get("X-Emission-Point-ID")
+    company_id = request.headers.get("x-company-id")
+    emission_point_id = request.headers.get("x-point-emission-id")
     # No forzamos siempre; algunos endpoints públicos no lo requieren.
     if company_id is not None:
         request.state.company_id = int(company_id) if company_id.isdigit() else company_id

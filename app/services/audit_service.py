@@ -1,6 +1,6 @@
 from typing import List, Optional, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, or_, func, delete
+from sqlalchemy import select, and_, or_, func
 from datetime import datetime
 
 from app.models.audit_log import AuditLog
@@ -109,61 +109,5 @@ class AuditService:
         result = await self.db.execute(query)
         return [row[0] for row in result.all()]
     
-    async def delete_audit_log(self, log_id: int, company_id: int, point_emission_id: Optional[int] = None) -> bool:
-        """Eliminar un log de auditoría por ID"""
-        # Primero verificar que existe y pertenece a la empresa
-        log = await self.get_audit_log_by_id(log_id, company_id)
-        if not log:
-            return False
-        
-        # Verificar filtrado por punto de emisión si aplica
-        if point_emission_id and log.point_emission_id != point_emission_id:
-            return False
-        
-        # Eliminar el log
-        await self.db.delete(log)
-        await self.db.commit()
-        return True
-    
-    async def delete_audit_logs_by_filters(
-        self,
-        company_id: int,
-        search_params: Optional[AuditLogSearch] = None,
-        point_emission_id: Optional[int] = None
-    ) -> int:
-        """Eliminar logs de auditoría según filtros para una empresa. Retorna la cantidad de logs eliminados"""
-        # Construir condiciones de eliminación con company_id obligatorio
-        conditions = [AuditLog.company_id == company_id]
-        
-        if search_params:
-            if search_params.table_name:
-                conditions.append(AuditLog.table_name == search_params.table_name)
-            
-            if search_params.record_id:
-                conditions.append(AuditLog.record_id == str(search_params.record_id))
-            
-            if search_params.user_id:
-                conditions.append(AuditLog.user_id == search_params.user_id)
-            
-            if search_params.action:
-                conditions.append(AuditLog.action == search_params.action.upper())
-            
-            if search_params.start_date:
-                conditions.append(AuditLog.timestamp >= search_params.start_date)
-            
-            if search_params.end_date:
-                conditions.append(AuditLog.timestamp <= search_params.end_date)
-        
-        # Filtrar por punto de emisión si se proporciona
-        if point_emission_id:
-            conditions.append(AuditLog.point_emission_id == point_emission_id)
-        
-        # Construir query de eliminación
-        delete_query = delete(AuditLog).where(and_(*conditions))
-        
-        # Ejecutar eliminación
-        result = await self.db.execute(delete_query)
-        await self.db.commit()
-        
-        return result.rowcount
+
 
