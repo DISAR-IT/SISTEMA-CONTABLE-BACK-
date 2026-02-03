@@ -79,6 +79,7 @@ class Purchase(Base):
     items = relationship("PurchaseItem", back_populates="purchase", cascade="all, delete-orphan")
     journal_entry = relationship("JournalEntry", back_populates="purchases") # JournalEntry model need update
     payment_form = relationship("PaymentForm")
+    payables = relationship("AccountPayable", back_populates="purchase", cascade="all, delete-orphan")
     
     def __repr__(self):
         return f"<Purchase(id={self.id}, invoice_number='{self.invoice_number}', status='{self.status}')>"

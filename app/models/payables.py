@@ -20,7 +20,7 @@ class AccountPayable(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
     point_emission_id = Column(Integer, ForeignKey("establishments.id"), nullable=True)
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
-    purchase_settlement_id = Column(Integer, ForeignKey("purchase_settlements.id"), nullable=True)
+    purchase_id = Column(Integer, ForeignKey("purchases.id"), nullable=True)
 
     date_issue = Column(Date, nullable=False)
     date_due = Column(Date, nullable=False)
@@ -36,7 +36,7 @@ class AccountPayable(Base):
 
     company = relationship("Company")
     supplier = relationship("Supplier")
-    purchase_settlement = relationship("PurchaseSettlement")
+    purchase = relationship("Purchase", back_populates="payables")
     journal_entry = relationship("JournalEntry")
     payments = relationship("AccountPayablePayment", back_populates="payable", cascade="all, delete-orphan")
 

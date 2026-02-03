@@ -10,7 +10,7 @@ from app.models.common import PaymentMethod
 
 class AccountPayableBase(BaseModel):
     supplier_id: int
-    purchase_settlement_id: Optional[int] = None
+    purchase_id: Optional[int] = None
     date_issue: date
     date_due: date
     total_amount: Decimal = Field(..., ge=0)
@@ -56,3 +56,24 @@ class AccountPayablePaymentResponse(AccountPayablePaymentBase, IDMixin, BaseSche
     journal_id: Optional[int] = None
 
 
+class PayableReportItem(BaseModel):
+    purchase_id: Optional[int] = None
+    payable_id: Optional[int] = None  # Para manuales
+    type: str  # PURCHASE, MANUAL
+    
+    date_issue: date
+    date_due: date
+    
+    total_amount: Decimal
+    total_balance: Decimal
+    currency: str
+    
+    total_installments: int
+    paid_installments: int
+    pending_installments: int
+    installment_progress: str
+    
+    supplier: Optional[dict] = None  # {id, business_name, identification}
+    purchase: Optional[dict] = None  # {id, invoice_number, authorization_number}
+    
+    installments: list[dict] = []  # {id, date_due, amount, balance, status}
