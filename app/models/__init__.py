@@ -38,6 +38,7 @@ from .transit import Transit, TransitDetail, TransitStatus
 from .referral_guide import ReferralGuide, ReferralGuideItem, ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
 from app.models.purchase import Purchase, PurchaseItem, PurchaseStatus
 from app.models.bill_payment import BillPayment, BillPaymentItem, BillPaymentMethod
+from app.models.supplier_credit_note import SupplierCreditNote, SupplierCreditNoteItem
 
 __all__ = [
     "TaxType",
@@ -132,4 +133,6 @@ __all__ = [
     "BillPayment",
     "BillPaymentItem",
     "BillPaymentMethod",
+    "SupplierCreditNote",
+    "SupplierCreditNoteItem",
 ]

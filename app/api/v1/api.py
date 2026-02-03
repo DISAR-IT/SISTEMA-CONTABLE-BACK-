@@ -1,10 +1,11 @@
 import app.api.v1.endpoints.invoices_ws
 import app.api.v1.endpoints.retentions_ws
 import app.api.v1.endpoints.credit_notes_ws
+import app.api.v1.endpoints.supplier_credit_notes_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases, product_cuts, retentions, bill_payments
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases, product_cuts, retentions, bill_payments, supplier_credit_notes
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -41,6 +42,8 @@ api_router.include_router(payment_forms.router, prefix="/payment_forms", tags=["
 api_router.include_router(payment_form_sri.router, prefix="/payment-form-sri", tags=["formas de pago SRI"])
 api_router.include_router(payment_receipts.router, prefix="/payment_receipts", tags=["recibos de cobro"])
 api_router.include_router(bill_payments.router, prefix="/bill-payments", tags=["pagos a proveedores"])
+api_router.include_router(supplier_credit_notes.router, prefix="/supplier-credit-notes", tags=["notas de crédito proveedores"])
+api_router.include_router(app.api.v1.endpoints.supplier_credit_notes_ws.router, prefix="/supplier-credit-notes", tags=["notas de crédito proveedores-ws"])
 api_router.include_router(banks.router, prefix="/banks", tags=["bancos"])
 api_router.include_router(client_bank_accounts.router, prefix="/client_bank_accounts", tags=["cuentas bancarias de clientes"])
 api_router.include_router(bank_interbanks.router, prefix="/bank-interbanks", tags=["bancos interbancarios"])
