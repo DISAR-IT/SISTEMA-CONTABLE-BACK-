@@ -29,7 +29,10 @@ class PayablesService:
         return res.scalar_one_or_none()
 
     async def get_accounts_payable(self, company_id: int, supplier_id: Optional[int] = None, status: Optional[AccountsPayableStatus] = None, page: int = 1, size: int = 10, point_emission_id: Optional[int] = None) -> Tuple[List[AccountPayable], int]:
-        q = select(AccountPayable).where(AccountPayable.company_id == company_id).order_by(AccountPayable.date_issue.desc(), AccountPayable.id.desc())
+        q = select(AccountPayable).options(
+            selectinload(AccountPayable.supplier),
+            selectinload(AccountPayable.purchase)
+        ).where(AccountPayable.company_id == company_id).order_by(AccountPayable.date_issue.desc(), AccountPayable.id.desc())
         if supplier_id:
             q = q.where(AccountPayable.supplier_id == supplier_id)
         if status:

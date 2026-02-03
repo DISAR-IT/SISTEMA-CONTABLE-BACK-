@@ -33,7 +33,7 @@ async def get_accounts_payable(
     service = PayablesService(db)
     items, total = await service.get_accounts_payable(company_id, supplier_id=supplier_id, status=status, page=page, size=size, point_emission_id=emission_point_id)
     pages = (total + size - 1) // size
-    responses = [AccountPayableResponse.model_validate(i.__dict__) for i in items]
+    responses = [AccountPayableResponse.model_validate(i) for i in items]
     return ListResponse(data=responses, total=total, page=page, size=size, pages=pages)
 
 

@@ -29,9 +29,23 @@ class AccountPayableUpdate(BaseModel):
     currency: Optional[str] = Field(None, min_length=3, max_length=3)
 
 
+class SupplierSchema(BaseSchema):
+    id: int
+    full_name: Optional[str] = None
+    business_name: Optional[str] = None
+    identification: Optional[str] = None
+
+
+class PurchaseSchema(BaseSchema):
+    id: int
+    invoice_number: Optional[str] = None
+
+
 class AccountPayableResponse(AccountPayableBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     journal_id: Optional[int] = None
+    supplier: Optional[SupplierSchema] = None
+    purchase: Optional[PurchaseSchema] = None
 
 
 class AccountPayablePaymentBase(BaseModel):

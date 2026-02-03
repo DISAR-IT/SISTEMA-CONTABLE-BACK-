@@ -272,30 +272,7 @@ class PurchaseService:
                     )
             
             # 2. Create Accounts Payable (if credit)
-            if purchase.credit_type_id:
-                ct = await self.db.scalar(select(CreditType).where(CreditType.id == purchase.credit_type_id))
-                if ct and ct.aplica_compra: # Assuming credit types have 'aplica_compra' or logic similarly
-                    pay_service = PayablesService(self.db)
-                    payable_data = AccountPayableCreate(
-                        supplier_id=purchase.supplier_id,
-                        purchase_settlement_id=None, # Not a PurchaseSettlement (Liquidacion) but a normal Invoice
-                        date_issue=purchase.issue_date,
-                        date_due=purchase.due_date,
-                        total_amount=purchase.total_amount,
-                        balance=purchase.total_amount,
-                        status="pending",
-                        currency="USD"
-                    )
-                    # We might need to link this payable to the purchase invoice explicitly?
-                    # The Payables model has purchase_settlement_id but not purchase_id? 
-                    # Checking models... Payables.py has purchase_settlement_id. 
-                    # It seems I need to add purchase_id to AccountsPayable model or use purchase_settlement_id generically?
-                    # WARNING: Payables model likely needs update to support linking to Purchase.
-                    # For now I will proceed but this is a potential issue. 
-                    # I should check if I can add purchase_id to AccountPayable.
-                    # As per my task list, I am implementing Purchase Service, checking dependencies.
-                    # I'll create the payable but generic link might be missing.
-                    await pay_service.create_account_payable(company_id, payable_data, point_emission_id=purchase.point_emission_id)
+            await self._create_payables_for_purchase(company_id, purchase)
 
             # 3. Create Journal Entry
             acc_service = AccountingIntegrationService(self.db)
@@ -334,9 +311,13 @@ class PurchaseService:
                          point_emission_id=purchase.point_emission_id
                     )
             
-            # 2. Cancel Accounts Payable?
-            # Need to find the payable associated. Since I might not have linked it well, this is tricky.
-            # Assuming I can find it by supplier + dates + amount? Or need to update Payables model.
+            # 2. Cancel Accounts Payable
+            from app.models.payables import AccountPayable, AccountsPayableStatus
+            await self.db.execute(
+                update(AccountPayable)
+                .where(AccountPayable.purchase_id == purchase.id, AccountPayable.company_id == company_id)
+                .values(status=AccountsPayableStatus.CANCELLED)
+            )
             
             # 3. Reverse Accounting
             # Delete or reverse journal
@@ -361,3 +342,78 @@ class PurchaseService:
         await self.db.delete(purchase)
         await self.db.commit()
         return True
+
+    async def _create_payables_for_purchase(self, company_id: int, purchase: Purchase) -> None:
+        """Genera las cuentas por pagar de una compra al pasar a COMPLETED si existe un tipo de crédito.
+        - Si NO hay tipo de crédito: no se crea CxP.
+        - Si hay tipo de crédito y aplica a compras:
+            * Si cuotas <= 1 → una única CxP por el total.
+            * Si cuotas > 1 → divide equitativamente entre el número de cuotas y distribuye fechas.
+        """
+        # Evitar duplicados
+        from app.models.payables import AccountPayable
+        exists = await self.db.scalar(
+            select(AccountPayable).where(AccountPayable.purchase_id == purchase.id, AccountPayable.company_id == company_id)
+        )
+        if exists:
+            return
+
+        pay_service = PayablesService(self.db)
+        num_cuotas = 1
+        if purchase.credit_type_id:
+            ct = await self.db.scalar(select(CreditType).where(CreditType.id == purchase.credit_type_id, CreditType.company_id == company_id))
+            if ct:
+                num_cuotas = int(ct.cuotas or 1)
+
+        if num_cuotas < 1:
+            num_cuotas = 1
+
+        # Calcular montos por cuota
+        from decimal import Decimal, ROUND_HALF_UP
+        total = Decimal(str(purchase.total_amount))
+        
+        if num_cuotas <= 1:
+            await pay_service.create_account_payable(company_id, AccountPayableCreate(
+                supplier_id=purchase.supplier_id,
+                purchase_id=purchase.id,
+                date_issue=purchase.issue_date,
+                date_due=purchase.due_date,
+                total_amount=total,
+                balance=total,
+            ), point_emission_id=purchase.point_emission_id)
+            return
+
+        base = (total / Decimal(num_cuotas)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        amounts = [base for _ in range(num_cuotas)]
+        # Ajustar diferencia por redondeo en la última cuota
+        diff = total - sum(amounts)
+        if diff != Decimal("0.00"):
+            amounts[-1] = (amounts[-1] + diff).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        # Generar fechas mensuales: primera en due_date (o issue_date + 1 mes?), 
+        # siguiendo patrón invoice_service: "Primera en due_date, luego monthly"
+        from calendar import monthrange
+        from datetime import date as _date
+
+        def add_months_safe(d: _date, months: int) -> _date:
+            year = d.year + ((d.month - 1 + months) // 12)
+            month = ((d.month - 1 + months) % 12) + 1
+            last_day = monthrange(year, month)[1]
+            day = d.day if d.day <= last_day else last_day
+            return _date(year, month, day)
+
+        # Start date logic: Si due_date es diferente a issue_date, usamos due_date como primera fecha?
+        # InvoiceService usa invoice.due_date como base para la *primera* y suma meses.
+        # Asumimos que el usuario puso la fecha de vencimiento de la primera cuota en `due_date`.
+        start_date = purchase.due_date
+
+        for i in range(num_cuotas):
+            due = add_months_safe(start_date, i)
+            await pay_service.create_account_payable(company_id, AccountPayableCreate(
+                supplier_id=purchase.supplier_id,
+                purchase_id=purchase.id,
+                date_issue=purchase.issue_date,
+                date_due=due,
+                total_amount=amounts[i],
+                balance=amounts[i],
+            ), point_emission_id=purchase.point_emission_id)
