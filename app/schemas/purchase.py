@@ -15,6 +15,7 @@ class PurchaseItemBase(BaseModel):
     quantity: Decimal = Field(..., gt=0)
     unit_price: Decimal = Field(..., ge=0)
     discount_percentage: Decimal = Field(0, ge=0, le=100)
+    is_transit: bool = Field(False, description="Indica si el item está en tránsito")
     
     # Totales calculados desde el frontend
     subtotal: Decimal = Field(0, ge=0, description="Subtotal del item")
@@ -43,6 +44,7 @@ class PurchaseItemUpdate(BaseModel):
     quantity: Optional[Decimal] = Field(None, gt=0)
     unit_price: Optional[Decimal] = Field(None, ge=0)
     discount_percentage: Optional[Decimal] = Field(None, ge=0, le=100)
+    is_transit: Optional[bool] = Field(None, description="Indica si el item está en tránsito")
     
     # Totales calculados desde el frontend
     subtotal: Optional[Decimal] = Field(None, ge=0, description="Subtotal del item")
@@ -88,7 +90,6 @@ class PurchaseBase(BaseModel):
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     status: Optional[PurchaseStatus] = PurchaseStatus.DRAFT
-    is_transit: bool = Field(False, description="Indica si la compra está en tránsito")
     journal_id: Optional[int] = Field(None, description="ID del asiento contable (opcional)")
     
     # Subtotales por tipo de impuesto
@@ -148,7 +149,6 @@ class PurchaseUpdate(BaseModel):
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = None
     status: Optional[PurchaseStatus] = None
-    is_transit: Optional[bool] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     

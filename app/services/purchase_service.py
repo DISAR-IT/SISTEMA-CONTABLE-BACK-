@@ -93,7 +93,7 @@ class PurchaseService:
             if search_params.status:
                 query = query.where(Purchase.status == search_params.status)
             if search_params.is_transit is not None:
-                query = query.where(Purchase.is_transit == search_params.is_transit)
+                query = query.join(Purchase.items).where(PurchaseItem.is_transit == search_params.is_transit).distinct()
             if search_params.issue_date_from:
                 query = query.where(Purchase.issue_date >= search_params.issue_date_from)
             if search_params.issue_date_to:
@@ -176,7 +176,8 @@ class PurchaseService:
                 iva_amount=item_data.iva_amount,
                 ice_amount=item_data.ice_amount,
                 irbpnr_amount=item_data.irbpnr_amount,
-                total_amount=item_data.total_amount
+                total_amount=item_data.total_amount,
+                is_transit=item_data.is_transit
             )
             self.db.add(item)
             

@@ -2,8 +2,10 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func
 
+from sqlalchemy.orm import selectinload
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.supplier import Supplier
+from app.models.retention import RetentionType
 from app.schemas.supplier import SupplierCreate, SupplierUpdate, SupplierSearch
 from app.schemas.common import PaginationParams
 
@@ -14,7 +16,9 @@ class SupplierService:
     
     async def get_supplier_by_id(self, supplier_id: int, company_id: int) -> Optional[Supplier]:
         result = await self.db.execute(
-            select(Supplier).where(Supplier.id == supplier_id, Supplier.company_id == company_id)
+            select(Supplier)
+            .options(selectinload(Supplier.retention_types))
+            .where(Supplier.id == supplier_id, Supplier.company_id == company_id)
         )
         return result.scalar_one_or_none()
     
@@ -31,7 +35,7 @@ class SupplierService:
         search_params: Optional[SupplierSearch] = None,
         point_emission_id: Optional[int] = None
     ) -> tuple[List[Supplier], int]:
-        query = select(Supplier).where(Supplier.company_id == company_id)
+        query = select(Supplier).options(selectinload(Supplier.retention_types)).where(Supplier.company_id == company_id)
 
         if point_emission_id:
             query = query.where(Supplier.point_emission_id == point_emission_id)
@@ -69,15 +73,23 @@ class SupplierService:
         if existing:
             raise ConflictException("La identificación ya está registrada en esta empresa")
         data_dict = data.dict()
+        retention_type_ids = data_dict.pop('retention_type_ids', None)
+        
         data_dict['company_id'] = company_id
         # Solo sobreescribir si point_emission_id argument no es None
         if point_emission_id is not None:
             data_dict['point_emission_id'] = point_emission_id
         supplier = Supplier(**data_dict)
+        
+        if retention_type_ids:
+            stmt = select(RetentionType).where(RetentionType.id.in_(retention_type_ids), RetentionType.company_id == company_id)
+            result = await self.db.execute(stmt)
+            retention_types = result.scalars().all()
+            supplier.retention_types = retention_types
+            
         self.db.add(supplier)
         await self.db.commit()
-        await self.db.refresh(supplier)
-        return supplier
+        return await self.get_supplier_by_id(supplier.id, company_id)
     
     async def update_supplier(self, supplier_id: int, data: SupplierUpdate, company_id: int) -> Supplier:
         supplier = await self.get_supplier_by_id(supplier_id, company_id)
@@ -90,6 +102,8 @@ class SupplierService:
                 raise ConflictException("La identificación ya está registrada en esta empresa")
         
         update_data = data.dict(exclude_unset=True)
+        retention_type_ids = update_data.pop('retention_type_ids', None)
+        
         if 'company_id' in update_data:
             del update_data['company_id']
             
@@ -99,9 +113,17 @@ class SupplierService:
                 .where(Supplier.id == supplier_id, Supplier.company_id == company_id)
                 .values(**update_data)
             )
-            await self.db.commit()
-            await self.db.refresh(supplier)
-        return supplier
+            
+        if retention_type_ids is not None:
+            # Actualizar relación
+            stmt = select(RetentionType).where(RetentionType.id.in_(retention_type_ids), RetentionType.company_id == company_id)
+            result = await self.db.execute(stmt)
+            retention_types = result.scalars().all()
+            supplier.retention_types = retention_types
+            self.db.add(supplier)
+
+        await self.db.commit()
+        return await self.get_supplier_by_id(supplier.id, company_id)
     
     async def delete_supplier(self, supplier_id: int, company_id: int) -> bool:
         supplier = await self.get_supplier_by_id(supplier_id, company_id)

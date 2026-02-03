@@ -1,8 +1,9 @@
 from pydantic import BaseModel, Field, validator, EmailStr
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from app.models.client import ClientType
 from app.core.security import is_valid_ecuadorian_id, is_valid_ecuadorian_ruc
+from app.schemas.retention_types import RetentionTypeResponse
 
 
 class SupplierBase(BaseModel):
@@ -23,7 +24,6 @@ class SupplierBase(BaseModel):
     
     # Configuración de facturación
     is_taxpayer: bool = True
-    retention_percentage: int = Field(0, ge=0, le=100)
     
     # Metadatos
     notes: Optional[str] = None
@@ -48,7 +48,7 @@ class SupplierBase(BaseModel):
 
 
 class SupplierCreate(SupplierBase):
-    pass
+    retention_type_ids: Optional[List[int]] = None
 
 
 class SupplierUpdate(BaseModel):
@@ -64,7 +64,7 @@ class SupplierUpdate(BaseModel):
     tax_phone: Optional[str] = Field(None, max_length=20)
     tax_email: Optional[EmailStr] = None
     is_taxpayer: Optional[bool] = None
-    retention_percentage: Optional[int] = Field(None, ge=0, le=100)
+    retention_type_ids: Optional[List[int]] = None
     is_active: Optional[bool] = None
     notes: Optional[str] = None
     
@@ -95,7 +95,7 @@ class SupplierResponse(BaseModel):
     tax_phone: Optional[str] = None
     tax_email: Optional[str] = None
     is_taxpayer: bool
-    retention_percentage: int
+    retention_types: List[RetentionTypeResponse] = []
     is_active: bool
     notes: Optional[str] = None
     created_at: datetime

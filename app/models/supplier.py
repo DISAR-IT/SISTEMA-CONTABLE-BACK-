@@ -1,8 +1,16 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, Enum, ForeignKey, Table
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.client import ClientType
+
+
+supplier_retention_types = Table(
+    'supplier_retention_types',
+    Base.metadata,
+    Column('supplier_id', Integer, ForeignKey('suppliers.id'), primary_key=True),
+    Column('retention_type_id', Integer, ForeignKey('retention_types.id'), primary_key=True)
+)
 
 
 class Supplier(Base):
@@ -26,7 +34,6 @@ class Supplier(Base):
     
     # Configuración de facturación
     is_taxpayer = Column(Boolean, default=True, nullable=False)
-    retention_percentage = Column(Integer, default=0, nullable=False)
     
     # Metadatos
     is_active = Column(Boolean, default=True, nullable=False)
@@ -40,6 +47,7 @@ class Supplier(Base):
     received_vouchers = relationship("ReceivedVoucher", back_populates="supplier")
     product_suppliers = relationship("ProductSupplier", back_populates="supplier")
     purchases = relationship("Purchase", back_populates="supplier")
+    retention_types = relationship("RetentionType", secondary=supplier_retention_types)
     
     def __repr__(self):
         return f"<Supplier(id={self.id}, identification='{self.identification}', full_name='{self.full_name}')>"

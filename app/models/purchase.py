@@ -58,7 +58,6 @@ class Purchase(Base):
     # Estado y método de pago
     status = Column(Enum(PurchaseStatus), default=PurchaseStatus.DRAFT, nullable=False)
     payment_form_id = Column(Integer, ForeignKey("payment_forms.id"), nullable=True)
-    is_transit = Column(Boolean, default=False, nullable=False)
     
     # Información adicional
     notes = Column(Text)
@@ -109,6 +108,7 @@ class PurchaseItem(Base):
     quantity = Column(Numeric(10, 2), nullable=False)
     unit_price = Column(Numeric(10, 2), nullable=False)
     discount_percentage = Column(Numeric(5, 2), default=0, nullable=False)
+    is_transit = Column(Boolean, default=False, nullable=False)
     
     # Totales
     subtotal = Column(Numeric(12, 2), nullable=False)
