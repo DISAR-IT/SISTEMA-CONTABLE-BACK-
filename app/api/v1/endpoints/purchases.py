@@ -70,7 +70,6 @@ def purchase_to_dict(purchase):
         "discount_amount": purchase.discount_amount,
         "total_amount": purchase.total_amount,
         "status": purchase.status,
-        "is_transit": purchase.is_transit,
         "notes": purchase.notes,
         "terms_conditions": purchase.terms_conditions,
         "created_at": purchase.created_at,
@@ -104,6 +103,7 @@ def purchase_to_dict(purchase):
                 "ice_amount": item.ice_amount,
                 "irbpnr_amount": item.irbpnr_amount,
                 "total_amount": item.total_amount,
+                "is_transit": item.is_transit,
                 "created_at": item.created_at,
                 "product": {
                     "id": item.product.id,
