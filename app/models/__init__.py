@@ -36,7 +36,8 @@ from .price_type import PriceType, ProductPrice, ServicePrice
 from .received_voucher import ReceivedVoucher, ReceivedVoucherItem, ReceivedVoucherStatus
 from .transit import Transit, TransitDetail, TransitStatus
 from .referral_guide import ReferralGuide, ReferralGuideItem, ReferralGuideType, ReferralGuideStatus, ReferralGuideSriStatus
-from .purchase import Purchase, PurchaseItem, PurchaseStatus
+from app.models.purchase import Purchase, PurchaseItem, PurchaseStatus
+from app.models.bill_payment import BillPayment, BillPaymentItem, BillPaymentMethod
 
 __all__ = [
     "TaxType",
@@ -128,4 +129,7 @@ __all__ = [
     "Purchase",
     "PurchaseItem",
     "PurchaseStatus",
+    "BillPayment",
+    "BillPaymentItem",
+    "BillPaymentMethod",
 ]
