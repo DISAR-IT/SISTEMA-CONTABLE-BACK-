@@ -163,7 +163,7 @@ def _build_sign_payload(
                 "productName": str(name),
                 "description": str(getattr(it, "description", "") or ""),
                 "quantity": float(qty) if qty % 1 != 0 else int(qty),
-                "price": _fmt_money(getattr(it, "subtotal", 0)),
+                "price": _fmt_money(unit_price),
                 "discount": _fmt_money(disc_amount),
                 "subTotal": _fmt_money(getattr(it, "subtotal", 0)),
                 "taxTypeCode": tax_type_code,
