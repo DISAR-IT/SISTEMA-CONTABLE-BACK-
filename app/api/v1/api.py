@@ -5,7 +5,7 @@ import app.api.v1.endpoints.supplier_credit_notes_ws
 from fastapi import APIRouter, Depends
 from app.api.deps import permission_guard
 
-from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases, product_cuts, retentions, bill_payments, supplier_credit_notes
+from app.api.v1.endpoints import auth, users, clients, sellers, services, products, invoices, companies, establishments, credit_notes, debit_notes, suppliers, purchase_settlements, ice_items, accounting, treasury, payroll, fixed_assets, sales_notes, receivables, payables, rbac, warehouses, inventory, payment_forms, payment_form_sri, payment_receipts, banks, client_bank_accounts, bank_interbanks, categories, credit_types, autorizations, audit_logs, collections, bank_file_processor, price_types, received_vouchers, transits, referral_guides, product_suppliers, dashboard, purchases, product_cuts, retentions, bill_payments, supplier_credit_notes, downloadables
 
 api_router = APIRouter(dependencies=[Depends(permission_guard)])
 
@@ -61,4 +61,5 @@ api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboar
 api_router.include_router(product_cuts.router, prefix="/product_cuts", tags=["cortes de productos"])
 api_router.include_router(retentions.router, prefix="/retentions", tags=["retenciones"])
 api_router.include_router(app.api.v1.endpoints.retentions_ws.router, prefix="/retentions", tags=["retenciones-ws"])
+api_router.include_router(downloadables.router, prefix="/downloadables", tags=["descargables"])
 
