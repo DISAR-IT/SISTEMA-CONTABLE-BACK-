@@ -24,7 +24,7 @@ import json
 import asyncio
 from lxml import etree
 
-SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "https://autocare.injoe.dev/sri").rstrip("/")
+SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "https://sri.injoe.dev/sri").rstrip("/")
 SIGN_API_KEY_SECRET = os.getenv("INVOICE_SIGN_SECRET_KEY", "admin123")
 
 
