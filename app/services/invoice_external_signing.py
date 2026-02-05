@@ -17,7 +17,8 @@ from app.models.invoice import Invoice, InvoiceItem, InvoiceStatus
 from app.models.payment_form import PaymentForm
 
 
-SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "https://sri.injoe.dev/sri").rstrip("/")
+# SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "https://sri.injoe.dev/sri").rstrip("/")
+SIGN_SERVICE_BASE_URL = os.getenv("INVOICE_SIGN_SERVICE_URL", "http://0.0.0.0:8000/sri").rstrip("/")
 SIGN_API_KEY_SECRET = os.getenv("INVOICE_SIGN_SECRET_KEY", "admin123")
 
 
