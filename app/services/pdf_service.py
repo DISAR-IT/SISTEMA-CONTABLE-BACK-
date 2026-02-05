@@ -285,4 +285,38 @@ class PDFService:
         pdf.ln(1)
         add_total("VALOR TOTAL:", invoice.total_amount, is_bold=True)
         
+        # === SECCION INFORMACION ADICIONAL ===
+        pdf.ln(3)
+        y_info = pdf.get_y()
+        
+        # Verificar si hay terms_conditions
+        terms = getattr(invoice, 'terms_conditions', None) or ""
+        
+        if terms and terms.strip():
+            # Dibujar el cuadro de información adicional
+            pdf.set_xy(10, y_info)
+            
+            # Calcular altura necesaria basada en el texto
+            pdf.set_font("Helvetica", "", 7)
+            # Estimamos la altura del multi_cell
+            temp_y = pdf.get_y()
+            pdf.multi_cell(186, 4, terms.strip())
+            text_height = pdf.get_y() - temp_y
+            box_height = max(text_height + 8, 15)  # Mínimo 15mm
+            
+            # Regresar y dibujar el rectángulo con la altura calculada
+            pdf.set_xy(10, y_info)
+            pdf.rect(10, y_info, 190, box_height)
+            
+            # Título
+            pdf.set_xy(12, y_info + 2)
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.cell(0, 4, "Informacion Adicional", ln=True)
+            pdf.ln(1)
+            
+            # Contenido
+            pdf.set_x(12)
+            pdf.set_font("Helvetica", "", 7)
+            pdf.multi_cell(186, 4, terms.strip())
+        
         return pdf.output()
