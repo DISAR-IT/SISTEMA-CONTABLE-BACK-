@@ -71,7 +71,7 @@ class RetentionService:
     ) -> Tuple[List[Retention], int]:
         query = select(Retention).options(
             selectinload(Retention.items).selectinload(RetentionItem.retention_type),
-            selectinload(Retention.supplier),
+            selectinload(Retention.supplier).selectinload(Supplier.retention_types),
             selectinload(Retention.purchase)
         ).where(Retention.company_id == company_id)
 
@@ -110,7 +110,7 @@ class RetentionService:
         result = await self.db.execute(
             select(Retention).options(
                 selectinload(Retention.items).selectinload(RetentionItem.retention_type),
-                selectinload(Retention.supplier),
+                selectinload(Retention.supplier).selectinload(Supplier.retention_types),
                 selectinload(Retention.company),
                 selectinload(Retention.point_emission),
                 selectinload(Retention.purchase)
