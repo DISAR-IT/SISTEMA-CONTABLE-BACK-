@@ -118,6 +118,22 @@ class RetentionService:
         )
         return result.scalar_one_or_none()
 
+    async def get_retentions_by_purchase(self, purchase_id: int, company_id: int) -> List[Retention]:
+        """Obtener todas las retenciones asociadas a una compra específica."""
+        result = await self.db.execute(
+            select(Retention).options(
+                selectinload(Retention.items).selectinload(RetentionItem.retention_type),
+                selectinload(Retention.supplier).selectinload(Supplier.retention_types),
+                selectinload(Retention.company),
+                selectinload(Retention.point_emission),
+                selectinload(Retention.purchase)
+            ).where(
+                Retention.purchase_id == purchase_id,
+                Retention.company_id == company_id
+            ).order_by(Retention.created_at.desc())
+        )
+        return result.scalars().all()
+
     async def create_retention(self, data: RetentionCreate, company_id: int, user_id: int) -> Retention:
         # Validate supplier
         supplier = (await self.db.execute(

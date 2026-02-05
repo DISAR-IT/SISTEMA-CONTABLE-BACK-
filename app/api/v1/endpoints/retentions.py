@@ -119,6 +119,25 @@ async def get_retention(
         raise HTTPException(status_code=404, detail="Retención no encontrada")
     return DataResponse(data=RetentionResponse.model_validate(retention), message="Retención obtenida")
 
+@router.get("/purchase/{purchase_id}", response_model=ListResponse[RetentionResponse])
+async def get_retentions_by_purchase(
+    purchase_id: int,
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_vendedor)
+):
+    """Obtener todas las retenciones asociadas a una compra específica."""
+    service = RetentionService(db)
+    retentions = await service.get_retentions_by_purchase(purchase_id, company_id)
+    return ListResponse(
+        data=[RetentionResponse.model_validate(r) for r in retentions],
+        total=len(retentions),
+        page=1,
+        size=len(retentions),
+        pages=1,
+        message=f"Retenciones de la compra {purchase_id} obtenidas"
+    )
+
 @router.post("/", response_model=DataResponse[RetentionResponse])
 async def create_retention(
     data: RetentionCreate,
