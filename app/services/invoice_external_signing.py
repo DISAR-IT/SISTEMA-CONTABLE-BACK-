@@ -96,10 +96,13 @@ def _build_sign_payload(
     establishment: Optional[Establishment],
     environment: str = "2",
 ) -> Dict[str, Any]:
-    issue_date_str = invoice.issue_date.strftime("%d/%m/%Y")
-    day = invoice.issue_date.strftime("%d")
-    month = invoice.issue_date.strftime("%m")
-    year = invoice.issue_date.strftime("%Y")
+    # Usar fecha actual para la emisión del documento
+    from datetime import datetime
+    current_date = datetime.now()
+    issue_date_str = current_date.strftime("%d/%m/%Y")
+    day = current_date.strftime("%d")
+    month = current_date.strftime("%m")
+    year = current_date.strftime("%Y")
 
     estab = _estab_code(establishment, invoice.establishment_id)
     pto = _pto_emision(establishment)
@@ -366,11 +369,17 @@ async def sign_invoice_in_background(invoice_id: int, company_id: int, environme
                 upd["xml_content"] = str(xml_signed)
             if is_authorized:
                 upd["status"] = InvoiceStatus.AUTHORIZED
+                # Actualizar issue_date con la fecha actual cuando se autoriza
+                from datetime import date
+                upd["issue_date"] = date.today()
             else:
                 # Si el microservicio devuelve errores de recepción/autorización, marcar como rechazada
                 # Ejemplo: result=null, errorType=reception_error, sriStatus=DEVUELTA
                 if result is None and (error_type or sri_status):
                     upd["status"] = InvoiceStatus.REJECTED
+                    # Actualizar issue_date con la fecha actual cuando se rechaza
+                    from datetime import date
+                    upd["issue_date"] = date.today()
                     if sri_messages is not None:
                         # Guardar lista de mensajes del SRI tal cual (JSON)
                         try:
