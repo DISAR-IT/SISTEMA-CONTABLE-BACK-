@@ -28,7 +28,6 @@ class Purchase(Base):
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     credit_type_id = Column(Integer, ForeignKey("credit_types.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    establishment_id = Column(Integer, ForeignKey("establishments.id"), nullable=False)
     
     # Autorización del SRI para la retención (si aplica) o número de autorización del documento de compra
     authorization_number = Column(String(64), nullable=True)

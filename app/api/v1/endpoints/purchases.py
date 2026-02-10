@@ -48,7 +48,6 @@ def purchase_to_dict(purchase):
             "name": getattr(purchase.payment_form, "name", None),
         } if getattr(purchase, "payment_form", None) else None),
         
-        "establishment_id": purchase.establishment_id,
         "created_by_user_id": purchase.created_by_user_id,
         "issue_date": purchase.issue_date,
         "due_date": purchase.due_date,
@@ -193,17 +192,16 @@ async def create_purchase(
     data: PurchaseCreate,
     current_user: User = Depends(require_admin_or_vendedor),
     company_id: int = Depends(get_company_context),
-    emission_point_id: int = Depends(get_establishment_context),
+    emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
     db: AsyncSession = Depends(get_db)
 ):
     try:
         service = PurchaseService(db)
-        # Assuming emission_point_id is the desired point.
+        # Using emission_point_id only as context for stock movements if needed, but removed from purchase itself
         purchase = await service.create_purchase(
             data, 
             company_id, 
             current_user.id, 
-            establishment_id=emission_point_id, # Or data.establishment_id if provided/overridden
             point_emission_id=emission_point_id
         )
         return DataResponse(

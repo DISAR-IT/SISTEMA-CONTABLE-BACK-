@@ -79,7 +79,6 @@ class PurchaseBase(BaseModel):
     supplier_id: int = Field(..., description="ID del proveedor")
     category_id: Optional[int] = Field(None, description="ID de categoría (opcional)")
     credit_type_id: Optional[int] = Field(None, description="ID de tipo de crédito (opcional)")
-    establishment_id: int = Field(..., description="ID del punto de emisión (interno o para registro)")
     invoice_number: str = Field(..., min_length=1, max_length=20, description="Número de factura del proveedor")
     authorization_number: Optional[str] = Field(None, max_length=64, description="Número de autorización del documento")
     
@@ -127,13 +126,17 @@ class PurchaseBase(BaseModel):
         if v is None:
             return "0"
         return str(v)
+    
+    @validator('supplier_id', 'category_id', 'credit_type_id', 'payment_form_id', 'journal_id', pre=True)
+    def validate_optional_ids(cls, v):
+        if v == 0 or v == '0':
+            return None
+        return v
 
 
 class PurchaseCreate(PurchaseBase):
     # En compras, el número de factura ES requerido al crear (lo da el proveedor)
     invoice_number: str = Field(..., min_length=1, max_length=20)
-    # El establecimiento es requerido para saber dónde se registra
-    establishment_id: Optional[int] = None 
     items: List[PurchaseItemCreate] = Field(..., min_items=1, description="Items de la compra")
 
 
@@ -141,18 +144,18 @@ class PurchaseUpdate(BaseModel):
     supplier_id: Optional[int] = None
     category_id: Optional[int] = None
     credit_type_id: Optional[int] = None
-    establishment_id: Optional[int] = None
     invoice_number: Optional[str] = Field(None, min_length=1, max_length=20)
     authorization_number: Optional[str] = Field(None, max_length=64)
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
     payment_date: Optional[date] = None
     payment_form_id: Optional[int] = None
+    journal_id: Optional[int] = Field(None, description="ID del asiento contable")
     status: Optional[PurchaseStatus] = None
     notes: Optional[str] = None
     terms_conditions: Optional[str] = None
     
-    @validator('supplier_id', 'category_id', 'credit_type_id', 'establishment_id', 'payment_form_id', pre=True)
+    @validator('supplier_id', 'category_id', 'credit_type_id', 'payment_form_id', 'journal_id', pre=True)
     def validate_optional_ids(cls, v):
         if v == 0 or v == '0':
             return None

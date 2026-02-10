@@ -866,7 +866,6 @@ class ReceivedVoucherService:
                     invoice_number=voucher.voucher_series,
                     supplier_id=voucher.supplier_id,
                     created_by_user_id=user_id,
-                    establishment_id=voucher.point_emission_id or 1, # Fallback ID 1
                     authorization_number=voucher.authorization_number,
                     issue_date=voucher.issue_date,
                     due_date=voucher.issue_date, # Default due date same as issue

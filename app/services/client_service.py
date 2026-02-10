@@ -1,6 +1,6 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
@@ -58,9 +58,10 @@ class ClientService:
                 query = query.where(Client.is_active == search_params.is_active)
         
         # Contar total
-        count_query = select(Client.id).select_from(query.subquery())
+        # Contar total
+        count_query = select(func.count()).select_from(query.subquery())
         total_result = await self.db.execute(count_query)
-        total = len(total_result.fetchall())
+        total = total_result.scalar_one()
         
         # Aplicar paginación
         query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)

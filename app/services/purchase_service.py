@@ -113,7 +113,7 @@ class PurchaseService:
         
         return purchases, total
     
-    async def create_purchase(self, purchase_data: PurchaseCreate, company_id: int, user_id: int, establishment_id: int, point_emission_id: Optional[int] = None) -> Purchase:
+    async def create_purchase(self, purchase_data: PurchaseCreate, company_id: int, user_id: int, point_emission_id: Optional[int] = None) -> Purchase:
         # Validar proveedor
         supplier_result = await self.db.execute(
             select(Supplier).where(Supplier.id == purchase_data.supplier_id, Supplier.company_id == company_id)
@@ -127,19 +127,10 @@ class PurchaseService:
         if existing:
             raise ConflictException(f"La factura {purchase_data.invoice_number} de este proveedor ya está registrada")
 
-        # Validar establecimiento de registro
-        est_id = purchase_data.establishment_id or establishment_id
-        establishment = (await self.db.execute(
-            select(Establishment).where(Establishment.id == est_id, Establishment.company_id == company_id)
-        )).scalar_one_or_none()
-        if not establishment:
-            raise NotFoundException("Establecimiento no encontrado")
-
         # Create
         purchase_dict = purchase_data.model_dump(exclude={'items'})
         purchase_dict['company_id'] = company_id
         purchase_dict['created_by_user_id'] = user_id
-        purchase_dict['establishment_id'] = est_id
         # point_emission_id might be relevant for where the user is logged in
         purchase_dict['point_emission_id'] = point_emission_id
         
