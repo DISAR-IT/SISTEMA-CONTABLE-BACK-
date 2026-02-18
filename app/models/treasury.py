@@ -1,4 +1,15 @@
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, Enum, ForeignKey, Date
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Numeric,
+    Boolean,
+    DateTime,
+    Text,
+    Enum,
+    ForeignKey,
+    Date,
+)
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -29,11 +40,16 @@ class BankAccount(Base):
     allows_card_payment = Column(Boolean, default=False)
     is_cash = Column(Boolean, default=False)
     balance = Column(Numeric(14, 2), default=0, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     company = relationship("Company", back_populates="bank_accounts")
     movements = relationship("CashMovement", back_populates="bank_account")
+    account = relationship("Account")
 
 
 class CashMovement(Base):
@@ -48,10 +64,10 @@ class CashMovement(Base):
     description = Column(Text)
     amount = Column(Numeric(14, 2), nullable=False)
     date = Column(Date, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     company = relationship("Company", back_populates="cash_movements")
     bank_account = relationship("BankAccount", back_populates="movements")
-
-
