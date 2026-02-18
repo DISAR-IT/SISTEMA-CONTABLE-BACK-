@@ -28,7 +28,8 @@ class PaymentForm(Base):
     payment_form_sri_id = Column(
         Integer, ForeignKey("payment_form_sri.id"), nullable=True
     )
-    account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
+    sell_account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
+    buy_account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
     apply_sell = Column(Boolean, default=True, nullable=False)
     apply_get = Column(Boolean, default=True, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
@@ -39,4 +40,5 @@ class PaymentForm(Base):
 
     company = relationship("Company")
     payment_form_sri = relationship("PaymentFormSRI", back_populates="payment_forms")
-    account = relationship("Account")
+    sell_account = relationship("Account", foreign_keys=[sell_account_id])
+    buy_account = relationship("Account", foreign_keys=[buy_account_id])

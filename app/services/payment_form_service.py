@@ -25,7 +25,8 @@ class PaymentFormService:
             select(PaymentForm)
             .options(
                 selectinload(PaymentForm.payment_form_sri),
-                selectinload(PaymentForm.account),
+                selectinload(PaymentForm.sell_account),
+                selectinload(PaymentForm.buy_account),
             )
             .where(
                 PaymentForm.id == payment_form_id, PaymentForm.company_id == company_id
@@ -56,7 +57,8 @@ class PaymentFormService:
             select(PaymentForm)
             .options(
                 selectinload(PaymentForm.payment_form_sri),
-                selectinload(PaymentForm.account),
+                selectinload(PaymentForm.sell_account),
+                selectinload(PaymentForm.buy_account),
             )
             .where(PaymentForm.company_id == company_id)
         )

@@ -8,9 +8,10 @@ class PaymentFormBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = None
     payment_form_sri_id: Optional[int] = None
-    account_id: Optional[int] = None
-    apply_sell: bool = True
-    apply_get: bool = True
+    sell_account_id: Optional[int] = None
+    buy_account_id: Optional[int] = None
+    apply_sell: bool
+    apply_get: bool
     is_active: bool = True
 
 
@@ -23,7 +24,8 @@ class PaymentFormUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     description: Optional[str] = None
     payment_form_sri_id: Optional[int] = None
-    account_id: Optional[int] = None
+    sell_account_id: Optional[int] = None
+    buy_account_id: Optional[int] = None
     apply_sell: Optional[bool] = None
     apply_get: Optional[bool] = None
     is_active: Optional[bool] = None
@@ -35,9 +37,15 @@ class PaymentFormResponse(BaseModel):
     name: str
     description: Optional[str] = None
     payment_form_sri_id: Optional[int] = None
-    account_id: Optional[int] = None
-    account_name: Optional[str] = None
-    account_code: Optional[str] = None
+
+    sell_account_id: Optional[int] = None
+    sell_account_name: Optional[str] = None
+    sell_account_code: Optional[str] = None
+
+    buy_account_id: Optional[int] = None
+    buy_account_name: Optional[str] = None
+    buy_account_code: Optional[str] = None
+
     payment_form_sri_name: Optional[str] = None
     apply_sell: bool
     apply_get: bool
@@ -61,19 +69,31 @@ class PaymentFormResponse(BaseModel):
             self._obj = obj
 
         def __getattr__(self, name):
-            # Interceptar account_code
-            if name == "account_code":
+            # Interceptar sell_account_code / name
+            if name == "sell_account_code":
                 return (
-                    self._obj.account.code
-                    if hasattr(self._obj, "account") and self._obj.account
+                    self._obj.sell_account.code
+                    if hasattr(self._obj, "sell_account") and self._obj.sell_account
                     else None
                 )
-            # Interceptar account_name si es necesario (el usuario dijo "no el nombre", pero el JSON tenía null)
-            # Solo para asegurar que se comporte correctamente si se pide
-            if name == "account_name":
+            if name == "sell_account_name":
                 return (
-                    self._obj.account.name
-                    if hasattr(self._obj, "account") and self._obj.account
+                    self._obj.sell_account.name
+                    if hasattr(self._obj, "sell_account") and self._obj.sell_account
+                    else None
+                )
+
+            # Interceptar buy_account_code / name
+            if name == "buy_account_code":
+                return (
+                    self._obj.buy_account.code
+                    if hasattr(self._obj, "buy_account") and self._obj.buy_account
+                    else None
+                )
+            if name == "buy_account_name":
+                return (
+                    self._obj.buy_account.name
+                    if hasattr(self._obj, "buy_account") and self._obj.buy_account
                     else None
                 )
 
