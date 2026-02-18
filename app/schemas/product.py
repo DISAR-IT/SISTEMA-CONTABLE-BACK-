@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field
-from typing import Optional, ForwardRef, List
+from pydantic import BaseModel, Field, model_validator
+from typing import Optional, ForwardRef, List, Any
 from decimal import Decimal
 from app.schemas.common import BaseSchema, TimestampMixin, IDMixin
 from app.models.common import TaxType
 from typing import Literal
+
 
 class StockMovementBase(BaseModel):
     # Para respuestas permitimos también 'ADJUSTMENT'
@@ -13,10 +14,12 @@ class StockMovementBase(BaseModel):
     note: Optional[str] = None
     product_id: Optional[int] = None
 
+
 class StockMovementCreate(StockMovementBase):
     # En creación de movimientos normales solo permitimos INPUT/OUTPUT
     type: Literal["INPUT", "OUTPUT"]
     product_id: int
+
 
 class StockMovementResponse(StockMovementBase, IDMixin, TimestampMixin):
     product_id: int
@@ -29,6 +32,7 @@ class StockAdjustmentRequest(BaseModel):
     - Corrección por error humano
     - Pérdida o sobrante detectado en auditoría
     """
+
     new_stock: int = Field(..., ge=0)
     reason: Optional[str] = None
 
@@ -37,6 +41,11 @@ class ProductCategoryBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = None
     is_active: bool = True
+    purchase_iva_account_id: Optional[int] = None
+    purchase_iva_0_account_id: Optional[int] = None
+    sale_iva_account_id: Optional[int] = None
+    sale_iva_0_account_id: Optional[int] = None
+    cost_account_id: Optional[int] = None
 
 
 class ProductCategoryCreate(ProductCategoryBase):
@@ -47,10 +56,69 @@ class ProductCategoryUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     description: Optional[str] = None
     is_active: Optional[bool] = None
+    purchase_iva_account_id: Optional[int] = None
+    purchase_iva_0_account_id: Optional[int] = None
+    sale_iva_account_id: Optional[int] = None
+    sale_iva_0_account_id: Optional[int] = None
+    cost_account_id: Optional[int] = None
 
 
 class ProductCategoryResponse(ProductCategoryBase, IDMixin, TimestampMixin, BaseSchema):
-    pass
+    # Account Details
+    purchase_iva_account_code: Optional[str] = None
+    purchase_iva_account_name: Optional[str] = None
+
+    purchase_iva_0_account_code: Optional[str] = None
+    purchase_iva_0_account_name: Optional[str] = None
+
+    sale_iva_account_code: Optional[str] = None
+    sale_iva_account_name: Optional[str] = None
+
+    sale_iva_0_account_code: Optional[str] = None
+    sale_iva_0_account_name: Optional[str] = None
+
+    cost_account_code: Optional[str] = None
+    cost_account_name: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def flatten_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return cls.ORMProxy(data)
+        return data
+
+    class ORMProxy:
+        def __init__(self, obj):
+            self._obj = obj
+
+        def __getattr__(self, name):
+            # Helper para obtener codigo y nombre de cuenta de forma segura
+            def get_account_data(rel_name, attr):
+                rel = getattr(self._obj, rel_name, None)
+                return getattr(rel, attr, None) if rel else None
+
+            # Mapping fields to relationships
+            mapping = {
+                "purchase_iva_account_code": ("purchase_iva_account", "code"),
+                "purchase_iva_account_name": ("purchase_iva_account", "name"),
+                "purchase_iva_0_account_code": ("purchase_iva_0_account", "code"),
+                "purchase_iva_0_account_name": ("purchase_iva_0_account", "name"),
+                "sale_iva_account_code": ("sale_iva_account", "code"),
+                "sale_iva_account_name": ("sale_iva_account", "name"),
+                "sale_iva_0_account_code": ("sale_iva_0_account", "code"),
+                "sale_iva_0_account_name": ("sale_iva_0_account", "name"),
+                "cost_account_code": ("cost_account", "code"),
+                "cost_account_name": ("cost_account", "name"),
+            }
+
+            if name in mapping:
+                rel_name, attr = mapping[name]
+                return get_account_data(rel_name, attr)
+
+            return getattr(self._obj, name)
 
 
 class ProductBase(BaseModel):
@@ -66,7 +134,9 @@ class ProductBase(BaseModel):
     description_ice: Optional[str] = None
     apply_irbpnr: bool = False
     tax_type: TaxType = TaxType.FIFTEEN
-    ice_item_id: Optional[int] = Field(None, description="ID del ICE Item asociado (opcional)")
+    ice_item_id: Optional[int] = Field(
+        None, description="ID del ICE Item asociado (opcional)"
+    )
     stock_quantity: int = Field(0, ge=0)
     min_stock: int = Field(0, ge=0)
     max_stock: Optional[int] = Field(None, ge=0)
@@ -77,7 +147,9 @@ class ProductBase(BaseModel):
 
 class ProductCreate(ProductBase):
     # category_id es opcional, si no se proporciona se usará una categoría por defecto
-    category_id: Optional[int] = Field(None, description="ID de la categoría del producto")
+    category_id: Optional[int] = Field(
+        None, description="ID de la categoría del producto"
+    )
 
 
 class ProductUpdate(BaseModel):
@@ -103,10 +175,10 @@ class ProductUpdate(BaseModel):
 
 
 class ProductResponse(ProductBase, IDMixin, TimestampMixin, BaseSchema):
-    category: Optional[dict] = None
+    category: Optional[ProductCategoryResponse] = None
     total_stock: Optional[Decimal] = None
-    prices: Optional[List['ProductPriceResponse']] = None
-    
+    prices: Optional[List["ProductPriceResponse"]] = None
+
     class Config:
         from_attributes = True
 
@@ -129,8 +201,12 @@ ProductResponse.model_rebuild()
 class ProductSupplierBase(BaseModel):
     product_id: int = Field(..., description="Product ID")
     supplier_id: int = Field(..., description="Supplier ID")
-    purchase_price: Decimal = Field(..., ge=0, description="Purchase price from supplier")
-    is_primary: bool = Field(default=False, description="Whether this is the primary supplier")
+    purchase_price: Decimal = Field(
+        ..., ge=0, description="Purchase price from supplier"
+    )
+    is_primary: bool = Field(
+        default=False, description="Whether this is the primary supplier"
+    )
 
 
 class ProductSupplierCreate(ProductSupplierBase):
@@ -139,12 +215,16 @@ class ProductSupplierCreate(ProductSupplierBase):
 
 class ProductSupplierUpdate(BaseModel):
     supplier_id: Optional[int] = Field(None, description="Supplier ID")
-    purchase_price: Optional[Decimal] = Field(None, ge=0, description="Purchase price from supplier")
-    is_primary: Optional[bool] = Field(None, description="Whether this is the primary supplier")
+    purchase_price: Optional[Decimal] = Field(
+        None, ge=0, description="Purchase price from supplier"
+    )
+    is_primary: Optional[bool] = Field(
+        None, description="Whether this is the primary supplier"
+    )
 
 
 class ProductSupplierResponse(ProductSupplierBase, IDMixin, TimestampMixin, BaseSchema):
     supplier: Optional[dict] = None
-    
+
     class Config:
         from_attributes = True
