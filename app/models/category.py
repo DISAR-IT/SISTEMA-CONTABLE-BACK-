@@ -1,4 +1,13 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Enum, ForeignKey, UniqueConstraint
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    UniqueConstraint,
+)
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 import enum
@@ -14,7 +23,7 @@ class CategoryEstado(str, enum.Enum):
 class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (
-        UniqueConstraint('company_id', 'name', name='uq_categories_company_name'),
+        UniqueConstraint("company_id", "name", name="uq_categories_company_name"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -25,9 +34,11 @@ class Category(Base):
     cash = Column(Boolean, default=False, nullable=False)
     estado = Column(Enum(CategoryEstado), default=CategoryEstado.activo, nullable=False)
 
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    account_id = Column(Integer, ForeignKey("accounts.id"), nullable=True)
 
     company = relationship("Company")
-
-
+    account = relationship("Account")
