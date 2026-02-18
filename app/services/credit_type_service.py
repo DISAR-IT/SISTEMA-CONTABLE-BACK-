@@ -3,6 +3,7 @@ from io import BytesIO
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func
+from sqlalchemy.orm import selectinload
 from openpyxl import load_workbook
 
 from app.core.exceptions import NotFoundException, ConflictException
@@ -15,9 +16,16 @@ class CreditTypeService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_by_id(self, credit_type_id: int, company_id: int) -> Optional[CreditType]:
+    async def get_by_id(
+        self, credit_type_id: int, company_id: int
+    ) -> Optional[CreditType]:
         res = await self.db.execute(
-            select(CreditType).where(CreditType.id == credit_type_id, CreditType.company_id == company_id)
+            select(CreditType)
+            .options(
+                selectinload(CreditType.sell_account),
+                selectinload(CreditType.buy_account),
+            )
+            .where(CreditType.id == credit_type_id, CreditType.company_id == company_id)
         )
         return res.scalar_one_or_none()
 
@@ -31,7 +39,14 @@ class CreditTypeService:
         aplica_venta: Optional[bool] = None,
         point_emission_id: Optional[int] = None,
     ) -> tuple[List[CreditType], int]:
-        query = select(CreditType).where(CreditType.company_id == company_id)
+        query = (
+            select(CreditType)
+            .options(
+                selectinload(CreditType.sell_account),
+                selectinload(CreditType.buy_account),
+            )
+            .where(CreditType.company_id == company_id)
+        )
         if point_emission_id:
             query = query.where(CreditType.point_emission_id == point_emission_id)
         if search:
@@ -46,14 +61,23 @@ class CreditTypeService:
         count_query = select(func.count()).select_from(query.subquery())
         total = (await self.db.execute(count_query)).scalar_one()
         query = query.order_by(CreditType.orden.asc(), CreditType.name.asc())
-        query = query.offset((pagination.page - 1) * pagination.size).limit(pagination.size)
+        query = query.offset((pagination.page - 1) * pagination.size).limit(
+            pagination.size
+        )
         items = (await self.db.execute(query)).scalars().all()
         return items, total
 
-    async def create(self, data: CreditTypeCreate, company_id: int, point_emission_id: Optional[int] = None) -> CreditType:
+    async def create(
+        self,
+        data: CreditTypeCreate,
+        company_id: int,
+        point_emission_id: Optional[int] = None,
+    ) -> CreditType:
         # Unicidad por company + name
         exists = await self.db.execute(
-            select(CreditType).where(CreditType.company_id == company_id, CreditType.name == data.name)
+            select(CreditType).where(
+                CreditType.company_id == company_id, CreditType.name == data.name
+            )
         )
         if exists.scalar_one_or_none():
             raise ConflictException("El nombre ya está registrado en esta empresa")
@@ -66,20 +90,27 @@ class CreditTypeService:
             aplica_venta=data.aplica_venta,
             estado=data.estado.value if hasattr(data.estado, "value") else data.estado,
             orden=data.orden,
+            sell_account_id=data.sell_account_id,
+            buy_account_id=data.buy_account_id,
         )
         self.db.add(obj)
         await self.db.commit()
         await self.db.refresh(obj)
         return obj
 
-    async def update(self, credit_type_id: int, company_id: int, data: CreditTypeUpdate) -> CreditType:
+    async def update(
+        self, credit_type_id: int, company_id: int, data: CreditTypeUpdate
+    ) -> CreditType:
         obj = await self.get_by_id(credit_type_id, company_id)
         if not obj:
             raise NotFoundException("Tipo de crédito no encontrado")
         update_data = data.model_dump(exclude_unset=True)
         if "name" in update_data and update_data["name"] != obj.name:
             exists = await self.db.execute(
-                select(CreditType).where(CreditType.company_id == company_id, CreditType.name == update_data["name"])
+                select(CreditType).where(
+                    CreditType.company_id == company_id,
+                    CreditType.name == update_data["name"],
+                )
             )
             if exists.scalar_one_or_none():
                 raise ConflictException("El nombre ya está registrado en esta empresa")
@@ -88,7 +119,9 @@ class CreditTypeService:
         if update_data:
             await self.db.execute(
                 update(CreditType)
-                .where(CreditType.id == credit_type_id, CreditType.company_id == company_id)
+                .where(
+                    CreditType.id == credit_type_id, CreditType.company_id == company_id
+                )
                 .values(**update_data)
             )
             await self.db.commit()
@@ -100,7 +133,9 @@ class CreditTypeService:
         if not obj:
             raise NotFoundException("Tipo de crédito no encontrado")
         await self.db.execute(
-            delete(CreditType).where(CreditType.id == credit_type_id, CreditType.company_id == company_id)
+            delete(CreditType).where(
+                CreditType.id == credit_type_id, CreditType.company_id == company_id
+            )
         )
         await self.db.commit()
         return True
@@ -117,7 +152,10 @@ class CreditTypeService:
         """
         wb = load_workbook(filename=BytesIO(file_bytes))
         ws = wb.active
-        headers = [str((cell.value or "")).strip().lower() for cell in next(ws.iter_rows(min_row=1, max_row=1, values_only=False))]
+        headers = [
+            str((cell.value or "")).strip().lower()
+            for cell in next(ws.iter_rows(min_row=1, max_row=1, values_only=False))
+        ]
 
         def idx(*keys: str) -> Optional[int]:
             for k in keys:
@@ -154,17 +192,29 @@ class CreditTypeService:
             if not name:
                 continue
             cuotas_val = parse_int(row[i_cuotas]) if i_cuotas is not None else 0
-            aplica_compra_val = parse_bool(row[i_aplica_compra]) if i_aplica_compra is not None else False
-            aplica_venta_val = parse_bool(row[i_aplica_venta]) if i_aplica_venta is not None else True
+            aplica_compra_val = (
+                parse_bool(row[i_aplica_compra])
+                if i_aplica_compra is not None
+                else False
+            )
+            aplica_venta_val = (
+                parse_bool(row[i_aplica_venta]) if i_aplica_venta is not None else True
+            )
             estado_val = "activo"
             if i_estado is not None and row[i_estado] is not None:
                 raw = str(row[i_estado]).strip().lower()
-                estado_val = "inactivo" if raw in {"inactivo", "inactive", "false", "0", "no"} else "activo"
+                estado_val = (
+                    "inactivo"
+                    if raw in {"inactivo", "inactive", "false", "0", "no"}
+                    else "activo"
+                )
             orden_val = parse_int(row[i_orden]) if i_orden is not None else 0
 
             # upsert por (company_id, name)
             existing = await self.db.execute(
-                select(CreditType).where(CreditType.company_id == company_id, CreditType.name == name)
+                select(CreditType).where(
+                    CreditType.company_id == company_id, CreditType.name == name
+                )
             )
             target = existing.scalar_one_or_none()
             if target:
@@ -187,5 +237,3 @@ class CreditTypeService:
             count += 1
         await self.db.commit()
         return count
-
-
