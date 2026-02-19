@@ -17,6 +17,7 @@ from app.schemas.retention import (
     RetentionResponse,
     RetentionSearch,
     RetentionStatusUpdate,
+    RetentionUpdate,
 )
 from app.schemas.common import DataResponse, ListResponse, PaginationParams
 from app.services.retention_service import RetentionService
@@ -176,6 +177,23 @@ async def create_retention(
     return DataResponse(
         data=RetentionResponse.model_validate(retention),
         message="Retención creada exitosamente",
+    )
+
+
+@router.put("/{retention_id}", response_model=DataResponse[RetentionResponse])
+async def update_retention(
+    retention_id: int,
+    data: RetentionUpdate,
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_vendedor),
+):
+    """Actualizar una retención existente."""
+    service = RetentionService(db)
+    retention = await service.update_retention(retention_id, data, company_id)
+    return DataResponse(
+        data=RetentionResponse.model_validate(retention),
+        message="Retención actualizada exitosamente",
     )
 
 

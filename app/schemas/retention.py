@@ -12,7 +12,7 @@ from app.schemas.retention_types import (
     RetentionTypeBase,
     RetentionTypeCreate,
     RetentionTypeUpdate,
-    RetentionTypeResponse
+    RetentionTypeResponse,
 )
 
 
@@ -50,6 +50,17 @@ class RetentionCreate(RetentionBase):
 
 
 class RetentionUpdate(BaseModel):
+    point_emission_id: Optional[int] = None
+    payment_form_id: Optional[int] = None
+    supplier_id: Optional[int] = None
+    purchase_id: Optional[int] = None
+    issue_date: Optional[date] = None
+    items: Optional[List[RetentionItemCreate]] = None
+    subtotal: Optional[Decimal] = Field(None, ge=0)
+    taxable_total: Optional[Decimal] = Field(None, ge=0)
+    replaceable_total: Optional[Decimal] = Field(None, ge=0)
+    iva: Optional[Decimal] = Field(None, ge=0)
+
     status: Optional[RetentionStatus] = None
     no_authorization: Optional[str] = None
     xml_content: Optional[str] = None
@@ -72,7 +83,6 @@ class PurchaseShortResponse(BaseModel):
         from_attributes = True
 
 
-
 class RetentionResponse(RetentionBase, IDMixin, TimestampMixin, BaseSchema):
     company_id: int
     no_authorization: Optional[str] = None
@@ -83,11 +93,11 @@ class RetentionResponse(RetentionBase, IDMixin, TimestampMixin, BaseSchema):
     created_by: int
     updated_by: Optional[int] = None
     items: List[RetentionItemResponse] = []
-    
+
     # Expanded Info
     supplier: Optional[SupplierResponse] = None
     purchase: Optional[PurchaseShortResponse] = None
-    
+
     class Config:
         from_attributes = True
 

@@ -267,6 +267,45 @@ class RetentionService:
         await self.db.refresh(retention)
         return await self.get_retention_by_id(retention.id, company_id)
 
+    async def update_retention(
+        self, retention_id: int, data: RetentionUpdate, company_id: int
+    ) -> Retention:
+        retention = await self.get_retention_by_id(retention_id, company_id)
+        if not retention:
+            raise NotFoundException("Retención no encontrada")
+
+        if retention.status == RetentionStatus.AUTHORIZED:
+            raise ConflictException("No se puede editar una retención autorizada")
+
+        # Update main fields
+        update_data = data.model_dump(exclude_unset=True, exclude={"items"})
+
+        # Convert 0 to None for optional FKs
+        for key in ["point_emission_id", "payment_form_id", "purchase_id"]:
+            if key in update_data and update_data[key] == 0:
+                update_data[key] = None
+
+        for key, value in update_data.items():
+            setattr(retention, key, value)
+
+        # Handle Items (Replace Strategy)
+        if data.items is not None:
+            # Delete existing items
+            await self.db.execute(
+                delete(RetentionItem).where(RetentionItem.retention_id == retention.id)
+            )
+
+            # Create new items
+            for item_data in data.items:
+                item = RetentionItem(
+                    retention_id=retention.id, **item_data.model_dump()
+                )
+                self.db.add(item)
+
+        await self.db.commit()
+        await self.db.refresh(retention)
+        return await self.get_retention_by_id(retention.id, company_id)
+
     async def update_retention_status(
         self, retention_id: int, status_data: RetentionStatusUpdate, company_id: int
     ) -> Retention:
