@@ -4,16 +4,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 from datetime import date
 
-from app.api.deps import require_admin_or_contador, get_company_context, get_optional_establishment_context
+from app.api.deps import (
+    require_admin_or_contador,
+    get_company_context,
+    get_optional_establishment_context,
+)
 from app.core.database import get_db
 from app.core.exceptions import NotFoundException, ConflictException
 from app.schemas.common import DataResponse, ListResponse
-from app.schemas.treasury import BankAccountCreate, BankAccountResponse, CashMovementCreate, CashMovementResponse
+from app.schemas.treasury import (
+    BankAccountCreate,
+    BankAccountResponse,
+    CashMovementCreate,
+    CashMovementResponse,
+)
 from app.services.treasury_service import TreasuryService
 from app.models.user import User
 from app.models.treasury import CashMovement, CashMovementType, BankAccount
 from sqlalchemy import select, func, and_
 from sqlalchemy.orm import selectinload
+from app.schemas.treasury import (
+    BankAccountCreate,
+    BankAccountUpdate,
+    BankAccountResponse,
+    CashMovementCreate,
+    CashMovementResponse,
+)
 
 
 router = APIRouter()
@@ -25,7 +41,7 @@ async def create_bank_account(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = TreasuryService(db)
     acct = await service.create_bank_account(company_id, body, emission_point_id)
@@ -37,11 +53,36 @@ async def get_bank_accounts(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = TreasuryService(db)
     items = await service.get_bank_accounts(company_id, emission_point_id)
-    return ListResponse(data=items, total=len(items), page=1, size=len(items) or 1, pages=1, message="Cuentas bancarias")
+    return ListResponse(
+        data=items,
+        total=len(items),
+        page=1,
+        size=len(items) or 1,
+        pages=1,
+        message="Cuentas bancarias",
+    )
+
+
+@router.put(
+    "/bank_accounts/{account_id}", response_model=DataResponse[BankAccountResponse]
+)
+async def update_bank_account(
+    account_id: int,
+    body: BankAccountUpdate,
+    current_user: User = Depends(require_admin_or_contador),
+    company_id: int = Depends(get_company_context),
+    db: AsyncSession = Depends(get_db),
+):
+    service = TreasuryService(db)
+    try:
+        acct = await service.update_bank_account(company_id, account_id, body)
+        return DataResponse(data=acct, message="Cuenta bancaria actualizada")
+    except NotFoundException as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
 @router.post("/cash_movements", response_model=DataResponse[CashMovementResponse])
@@ -50,7 +91,7 @@ async def create_cash_movement(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = TreasuryService(db)
     movement = await service.create_cash_movement(
@@ -61,7 +102,7 @@ async def create_cash_movement(
         date=body.date,
         reference=body.reference,
         description=body.description,
-        point_emission_id=emission_point_id
+        point_emission_id=emission_point_id,
     )
     return DataResponse(data=movement, message="Movimiento registrado")
 
@@ -74,12 +115,21 @@ async def get_cash_movements(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     service = TreasuryService(db)
-    items, total = await service.get_cash_movements(company_id, page, size, movement_type, emission_point_id)
+    items, total = await service.get_cash_movements(
+        company_id, page, size, movement_type, emission_point_id
+    )
     pages = (total + size - 1) // size
-    return ListResponse(data=items, total=total, page=page, size=size, pages=pages, message="Movimientos de caja")
+    return ListResponse(
+        data=items,
+        total=total,
+        page=page,
+        size=size,
+        pages=pages,
+        message="Movimientos de caja",
+    )
 
 
 @router.get("/reports/cashflow", response_model=DataResponse[dict])
@@ -88,7 +138,7 @@ async def cashflow_report(
     current_user: User = Depends(require_admin_or_contador),
     company_id: int = Depends(get_company_context),
     emission_point_id: Optional[int] = Depends(get_optional_establishment_context),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """Reporte mensual de flujo de caja: resumen, agregaciones diarias y movimientos con cuenta bancaria opcional.
     - month: YYYY-MM
@@ -97,6 +147,7 @@ async def cashflow_report(
     year = int(month.split("-")[0])
     mon = int(month.split("-")[1])
     from calendar import monthrange
+
     start_date = date(year, mon, 1)
     end_date = date(year, mon, monthrange(year, mon)[1])
 
@@ -105,7 +156,7 @@ async def cashflow_report(
         CashMovement.date >= start_date,
         CashMovement.date <= end_date,
     ]
-    
+
     if emission_point_id:
         base_filters.append(CashMovement.point_emission_id == emission_point_id)
 
@@ -127,13 +178,19 @@ async def cashflow_report(
 
     # Agregación diaria (ingresos y egresos por fecha)
     inc_daily_rs = await db.execute(
-        select(CashMovement.date, func.coalesce(func.sum(CashMovement.amount), 0).label("amount"))
+        select(
+            CashMovement.date,
+            func.coalesce(func.sum(CashMovement.amount), 0).label("amount"),
+        )
         .where(*base_filters, CashMovement.type == CashMovementType.INCOME)
         .group_by(CashMovement.date)
         .order_by(CashMovement.date)
     )
     exp_daily_rs = await db.execute(
-        select(CashMovement.date, func.coalesce(func.sum(CashMovement.amount), 0).label("amount"))
+        select(
+            CashMovement.date,
+            func.coalesce(func.sum(CashMovement.amount), 0).label("amount"),
+        )
         .where(*base_filters, CashMovement.type == CashMovementType.EXPENSE)
         .group_by(CashMovement.date)
         .order_by(CashMovement.date)
@@ -184,5 +241,3 @@ async def cashflow_report(
         "movements": movs,
     }
     return DataResponse(data=payload, message="Flujo de caja mensual")
-
-

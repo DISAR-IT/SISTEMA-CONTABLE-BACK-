@@ -5,7 +5,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundException, ConflictException
 from app.models.treasury import BankAccount, CashMovement, CashMovementType
-from app.schemas.treasury import BankAccountCreate
+from app.schemas.treasury import BankAccountCreate, BankAccountUpdate
 
 
 class TreasuryService:
@@ -60,6 +60,31 @@ class TreasuryService:
             query = query.where(BankAccount.point_emission_id == point_emission_id)
         res = await self.db.execute(query)
         return res.scalars().all()
+
+    async def update_bank_account(
+        self,
+        company_id: int,
+        account_id: int,
+        data: BankAccountUpdate,
+    ) -> BankAccount:
+        acct = await self.get_bank_account_by_id(account_id, company_id)
+        if not acct:
+            raise NotFoundException("Cuenta bancaria no encontrada")
+
+        update_data = data.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(acct, field, value)
+
+        self.db.add(acct)
+        await self.db.commit()
+        await self.db.refresh(acct)
+        # Reload relation
+        res = await self.db.execute(
+            select(BankAccount)
+            .options(selectinload(BankAccount.account))
+            .where(BankAccount.id == acct.id)
+        )
+        return res.scalar_one()
 
     # Cash Movements
     async def create_cash_movement(
