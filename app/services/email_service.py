@@ -30,7 +30,13 @@ class EmailService:
         from_name = self._settings.SMTP_FROM_NAME
         return from_email, from_name
 
-    def _send_sync(self, to_email: str, subject: str, body: Union[str, Dict[str, str]], attachments: Optional[List[Dict[str, Any]]] = None) -> None:
+    def _send_sync(
+        self,
+        to_email: str,
+        subject: str,
+        body: Union[str, Dict[str, str]],
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
         host = self._settings.SMTP_HOST
         port = int(self._settings.SMTP_PORT or 0)
         user = self._settings.SMTP_USER
@@ -56,7 +62,7 @@ class EmailService:
                 msg.add_alternative(html, subtype="html")
         else:
             msg.set_content(body)
-        
+
         # Adjuntos
         if attachments:
             for att in attachments:
@@ -64,15 +70,12 @@ class EmailService:
                 filename = att.get("filename")
                 maintype = att.get("maintype", "application")
                 subtype = att.get("subtype", "octet-stream")
-                
+
                 if isinstance(content, str):
                     content = content.encode("utf-8")
-                
+
                 msg.add_attachment(
-                    content,
-                    maintype=maintype,
-                    subtype=subtype,
-                    filename=filename
+                    content, maintype=maintype, subtype=subtype, filename=filename
                 )
 
         use_ssl = bool(self._settings.SMTP_USE_SSL) or port == 465
@@ -120,7 +123,13 @@ class EmailService:
                 # Evitar que fallos al cerrar la conexión oculten errores reales
                 pass
 
-    async def send_email(self, to_email: str, subject: str, body: Union[str, Dict[str, Any]], attachments: Optional[List[Dict[str, Any]]] = None) -> bool:
+    async def send_email(
+        self,
+        to_email: str,
+        subject: str,
+        body: Union[str, Dict[str, Any]],
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> bool:
         """Envía un email. Devuelve True si se intentó enviar con configuración completa."""
         if not self.is_configured():
             return False
@@ -130,7 +139,9 @@ class EmailService:
         timeout = int(self._settings.SMTP_TIMEOUT_SECONDS or 30)
         try:
             await asyncio.wait_for(
-                asyncio.to_thread(self._send_sync, to_email, subject, body, attachments),
+                asyncio.to_thread(
+                    self._send_sync, to_email, subject, body, attachments
+                ),
                 timeout=timeout,
             )
             return True
@@ -158,14 +169,18 @@ class EmailService:
         app_url = (self._settings.APP_URL or "").strip()
         login_url = ""
         if app_url:
-            login_url = app_url if app_url.rstrip("/").endswith("/login") else f"{app_url.rstrip('/')}/login"
+            login_url = (
+                app_url
+                if app_url.rstrip("/").endswith("/login")
+                else f"{app_url.rstrip('/')}/login"
+            )
 
         text_body = (
             f"{greeting}\n\n"
             f"Se ha creado tu usuario en {app_name}.\n\n"
             "Tus credenciales:\n"
             f"- Usuario: {username}\n"
-            f"- Contraseña: {password}\n\n"
+            f"- Código de acceso: *** {password} ***\n\n"
             + (f"Inicia sesión aquí: {login_url}\n\n" if login_url else "")
             + "Por seguridad, cambia tu contraseña después de iniciar sesión.\n"
             + f"Si no solicitaste este acceso, responde a este correo: {from_email}\n"
@@ -228,8 +243,10 @@ class EmailService:
                   <tr>
                     <td style="padding:14px 16px;">
                       <div style="font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;">Contraseña temporal</div>
-                      <div style="margin-top:4px;font-size:16px;font-weight:700;color:#111827;">{password}</div>
-                      <div style="margin-top:8px;font-size:12px;line-height:18px;color:#6b7280;">
+                      <div style="margin-top:8px;">
+                        <span style="font-size:24px;font-weight:800;color:#2c7be5;background:#ebf5ff;padding:8px 16px;border-radius:8px;display:inline-block;letter-spacing:0.15em;border: 1px solid #bfdbfe;">{password}</span>
+                      </div>
+                      <div style="margin-top:12px;font-size:12px;line-height:18px;color:#6b7280;">
                         Recomendación: cambia tu contraseña después de iniciar sesión.
                       </div>
                     </td>
@@ -259,7 +276,9 @@ class EmailService:
 """
 
         body_payload = {"text": text_body, "html": html_body}
-        return await self.send_email(to_email=to_email, subject=subject, body=body_payload)
+        return await self.send_email(
+            to_email=to_email, subject=subject, body=body_payload
+        )
 
     async def send_invoice_email(
         self,
@@ -270,12 +289,12 @@ class EmailService:
         pdf_content: Optional[bytes] = None,
     ) -> bool:
         subject = f"Factura {invoice.invoice_number} - {company.name}"
-        
+
         # Formatos
         issue_date_str = invoice.issue_date.strftime("%d/%m/%Y")
         total_str = f"{invoice.total_amount:.2f}"
         app_name = self._settings.APP_NAME or "Injoe Autocare"
-        
+
         text_body = (
             f"Estimado cliente,\n\n"
             f"Se ha generado su FACTURA Nº {invoice.invoice_number}\n"
@@ -392,24 +411,37 @@ class EmailService:
 </html>
 """
 
-        
         attachments = [
             {
-                "filename": f"{invoice.access_code}.xml" if invoice.access_code else "factura.xml",
+                "filename": (
+                    f"{invoice.access_code}.xml"
+                    if invoice.access_code
+                    else "factura.xml"
+                ),
                 "content": xml_content,
                 "maintype": "application",
-                "subtype": "xml"
+                "subtype": "xml",
             }
         ]
 
         if pdf_content:
-            attachments.append({
-                "filename": f"{invoice.access_code}.pdf" if invoice.access_code else "factura.pdf",
-                "content": pdf_content,
-                "maintype": "application",
-                "subtype": "pdf"
-            })
+            attachments.append(
+                {
+                    "filename": (
+                        f"{invoice.access_code}.pdf"
+                        if invoice.access_code
+                        else "factura.pdf"
+                    ),
+                    "content": pdf_content,
+                    "maintype": "application",
+                    "subtype": "pdf",
+                }
+            )
 
         body_payload = {"text": text_body, "html": html_body}
-        return await self.send_email(to_email=to_email, subject=subject, body=body_payload, attachments=attachments)
-
+        return await self.send_email(
+            to_email=to_email,
+            subject=subject,
+            body=body_payload,
+            attachments=attachments,
+        )
